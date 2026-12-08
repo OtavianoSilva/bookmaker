@@ -1,0 +1,229 @@
+"use client";
+
+import { EditorContent, useEditor } from "@tiptap/react";
+import { Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import Underline from "@tiptap/extension-underline";
+import Link from "@tiptap/extension-link";
+import Image from "@tiptap/extension-image";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Document = { type: "doc"; content: Record<string, unknown>[] };
+type Section = { id: string; type: string; title: string; position: number; content: Document };
+type SaveState = "saved" | "dirty" | "saving" | "error";
+type Note = { id: string; text: string; from: number; to: number; quote: string };
+const emptyDocument: Document = { type: "doc", content: [{ type: "paragraph" }] };
+const labels: Record<string, string> = { TITLE_PAGE: "Pré-textual", COPYRIGHT: "Pré-textual", DEDICATION: "Pré-textual", EPIGRAPH: "Pré-textual", TABLE_OF_CONTENTS: "Pré-textual", PART: "Corpo", CHAPTER: "Capítulo", SECTION: "Seção", EPILOGUE: "Pós-textual", ACKNOWLEDGMENTS: "Pós-textual", ABOUT_AUTHOR: "Pós-textual", APPENDIX: "Pós-textual" };
+
+const SceneBreak = Node.create({ name: "sceneBreak", group: "block", atom: true, selectable: true, parseHTML() { return [{ tag: "hr[data-scene-break]" }]; }, renderHTML({ HTMLAttributes }) { return ["hr", mergeAttributes(HTMLAttributes, { "data-scene-break": "true", class: "scene-break" })]; } });
+const Footnote = Node.create({ name: "footnote", group: "inline", inline: true, atom: true, selectable: true, addAttributes() { return { text: { default: "" } }; }, parseHTML() { return [{ tag: "span[data-footnote]" }]; }, renderHTML({ node, HTMLAttributes }) { return ["span", mergeAttributes(HTMLAttributes, { "data-footnote": "true", title: node.attrs.text, class: "footnote-marker" }), "[nota]"]; } });
+const EditorialNote = Mark.create({ name: "editorialNote", inclusive: false, addAttributes() { return { id: { default: null }, text: { default: "" } }; }, parseHTML() { return [{ tag: "mark[data-editorial-note]" }]; }, renderHTML({ mark, HTMLAttributes }) { return ["mark", mergeAttributes(HTMLAttributes, { "data-editorial-note": mark.attrs.id, class: "editorial-note-anchor" }), 0]; } });
+const EditorialNodes = Extension.create({ name: "editorialNodes", addExtensions() { return [SceneBreak, Footnote, EditorialNote]; } });
+const extensions = [StarterKit.configure({ link: false, underline: false }), Underline, Link.configure({ openOnClick: false, protocols: ["http", "https", "mailto"] }), Image.configure({ inline: false, allowBase64: false }), EditorialNodes];
+
+function collectNotes(document: Document): Note[] {
+  const notes = new Map<string, Note>();
+  function visit(value: unknown) {
+    if (!value || typeof value !== "object") return;
+    const node = value as { type?: string; text?: string; marks?: Array<{ type?: string; attrs?: { id?: string; text?: string } }>; content?: unknown[] };
+    for (const mark of node.marks ?? []) {
+      if (mark.type === "editorialNote" && mark.attrs?.id) {
+        const id = mark.attrs.id;
+        const current = notes.get(id);
+        const snippet = node.text ?? "";
+        notes.set(id, { id, text: mark.attrs.text ?? "", from: current?.from ?? 0, to: current?.to ?? 0, quote: `${current?.quote ?? ""}${snippet}` });
+      }
+    }
+    for (const child of node.content ?? []) visit(child);
+  }
+  visit(document);
+  return [...notes.values()];
+}
+
+export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: { bookId: string; initialSections: Section[]; initialActiveId: string }) {
+  const router = useRouter();
+  const [sections, setSections] = useState(initialSections);
+  const [activeId, setActiveId] = useState(initialActiveId);
+  const [state, setState] = useState<SaveState>("saved");
+  const [message, setMessage] = useState("");
+  const [versions, setVersions] = useState<Array<{ id: string; revision: number; createdAt: string }>>([]);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [notePositions, setNotePositions] = useState<Record<string, number>>({});
+  const latestContent = useRef<Document>(initialSections.find(({ id }) => id === initialActiveId)?.content ?? emptyDocument);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeSection = sections.find(({ id }) => id === activeId);
+  const notes = useMemo(() => collectNotes(latestContent.current), [state, activeId]);
+
+  const loadVersions = useCallback(async () => {
+    try { const response = await fetch(`/api/books/${bookId}/versions`, { cache: "no-store" }); if (response.ok) setVersions(await response.json()); } catch { /* histórico indisponível sem conexão */ }
+  }, [bookId]);
+
+  useEffect(() => {
+    if (initialActiveId !== activeId) {
+      setSections(initialSections);
+      setActiveId(initialActiveId);
+    }
+  }, [initialActiveId]);
+
+  const save = useCallback(async (sectionId: string, content: Document): Promise<boolean> => {
+    setState("saving"); setMessage("");
+    try {
+      const response = await fetch(`/api/books/${bookId}/content`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sectionId, content }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error ?? "Erro ao salvar.");
+      localStorage.removeItem(`bookmaker:draft:${bookId}:${sectionId}`);
+      setSections((current) => current.map((section) => section.id === sectionId ? { ...section, content } : section));
+      setState("saved"); setMessage("Salvo no PostgreSQL."); void loadVersions(); return true;
+    } catch (error) { setState("error"); setMessage(error instanceof Error ? error.message : "Falha de conexão."); return false; }
+  }, [bookId, loadVersions]);
+
+  const editor = useEditor({
+    extensions, content: activeSection?.content ?? emptyDocument, immediatelyRender: false,
+    onUpdate({ editor: currentEditor }) {
+      const section = sections.find(({ id }) => id === activeId);
+      if (!section) return;
+      const content = currentEditor.getJSON() as Document;
+      latestContent.current = content;
+      localStorage.setItem(`bookmaker:draft:${bookId}:${section.id}`, JSON.stringify({ content, savedAt: new Date().toISOString() }));
+      setState("dirty"); setMessage("Rascunho guardado neste dispositivo; aguardando envio.");
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => void save(section.id, content), 1200);
+    },
+  });
+
+  useEffect(() => { void loadVersions(); }, [loadVersions]);
+  useEffect(() => {
+    if (!editor || notes.length === 0) return;
+    const writing = document.querySelector<HTMLElement>(".writing-document");
+    const list = document.querySelector<HTMLElement>(".notes-list");
+    if (!writing || !list) return;
+    const sync = () => {
+      const listTop = list.getBoundingClientRect().top;
+      let nextTop = -1000;
+      const positions: Record<string, number> = {};
+      for (const note of notes) {
+        const anchor = [...document.querySelectorAll<HTMLElement>("[data-editorial-note]")].find((element) => element.dataset.editorialNote === note.id);
+        if (!anchor) continue;
+        const targetTop = anchor.getBoundingClientRect().top - listTop;
+        if (targetTop < -60 || targetTop > list.clientHeight - 30) continue;
+        nextTop = Math.max(targetTop, nextTop + 120);
+        positions[note.id] = Math.max(0, nextTop);
+      }
+      setNotePositions(positions);
+    };
+    sync();
+    writing.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", sync);
+    return () => { writing.removeEventListener("scroll", sync); window.removeEventListener("resize", sync); };
+  }, [editor, notes]);
+  useEffect(() => {
+    if (!editor || !activeSection) return;
+    const raw = localStorage.getItem(`bookmaker:draft:${bookId}:${activeSection.id}`);
+    if (raw) {
+      try {
+        const draft = JSON.parse(raw) as { content: Document; savedAt: string };
+        if (new Date(draft.savedAt).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000 && JSON.stringify(draft.content) !== JSON.stringify(activeSection.content)) {
+          latestContent.current = draft.content; editor.commands.setContent(draft.content); setState("error"); setMessage("Rascunho local recuperado. Tente salvar para sincronizar."); return;
+        }
+      } catch { localStorage.removeItem(`bookmaker:draft:${bookId}:${activeSection.id}`); }
+    }
+    latestContent.current = activeSection.content; editor.commands.setContent(activeSection.content); setState("saved"); setMessage("");
+  }, [editor, activeId, bookId]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (state === "dirty" || state === "saving" || state === "error") { event.preventDefault(); event.returnValue = ""; } };
+    window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn);
+  }, [state]);
+
+  async function switchSection(sectionId: string) {
+    if (timer.current) clearTimeout(timer.current);
+    if ((state === "dirty" || state === "error" || state === "saving") && !await save(activeId, latestContent.current)) return;
+    router.push(`/books/${bookId}/write/${sectionId}`);
+  }
+  async function addChapter() {
+    if (creating) return;
+    const title = window.prompt("Título do novo capítulo")?.trim();
+    if (!title) return;
+    setCreating(true);
+    const response = await fetch(`/api/books/${bookId}/sections`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "CHAPTER", title, position: sections.length, content: emptyDocument }) });
+    if (response.ok) { const section = await response.json() as Section; setSections((current) => [...current, section]); await switchSection(section.id); }
+    else setMessage("Não foi possível criar o capítulo.");
+    setCreating(false);
+  }
+  async function renameChapter(title: string) {
+    const cleanTitle = title.trim();
+    if (!activeSection || !cleanTitle || cleanTitle === activeSection.title) return;
+    const response = await fetch(`/api/books/${bookId}/sections/${activeId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: cleanTitle }) });
+    if (response.ok) setSections((current) => current.map((item) => item.id === activeId ? { ...item, title: cleanTitle } : item));
+    else setMessage("Não foi possível salvar o título.");
+  }
+  function noteRange(id: string) {
+    if (!editor) return null;
+    let from = -1, to = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText && node.marks.some((mark) => mark.type.name === "editorialNote" && mark.attrs.id === id)) { if (from < 0) from = pos; to = pos + node.nodeSize; }
+    });
+    return from < 0 ? null : { from, to };
+  }
+  function addNote() {
+    if (!editor || editor.state.selection.empty) { setMessage("Selecione um trecho do texto para ancorar a nota."); return; }
+    const text = window.prompt("Nota editorial");
+    if (!text?.trim()) return;
+    editor.chain().focus().setMark("editorialNote", { id: crypto.randomUUID(), text: text.trim() }).run();
+  }
+  function editNote(note: Note) {
+    const range = noteRange(note.id); if (!range || !editor) return;
+    const text = window.prompt("Editar nota", note.text); if (text === null) return;
+    editor.chain().focus().setTextSelection(range).setMark("editorialNote", { id: note.id, text: text.trim() }).run();
+  }
+  function removeNote(note: Note) {
+    const range = noteRange(note.id); if (!range || !editor || !window.confirm("Excluir esta nota editorial?")) return;
+    editor.chain().focus().setTextSelection(range).unsetMark("editorialNote").run();
+  }
+  async function recoverVersion(snapshotId: string) {
+    if (!window.confirm("Recuperar esta versão? O estado atual será guardado como uma nova versão.")) return;
+    if (timer.current) clearTimeout(timer.current);
+    if ((state === "dirty" || state === "saving" || state === "error") && !await save(activeId, latestContent.current)) return;
+    const response = await fetch(`/api/books/${bookId}/versions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshotId }) });
+    if (!response.ok) { const result = await response.json(); setMessage(result.error ?? "Não foi possível recuperar a versão."); return; }
+    const fresh = await fetch(`/api/books/${bookId}`, { cache: "no-store" }).then((result) => result.json());
+    const nextSections = fresh.sections as Section[]; setSections(nextSections);
+    for (const section of nextSections) localStorage.removeItem(`bookmaker:draft:${bookId}:${section.id}`);
+    const active = nextSections.find(({ id }) => id === activeId);
+    if (active && editor) { latestContent.current = active.content; editor.commands.setContent(active.content); }
+    setMessage("Versão recuperada e estado anterior preservado no histórico."); setState("saved"); void loadVersions();
+  }
+  function addLink() { const href = window.prompt("Endereço do link (https:// ou mailto:)"); if (href) editor?.chain().focus().extendMarkRange("link").setLink({ href }).run(); }
+
+  if (!activeSection) return null;
+  return <div className={`writing-layout ${sidebarOpen ? "sidebar-open" : ""} ${notesOpen ? "notes-open" : ""}`}>
+    <aside className="manuscript-nav" aria-label="Navegação do manuscrito">
+      <div className="writing-panel-heading"><span className="eyebrow">MANUSCRITO</span><span className="nav-count">{sections.length}</span></div>
+      <nav className="manuscript-nav-list">{sections.map((section, index) => <button type="button" key={section.id} className={`manuscript-nav-item ${section.id === activeId ? "is-current" : ""}`} aria-current={section.id === activeId ? "page" : undefined} onClick={() => void switchSection(section.id)}><span className="nav-index">{String(index + 1).padStart(2, "0")}</span><span className="nav-copy"><small>{labels[section.type] ?? section.type}</small><strong>{section.title}</strong></span></button>)}</nav>
+      <button type="button" className="add-chapter-button" disabled={creating} onClick={() => void addChapter()}>{creating ? "Criando…" : "+ Novo capítulo"}</button>
+    </aside>
+    <section className="writing-document" aria-label="Editor do manuscrito">
+      <div className="writing-document-top"><button type="button" className="mobile-panel-toggle" onClick={() => setSidebarOpen((open) => !open)}>☰ Capítulos</button><span className={`save-indicator save-${state}`} role="status" aria-live="polite">{state === "saving" ? "Salvando…" : state === "saved" ? "Salvo" : state === "dirty" ? "Alterações pendentes" : "Erro ao salvar"}</span><button type="button" className="mobile-panel-toggle" onClick={() => setNotesOpen((open) => !open)}>Notas {notes.length ? `(${notes.length})` : ""}</button></div>
+      <div className="editor-toolbar" role="toolbar" aria-label="Formatação do texto">
+        <div className="toolbar-group"><button type="button" title="Desfazer" aria-label="Desfazer" disabled={!editor} onClick={() => editor?.chain().focus().undo().run()}>↶</button><button type="button" title="Refazer" aria-label="Refazer" disabled={!editor} onClick={() => editor?.chain().focus().redo().run()}>↷</button></div>
+        <span className="toolbar-divider" />
+        <div className="toolbar-group"><button type="button" title="Parágrafo" aria-label="Parágrafo" className={editor?.isActive("paragraph") ? "is-active" : ""} onClick={() => editor?.chain().focus().setParagraph().run()}>¶</button><button type="button" title="Título" aria-label="Título" className={editor?.isActive("heading", { level: 2 }) ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H₂</button><button type="button" title="Subtítulo" aria-label="Subtítulo" onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}>H₃</button></div>
+        <span className="toolbar-divider" />
+        <div className="toolbar-group"><button type="button" title="Negrito" aria-label="Negrito" className={editor?.isActive("bold") ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleBold().run()}><strong>N</strong></button><button type="button" title="Itálico" aria-label="Itálico" className={editor?.isActive("italic") ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleItalic().run()}><em>I</em></button><button type="button" title="Sublinhado" aria-label="Sublinhado" className={editor?.isActive("underline") ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleUnderline().run()}><u>S</u></button><button type="button" title="Tachado" aria-label="Tachado" className={editor?.isActive("strike") ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleStrike().run()}><s>T</s></button></div>
+        <span className="toolbar-divider" />
+        <div className="toolbar-group"><button type="button" title="Citação" aria-label="Citação" onClick={() => editor?.chain().focus().toggleBlockquote().run()}>❝</button><button type="button" title="Lista com marcadores" aria-label="Lista com marcadores" onClick={() => editor?.chain().focus().toggleBulletList().run()}>•≡</button><button type="button" title="Lista numerada" aria-label="Lista numerada" onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1≡</button><button type="button" title="Inserir link" aria-label="Inserir link" onClick={addLink}>↗</button><button type="button" title="Inserir imagem" aria-label="Inserir imagem" onClick={() => { const src = window.prompt("Endereço HTTPS da imagem"); if (src && /^https:\/\//i.test(src)) editor?.chain().focus().setImage({ src, alt: "" }).run(); }}>▧</button><button type="button" title="Separador de cena" aria-label="Separador de cena" onClick={() => editor?.chain().focus().insertContent({ type: "sceneBreak" }).run()}>⁂</button><button type="button" title="Inserir nota na seleção" aria-label="Inserir nota na seleção" onClick={addNote}>▤</button><button type="button" title="Inserir nota de rodapé" aria-label="Inserir nota de rodapé" onClick={() => { const text = window.prompt("Texto da nota de rodapé"); if (text) editor?.chain().focus().insertContent({ type: "footnote", attrs: { text } }).run(); }}>¹</button></div>
+      </div>
+      <article className="writing-page"><input className="document-title" aria-label="Título do capítulo" key={activeSection.id} defaultValue={activeSection.title} onBlur={(event) => void renameChapter(event.currentTarget.value)} /><EditorContent editor={editor} className="tiptap-surface" aria-label="Conteúdo do manuscrito" /></article>
+      <div className="editor-footer"><p className={state === "error" ? "save-error" : "form-message"} role={state === "error" ? "alert" : "status"}>{message || "O conteúdo é salvo automaticamente após uma pausa na escrita."}</p><button type="button" className="secondary-button" disabled={state === "saving" || state === "saved"} onClick={() => void save(activeId, latestContent.current)}>Salvar agora</button></div>
+      <details className="version-history"><summary>Versões anteriores ({versions.length})</summary>{versions.length === 0 ? <p className="muted">As versões aparecem após o primeiro salvamento de conteúdo.</p> : <ol>{versions.map((version) => <li key={version.id}><span>Versão {version.revision} · {new Date(version.createdAt).toLocaleString("pt-BR")}</span><button type="button" onClick={() => void recoverVersion(version.id)}>Recuperar</button></li>)}</ol>}</details>
+    </section>
+    <aside className="notes-margin" aria-label="Notas editoriais">
+      <div className="writing-panel-heading"><span className="eyebrow">NOTAS</span><span className="nav-count">{notes.length}</span></div>
+      {notes.length === 0 ? <p className="notes-empty">Selecione um trecho e use <strong>Inserir nota</strong> para criar uma referência editorial.</p> : <div className="notes-list">{notes.map((note, index) => <article className="note-card" key={note.id} style={{ top: notePositions[note.id] ?? 0 }}><span className="note-number">{String(index + 1).padStart(2, "0")}</span><p className="note-quote">“{note.quote}”</p><p className="note-body">{note.text}</p><div className="note-actions"><button type="button" onClick={() => editNote(note)}>Editar</button><button type="button" onClick={() => removeNote(note)}>Excluir</button></div></article>)}</div>}
+      <button type="button" className="add-note-side" onClick={addNote}>＋ Nota no trecho selecionado</button>
+    </aside>
+    {(sidebarOpen || notesOpen) && <button aria-label="Fechar painel" className="writing-scrim" onClick={() => { setSidebarOpen(false); setNotesOpen(false); }} />}
+  </div>;
+}

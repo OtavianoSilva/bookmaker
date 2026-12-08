@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 type Section = { id: string; type: string; title: string; position: number; content: { type: "doc"; content: Record<string, unknown>[] } };
 const labels: Record<string, string> = {
@@ -51,7 +52,7 @@ export function BookStructure({ bookId, initialSections }: { bookId: string; ini
     <div className="structure-list"><div className="section-heading"><div><p className="eyebrow">MANUSCRITO</p><h2>Estrutura editorial</h2></div><span className="book-count">{sections.length} elementos</span></div>
       <p className="muted">Organize os elementos que compõem esta edição.</p>{error && <p className="notice" role="alert">{error}</p>}
       {sections.length === 0 ? <div className="empty-state compact"><h3>O manuscrito está vazio.</h3><p>Adicione a folha de rosto, uma parte ou seu primeiro capítulo.</p></div> : <ol className="section-list">{sections.map((section, index) => <li className="section-row" key={section.id}>
-        <span className="section-number">{String(index + 1).padStart(2, "0")}</span><div className="section-info"><span className="section-kind">{labels[section.type] ?? section.type}</span><strong>{section.title}</strong></div>
+        <span className="section-number">{String(index + 1).padStart(2, "0")}</span><div className="section-info"><span className="section-kind">{labels[section.type] ?? section.type}</span><Link className="section-title-link" href={`/books/${bookId}/write/${section.id}`} aria-label={`Abrir editor: ${section.title}`}><strong>{section.title}</strong></Link></div>
         <div className="section-actions"><button type="button" aria-label="Mover para cima" disabled={index === 0} onClick={() => void move(index, -1)}>↑</button><button type="button" aria-label="Mover para baixo" disabled={index === sections.length - 1} onClick={() => void move(index, 1)}>↓</button><button type="button" aria-label={`Renomear ${section.title}`} onClick={() => void rename(section)}>Editar</button><button className="remove-action" type="button" aria-label={`Remover ${section.title}`} onClick={() => void remove(section)}>×</button></div>
       </li>)}</ol>}
     </div>

@@ -51,9 +51,26 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js e o
 **Registro de execução (08/12/2026):** CRUD de livros e elementos editoriais validado contra PostgreSQL usando servidor Next.js de produção. Os 13 fluxos passaram: listar biblioteca, validar e criar livro, recuperar e editar dados, validar/criar/reordenar/renomear/excluir elementos, exibir a página do projeto e excluir o livro. Os testes encontraram e corrigiram colisões de unicidade na reordenação e na compactação de posições. `pnpm test:flows` concluiu também o build de produção sem erros. Próxima etapa: editor Tiptap com autosave e snapshots.
 
 ### Etapa 3 — Editor
-- [ ] Editor Tiptap com formatação e nós editoriais necessários.
-- [ ] Autosave com estado visível, recuperação após reabertura e tratamento de falha.
-- [ ] Snapshots e recuperação de versão; testes de persistência.
+- [x] Editor Tiptap integrado à página de cada livro, com negrito, itálico, sublinhado, títulos, parágrafos, citações, listas com e sem numeração, links, imagens por URL, separadores de cena, notas de rodapé e desfazer/refazer.
+- [x] Autosave com debounce de 1,2 s, estado visível, rascunho local, aviso ao sair com alterações pendentes e recuperação do PostgreSQL ao reabrir.
+- [x] Snapshots do manuscrito anterior por alteração persistida e recuperação transacional de versão, preservando o estado atual como novo snapshot.
+- [x] Testes integrados no PostgreSQL e Playwright/Edge para debounce, reabertura, queda/retorno de conexão, persistência e recuperação de versão; build de produção aprovado.
+
+**Decisões e limitações da Etapa 3 (08/12/2026):** o conteúdo permanece como JSON do Tiptap na coluna JSON existente de cada seção. Cada salvamento real grava o conteúdo e, na mesma transação serializável, cria um snapshot do manuscrito anterior. O rascunho não sincronizado fica no `localStorage` por seção e é recuperado no mesmo navegador por até sete dias; ele não substitui backup do navegador. O histórico expõe as 50 versões mais recentes. Recuperação funciona quando a estrutura editorial (seções e IDs) não mudou desde o snapshot. Imagens são referenciadas por URL HTTPS; upload/armazenamento local não faz parte desta etapa. Notas de rodapé são marcadores com texto preservado no JSON e tooltip no editor; paginação e composição editorial ficam para etapas posteriores. Não há edição colaborativa ou resolução de conflito entre abas/dispositivos.
+
+**Registro de execução (08/12/2026):** `pnpm test:flows` executou build de produção e 18 verificações, incluindo edição no navegador real, salvamento no PostgreSQL, recuperação após reload, draft offline preservado e sincronizado ao reconectar, além de snapshot/restore via API. Todos passaram.
+
+### Reorganização da experiência de escrita (concluída em 08/12/2026)
+- [x] Separar a página do projeto (metadados e estrutura editorial) do editor dedicado por seção em `/books/[id]/write/[sectionId]`.
+- [x] Abrir capítulos pela estrutura, navegar entre elementos dentro do editor e criar capítulos pela navegação persistente.
+- [x] Criar ambiente responsivo com navegação lateral rolável, documento central amplo, título editável e barra de ferramentas sticky agrupada; em telas estreitas, capítulos e notas abrem em painéis laterais.
+- [x] Preservar comandos Tiptap, autosave/debounce, rascunho local, sincronização, status e snapshots/recuperação já existentes.
+- [x] Adicionar notas editoriais persistentes ancoradas à seleção, exibidas na margem direita perto do marcador durante a rolagem, com edição e exclusão; manter notas de rodapé existentes.
+- [x] Cobrir abertura/troca de capítulos, criação pela navegação, seleção e ciclo de vida de notas nos fluxos Playwright/PostgreSQL.
+
+**Decisão de persistência:** a inspeção confirmou que a nota de rodapé existente é um nó inline `footnote` com texto no atributo `text`, armazenado no JSON da seção. Não há modelo de nota no Prisma. As notas editoriais novas são marks `editorialNote` com `id` estável e texto nos atributos do documento JSON. O schema Zod existente aceita os atributos JSON, e o endpoint de conteúdo já persiste o documento integral e cria snapshots na mesma transação. Portanto, não foi necessária migration; snapshots, autosave e rascunhos locais incluem as notas sem uma segunda implementação de persistência. A associação segue o comportamento nativo dos marks do ProseMirror: acompanha edições dentro do trecho marcado, mas pode se dividir/remover quando o autor apaga ou substitui todo o texto âncora.
+
+**Registro de execução (08/12/2026):** `pnpm test:flows` passou com build de produção e 24 verificações, incluindo layout móvel, autosave, queda/retorno de conexão, recuperação de snapshots, navegação lateral, criação de capítulo pela sidebar e CRUD persistente de notas editoriais.
 
 ### Etapa 4 — Templates e formatos
 - [ ] Catálogo com três templates visualmente distintos via manifestos e CSS.
