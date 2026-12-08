@@ -14,6 +14,6 @@ export default async function WritingPage({ params }: { params: Promise<{ id: st
       <Link href="/" className="writing-brand">bookmaker</Link>
       <span className="writing-book-name">{book.title}</span>
     </header>
-    <ManuscriptEditor bookId={book.id} initialSections={book.sections.map((section) => ({ id: section.id, type: section.type, title: section.title, position: section.position, content: section.content as { type: "doc"; content: Record<string, unknown>[] } }))} initialActiveId={sectionId} />
+    <ManuscriptEditor bookId={book.id} initialSections={book.sections.map((section) => ({ id: section.id, type: section.type, title: section.title, position: section.position, revision: section.revision, content: section.content as { type: "doc"; content: Record<string, unknown>[] } }))} initialActiveId={sectionId} />
   </main>;
 }

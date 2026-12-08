@@ -10,10 +10,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Document = { type: "doc"; content: Record<string, unknown>[] };
-type Section = { id: string; type: string; title: string; position: number; content: Document };
-type SaveState = "saved" | "dirty" | "saving" | "error";
+type Section = { id: string; type: string; title: string; position: number; revision: number; content: Document };
+type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
+type Draft = { content: Document; revision?: number; savedAt: string };
 type Note = { id: string; text: string; from: number; to: number; quote: string };
 const emptyDocument: Document = { type: "doc", content: [{ type: "paragraph" }] };
+function readLocal(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
+function writeLocal(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* local storage is a recovery aid; server save continues */ } }
+function removeLocal(key: string) { try { localStorage.removeItem(key); } catch { /* keep server save independent of local storage */ } }
 const labels: Record<string, string> = { TITLE_PAGE: "Pré-textual", COPYRIGHT: "Pré-textual", DEDICATION: "Pré-textual", EPIGRAPH: "Pré-textual", TABLE_OF_CONTENTS: "Pré-textual", PART: "Corpo", CHAPTER: "Capítulo", SECTION: "Seção", EPILOGUE: "Pós-textual", ACKNOWLEDGMENTS: "Pós-textual", ABOUT_AUTHOR: "Pós-textual", APPENDIX: "Pós-textual" };
 
 const SceneBreak = Node.create({ name: "sceneBreak", group: "block", atom: true, selectable: true, parseHTML() { return [{ tag: "hr[data-scene-break]" }]; }, renderHTML({ HTMLAttributes }) { return ["hr", mergeAttributes(HTMLAttributes, { "data-scene-break": "true", class: "scene-break" })]; } });
@@ -53,6 +57,13 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   const [creating, setCreating] = useState(false);
   const [notePositions, setNotePositions] = useState<Record<string, number>>({});
   const latestContent = useRef<Document>(initialSections.find(({ id }) => id === initialActiveId)?.content ?? emptyDocument);
+  const latestBySection = useRef<Record<string, Document>>(Object.fromEntries(initialSections.map(({ id, content }) => [id, content])));
+  const editsBySection = useRef<Record<string, number>>(Object.fromEntries(initialSections.map(({ id }) => [id, 0])));
+  const confirmedEdits = useRef<Record<string, number>>(Object.fromEntries(initialSections.map(({ id }) => [id, 0])));
+  const revisions = useRef<Record<string, number>>(Object.fromEntries(initialSections.map(({ id, revision }) => [id, revision])));
+  const inFlight = useRef<Record<string, Promise<boolean>>>({});
+  const titleSave = useRef<Promise<boolean> | null>(null);
+  const [conflict, setConflict] = useState<{ sectionId: string; local: Document; remote: Document; revision: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSection = sections.find(({ id }) => id === activeId);
   const notes = useMemo(() => collectNotes(latestContent.current), [state, activeId]);
@@ -68,17 +79,68 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
     }
   }, [initialActiveId]);
 
-  const save = useCallback(async (sectionId: string, content: Document): Promise<boolean> => {
+  const save = useCallback(async (sectionId: string, content: Document, edit = editsBySection.current[sectionId] ?? 0): Promise<boolean> => {
+    const pending = inFlight.current[sectionId];
+    if (pending) {
+      const succeeded = await pending;
+      if (!succeeded) return false;
+      if ((editsBySection.current[sectionId] ?? 0) > (confirmedEdits.current[sectionId] ?? 0)) return save(sectionId, latestBySection.current[sectionId] ?? content, editsBySection.current[sectionId]);
+      return true;
+    }
+    let releaseFlight: () => void = () => undefined;
+    const flight = new Promise<void>((resolve) => { releaseFlight = resolve; });
+    inFlight.current[sectionId] = flight.then(() => true);
     setState("saving"); setMessage("");
     try {
-      const response = await fetch(`/api/books/${bookId}/content`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sectionId, content }) });
-      const result = await response.json().catch(() => ({}));
+      const response = await fetch(`/api/books/${bookId}/content`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sectionId, revision: revisions.current[sectionId] ?? 0, content }), keepalive: true });
+      const result = await response.json().catch(() => ({})) as { error?: string; revision?: number; current?: { revision: number; content: Document } };
+      if (response.status === 409 && result.current) {
+        setConflict({ sectionId, local: latestBySection.current[sectionId] ?? content, remote: result.current.content, revision: result.current.revision });
+        setState("conflict"); setMessage("Outra gravação alterou esta seção. Escolha qual versão manter.");
+        releaseFlight(); delete inFlight.current[sectionId];
+        return false;
+      }
       if (!response.ok) throw new Error(result.error ?? "Erro ao salvar.");
-      localStorage.removeItem(`bookmaker:draft:${bookId}:${sectionId}`);
-      setSections((current) => current.map((section) => section.id === sectionId ? { ...section, content } : section));
-      setState("saved"); setMessage("Salvo no PostgreSQL."); void loadVersions(); return true;
-    } catch (error) { setState("error"); setMessage(error instanceof Error ? error.message : "Falha de conexão."); return false; }
+      const nextRevision = result.revision ?? (revisions.current[sectionId] ?? 0) + 1;
+      revisions.current[sectionId] = nextRevision;
+      confirmedEdits.current[sectionId] = edit;
+      setSections((current) => current.map((section) => section.id === sectionId ? { ...section, content, revision: nextRevision } : section));
+      if ((editsBySection.current[sectionId] ?? 0) === edit) {
+        removeLocal(`bookmaker:draft:${bookId}:${sectionId}`);
+        setState("saved"); setMessage("Salvo no PostgreSQL.");
+      }
+      void loadVersions();
+      releaseFlight(); delete inFlight.current[sectionId];
+      if ((editsBySection.current[sectionId] ?? 0) > edit) return save(sectionId, latestBySection.current[sectionId] ?? content, editsBySection.current[sectionId]);
+      return true;
+    } catch (error) { setState("error"); setMessage(error instanceof Error ? error.message : "Falha ao salvar."); releaseFlight(); delete inFlight.current[sectionId]; return false; }
   }, [bookId, loadVersions]);
+
+  function resolveConflict(keep: "local" | "remote") {
+    if (!conflict) return;
+    const selected = keep === "local" ? conflict.local : conflict.remote;
+    const archived = keep === "local" ? conflict.remote : conflict.local;
+    const key = `bookmaker:history:${bookId}:${conflict.sectionId}`;
+    const existing = readLocal(key);
+    const history: Array<{ content: Document; savedAt: string }> = existing ? JSON.parse(existing) as Array<{ content: Document; savedAt: string }> : [];
+    writeLocal(key, JSON.stringify([...history, { content: archived, savedAt: new Date().toISOString() }]));
+    revisions.current[conflict.sectionId] = conflict.revision;
+    latestContent.current = selected;
+    latestBySection.current[conflict.sectionId] = selected;
+    setSections((current) => current.map((section) => section.id === conflict.sectionId ? { ...section, content: selected, revision: conflict.revision } : section));
+    setConflict(null);
+    if (keep === "remote") {
+      removeLocal(`bookmaker:draft:${bookId}:${conflict.sectionId}`);
+      editor?.commands.setContent(selected);
+      setState("saved"); setMessage("Versão do servidor mantida; a versão local foi guardada no histórico deste dispositivo.");
+      return;
+    }
+    editsBySection.current[conflict.sectionId] = (editsBySection.current[conflict.sectionId] ?? 0) + 1;
+    writeLocal(`bookmaker:draft:${bookId}:${conflict.sectionId}`, JSON.stringify({ content: selected, revision: conflict.revision, savedAt: new Date().toISOString() } satisfies Draft));
+    editor?.commands.setContent(selected);
+    setState("dirty"); setMessage("Versão local selecionada; sincronizando.");
+    void save(conflict.sectionId, selected, editsBySection.current[conflict.sectionId]);
+  }
 
   const editor = useEditor({
     extensions, content: activeSection?.content ?? emptyDocument, immediatelyRender: false,
@@ -87,10 +149,13 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
       if (!section) return;
       const content = currentEditor.getJSON() as Document;
       latestContent.current = content;
-      localStorage.setItem(`bookmaker:draft:${bookId}:${section.id}`, JSON.stringify({ content, savedAt: new Date().toISOString() }));
+      latestBySection.current[section.id] = content;
+      editsBySection.current[section.id] = (editsBySection.current[section.id] ?? 0) + 1;
+      writeLocal(`bookmaker:draft:${bookId}:${section.id}`, JSON.stringify({ content, revision: revisions.current[section.id] ?? section.revision, savedAt: new Date().toISOString() } satisfies Draft));
       setState("dirty"); setMessage("Rascunho guardado neste dispositivo; aguardando envio.");
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void save(section.id, content), 1200);
+      const edit = editsBySection.current[section.id];
+      timer.current = setTimeout(() => void save(section.id, content, edit), 1200);
     },
   });
 
@@ -121,14 +186,21 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   }, [editor, notes]);
   useEffect(() => {
     if (!editor || !activeSection) return;
-    const raw = localStorage.getItem(`bookmaker:draft:${bookId}:${activeSection.id}`);
+    const raw = readLocal(`bookmaker:draft:${bookId}:${activeSection.id}`);
     if (raw) {
       try {
-        const draft = JSON.parse(raw) as { content: Document; savedAt: string };
-        if (new Date(draft.savedAt).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000 && JSON.stringify(draft.content) !== JSON.stringify(activeSection.content)) {
-          latestContent.current = draft.content; editor.commands.setContent(draft.content); setState("error"); setMessage("Rascunho local recuperado. Tente salvar para sincronizar."); return;
+        const draft = JSON.parse(raw) as Draft;
+        if (JSON.stringify(draft.content) !== JSON.stringify(activeSection.content)) {
+          latestContent.current = draft.content; latestBySection.current[activeSection.id] = draft.content; editor.commands.setContent(draft.content);
+          if (typeof draft.revision === "number") {
+            revisions.current[activeSection.id] = draft.revision; setState("error"); setMessage("Rascunho local recuperado. Tente salvar para sincronizar.");
+          } else {
+            setConflict({ sectionId: activeSection.id, local: draft.content, remote: activeSection.content, revision: activeSection.revision });
+            setState("conflict"); setMessage("Este rascunho não tem revisão base. Compare as duas versões antes de continuar.");
+          }
+          return;
         }
-      } catch { localStorage.removeItem(`bookmaker:draft:${bookId}:${activeSection.id}`); }
+      } catch { setState("error"); setMessage("Há um rascunho local que não pôde ser lido. Ele foi preservado neste dispositivo."); return; }
     }
     latestContent.current = activeSection.content; editor.commands.setContent(activeSection.content); setState("saved"); setMessage("");
   }, [editor, activeId, bookId]);
@@ -139,7 +211,9 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
 
   async function switchSection(sectionId: string) {
     if (timer.current) clearTimeout(timer.current);
-    if ((state === "dirty" || state === "error" || state === "saving") && !await save(activeId, latestContent.current)) return;
+    if (titleSave.current && !await titleSave.current) return;
+    if (state === "conflict") return;
+    if ((state === "dirty" || state === "error" || state === "saving") && !await save(activeId, latestContent.current, editsBySection.current[activeId] ?? 0)) return;
     router.push(`/books/${bookId}/write/${sectionId}`);
   }
   async function addChapter() {
@@ -149,15 +223,23 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
     setCreating(true);
     const response = await fetch(`/api/books/${bookId}/sections`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "CHAPTER", title, position: sections.length, content: emptyDocument }) });
     if (response.ok) { const section = await response.json() as Section; setSections((current) => [...current, section]); await switchSection(section.id); }
-    else setMessage("Não foi possível criar o capítulo.");
     setCreating(false);
   }
   async function renameChapter(title: string) {
     const cleanTitle = title.trim();
     if (!activeSection || !cleanTitle || cleanTitle === activeSection.title) return;
-    const response = await fetch(`/api/books/${bookId}/sections/${activeId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: cleanTitle }) });
-    if (response.ok) setSections((current) => current.map((item) => item.id === activeId ? { ...item, title: cleanTitle } : item));
-    else setMessage("Não foi possível salvar o título.");
+    const sectionId = activeId;
+    writeLocal(`bookmaker:title-draft:${bookId}:${sectionId}`, cleanTitle);
+    titleSave.current = fetch(`/api/books/${bookId}/sections/${sectionId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: cleanTitle }) }).then((response) => {
+      if (!response.ok) throw new Error("Não foi possível salvar o título do capítulo.");
+      setSections((current) => current.map((item) => item.id === sectionId ? { ...item, title: cleanTitle } : item));
+      removeLocal(`bookmaker:title-draft:${bookId}:${sectionId}`);
+      return true;
+    }).catch((error: unknown) => {
+      setState("error"); setMessage(error instanceof Error ? error.message : "Falha ao salvar o título.");
+      return false;
+    });
+    await titleSave.current;
   }
   function noteRange(id: string) {
     if (!editor) return null;
@@ -190,7 +272,7 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
     if (!response.ok) { const result = await response.json(); setMessage(result.error ?? "Não foi possível recuperar a versão."); return; }
     const fresh = await fetch(`/api/books/${bookId}`, { cache: "no-store" }).then((result) => result.json());
     const nextSections = fresh.sections as Section[]; setSections(nextSections);
-    for (const section of nextSections) localStorage.removeItem(`bookmaker:draft:${bookId}:${section.id}`);
+    for (const section of nextSections) removeLocal(`bookmaker:draft:${bookId}:${section.id}`);
     const active = nextSections.find(({ id }) => id === activeId);
     if (active && editor) { latestContent.current = active.content; editor.commands.setContent(active.content); }
     setMessage("Versão recuperada e estado anterior preservado no histórico."); setState("saved"); void loadVersions();
@@ -205,7 +287,7 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
       <button type="button" className="add-chapter-button" disabled={creating} onClick={() => void addChapter()}>{creating ? "Criando…" : "+ Novo capítulo"}</button>
     </aside>
     <section className="writing-document" aria-label="Editor do manuscrito">
-      <div className="writing-document-top"><button type="button" className="mobile-panel-toggle" onClick={() => setSidebarOpen((open) => !open)}>☰ Capítulos</button><span className={`save-indicator save-${state}`} role="status" aria-live="polite">{state === "saving" ? "Salvando…" : state === "saved" ? "Salvo" : state === "dirty" ? "Alterações pendentes" : "Erro ao salvar"}</span><button type="button" className="mobile-panel-toggle" onClick={() => setNotesOpen((open) => !open)}>Notas {notes.length ? `(${notes.length})` : ""}</button></div>
+      <div className="writing-document-top"><button type="button" className="mobile-panel-toggle" onClick={() => setSidebarOpen((open) => !open)}>☰ Capítulos</button><span className={`save-indicator save-${state}`} role="status" aria-live="polite">{state === "saving" ? "Salvando…" : state === "saved" ? "Salvo" : state === "dirty" ? "Alterações pendentes" : state === "conflict" ? "Conflito de versões" : "Erro ao salvar"}</span><button type="button" className="mobile-panel-toggle" onClick={() => setNotesOpen((open) => !open)}>Notas {notes.length ? `(${notes.length})` : ""}</button></div>
       <div className="editor-toolbar" role="toolbar" aria-label="Formatação do texto">
         <div className="toolbar-group"><button type="button" title="Desfazer" aria-label="Desfazer" disabled={!editor} onClick={() => editor?.chain().focus().undo().run()}>↶</button><button type="button" title="Refazer" aria-label="Refazer" disabled={!editor} onClick={() => editor?.chain().focus().redo().run()}>↷</button></div>
         <span className="toolbar-divider" />
@@ -215,8 +297,9 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
         <span className="toolbar-divider" />
         <div className="toolbar-group"><button type="button" title="Citação" aria-label="Citação" onClick={() => editor?.chain().focus().toggleBlockquote().run()}>❝</button><button type="button" title="Lista com marcadores" aria-label="Lista com marcadores" onClick={() => editor?.chain().focus().toggleBulletList().run()}>•≡</button><button type="button" title="Lista numerada" aria-label="Lista numerada" onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1≡</button><button type="button" title="Inserir link" aria-label="Inserir link" onClick={addLink}>↗</button><button type="button" title="Inserir imagem" aria-label="Inserir imagem" onClick={() => { const src = window.prompt("Endereço HTTPS da imagem"); if (src && /^https:\/\//i.test(src)) editor?.chain().focus().setImage({ src, alt: "" }).run(); }}>▧</button><button type="button" title="Separador de cena" aria-label="Separador de cena" onClick={() => editor?.chain().focus().insertContent({ type: "sceneBreak" }).run()}>⁂</button><button type="button" title="Inserir nota na seleção" aria-label="Inserir nota na seleção" onClick={addNote}>▤</button><button type="button" title="Inserir nota de rodapé" aria-label="Inserir nota de rodapé" onClick={() => { const text = window.prompt("Texto da nota de rodapé"); if (text) editor?.chain().focus().insertContent({ type: "footnote", attrs: { text } }).run(); }}>¹</button></div>
       </div>
-      <article className="writing-page"><input className="document-title" aria-label="Título do capítulo" key={activeSection.id} defaultValue={activeSection.title} onBlur={(event) => void renameChapter(event.currentTarget.value)} /><EditorContent editor={editor} className="tiptap-surface" aria-label="Conteúdo do manuscrito" /></article>
-      <div className="editor-footer"><p className={state === "error" ? "save-error" : "form-message"} role={state === "error" ? "alert" : "status"}>{message || "O conteúdo é salvo automaticamente após uma pausa na escrita."}</p><button type="button" className="secondary-button" disabled={state === "saving" || state === "saved"} onClick={() => void save(activeId, latestContent.current)}>Salvar agora</button></div>
+      <article className="writing-page"><input className="document-title" aria-label="Título do capítulo" key={activeSection.id} defaultValue={readLocal(`bookmaker:title-draft:${bookId}:${activeSection.id}`) ?? activeSection.title} onBlur={(event) => void renameChapter(event.currentTarget.value)} /><EditorContent editor={editor} className="tiptap-surface" aria-label="Conteúdo do manuscrito" /></article>
+      <div className="editor-footer"><p className={state === "error" || state === "conflict" ? "save-error" : "form-message"} role={state === "error" || state === "conflict" ? "alert" : "status"}>{message || "O conteúdo é salvo automaticamente após uma pausa na escrita."}</p><button type="button" className="secondary-button" disabled={state === "saving" || state === "saved" || state === "conflict"} onClick={() => void save(activeId, latestContent.current)}>Salvar agora</button></div>
+      {conflict?.sectionId === activeId && <section className="save-conflict" aria-label="Conflito entre versões"><h2>Escolha o texto que será mantido</h2><p><strong>Seu rascunho:</strong> {JSON.stringify(conflict.local)}</p><p><strong>Versão salva no servidor:</strong> {JSON.stringify(conflict.remote)}</p><button type="button" onClick={() => resolveConflict("local")}>Manter meu rascunho</button><button type="button" onClick={() => resolveConflict("remote")}>Manter versão do servidor</button></section>}
       <details className="version-history"><summary>Versões anteriores ({versions.length})</summary>{versions.length === 0 ? <p className="muted">As versões aparecem após o primeiro salvamento de conteúdo.</p> : <ol>{versions.map((version) => <li key={version.id}><span>Versão {version.revision} · {new Date(version.createdAt).toLocaleString("pt-BR")}</span><button type="button" onClick={() => void recoverVersion(version.id)}>Recuperar</button></li>)}</ol>}</details>
     </section>
     <aside className="notes-margin" aria-label="Notas editoriais">

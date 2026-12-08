@@ -149,6 +149,49 @@ try {
   const browserSaved = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(browserSaved.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("Autosave verificado no navegador."));
   passed("debounce do editor salva alterações feitas no navegador e o PostgreSQL as recupera");
+  let releaseDelayedSave: (() => void) | undefined;
+  let signalDelayedSave: (() => void) | undefined;
+  const delayedSaveIntercepted = new Promise<void>((resolve) => { signalDelayedSave = resolve; });
+  await editorPage.route(`**/api/books/${createdBookId}/content`, async (route) => {
+    if (!releaseDelayedSave) {
+      signalDelayedSave?.();
+      await new Promise<void>((resolve) => { releaseDelayedSave = resolve; });
+    }
+    await route.continue();
+  });
+  await editable.click();
+  await editable.pressSequentially(" PRIMEIRO");
+  await delayedSaveIntercepted;
+  await editable.pressSequentially(" SEGUNDO");
+  await editorPage.locator(".manuscript-nav-item").first().click();
+  releaseDelayedSave?.();
+  await editorPage.waitForURL(`**/books/${createdBookId}/write/${sections[0].id}`, { timeout: 10_000 });
+  await editorPage.unroute(`**/api/books/${createdBookId}/content`);
+  const latestWhileSaving = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.ok(JSON.stringify(latestWhileSaving.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("PRIMEIRO SEGUNDO"));
+  passed("edição durante requisição atrasada persiste a versão mais recente no PostgreSQL");
+  await editorPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
+  const chapterTitle = editorPage.locator(".document-title");
+  let rejectTitleSave = true;
+  await editorPage.route(`**/api/books/${createdBookId}/sections/${sections[2].id}`, async (route) => {
+    if (rejectTitleSave && route.request().method() === "PATCH") { rejectTitleSave = false; await route.abort(); return; }
+    await route.continue();
+  });
+  await chapterTitle.fill("Título com falha de rede");
+  await chapterTitle.press("Tab");
+  await editorPage.locator(".editor-footer p.save-error").waitFor();
+  const titleDraft = await editorPage.evaluate((sectionId) => localStorage.getItem(`bookmaker:title-draft:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
+  assert.equal(titleDraft, "Título com falha de rede");
+  const beforeBlockedSwitch = editorPage.url();
+  await editorPage.locator(".manuscript-nav-item").first().click();
+  assert.equal(editorPage.url(), beforeBlockedSwitch, "troca de seção deve aguardar título que não foi salvo");
+  await editorPage.unroute(`**/api/books/${createdBookId}/sections/${sections[2].id}`);
+  await chapterTitle.click();
+  await chapterTitle.press("Tab");
+  await editorPage.locator(".manuscript-nav-item").filter({ hasText: "Título com falha de rede" }).waitFor();
+  const titleSaved = await jsonRequest<{ sections: Array<{ id: string; title: string }> }>(`/api/books/${createdBookId}`);
+  assert.equal(titleSaved.data.sections.find(({ id }) => id === sections[2].id)?.title, "Título com falha de rede");
+  passed("falha ao salvar título preserva rascunho, bloqueia navegação e permite nova tentativa");
   await editable.press("Control+A");
   editorPage.once("dialog", (dialog) => void dialog.accept("Checar continuidade desta passagem."));
   await editorPage.getByRole("button", { name: "Inserir nota na seleção" }).click();
@@ -160,11 +203,11 @@ try {
   await editorPage.setViewportSize({ width: 390, height: 844 });
   await editorPage.getByRole("button", { name: "☰ Capítulos" }).click();
   assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("sidebar-open"));
-  await editorPage.locator(".writing-scrim").click();
+  await editorPage.locator(".writing-scrim").click({ force: true });
   await editorPage.getByRole("button", { name: /Notas/ }).click();
   assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("notes-open"));
   assert.equal(await editorPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-  await editorPage.locator(".writing-scrim").click();
+  await editorPage.locator(".writing-scrim").click({ force: true });
   await editorPage.setViewportSize({ width: 1280, height: 900 });
   passed("em tela estreita, navegação e notas abrem em painéis sem comprimir ou alargar a escrita");
   editorPage.once("dialog", (dialog) => void dialog.accept("Nota revisada."));
@@ -203,19 +246,91 @@ try {
   await editorPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
   await editorPage.waitForFunction(() => document.querySelector(".tiptap-surface")?.textContent?.includes("Rascunho offline preservado."), { timeout: 5_000 });
   passed("reabrir o editor recupera do PostgreSQL o conteúdo sincronizado");
+  const multiTabContext = await browser.newContext();
+  const firstTab = await multiTabContext.newPage();
+  const secondTab = await multiTabContext.newPage();
+  await Promise.all([
+    firstTab.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" }),
+    secondTab.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" }),
+  ]);
+  const firstTabEditor = firstTab.locator(".tiptap-surface [contenteditable='true']");
+  const secondTabEditor = secondTab.locator(".tiptap-surface [contenteditable='true']");
+  await firstTabEditor.click();
+  await firstTabEditor.press("Control+A");
+  await firstTabEditor.pressSequentially("TAB VERSION A");
+  await firstTab.waitForFunction(async ({ bookId, sectionId, target }: { bookId: string; sectionId: string; target: string }) => {
+    const response = await fetch(`/api/books/${bookId}`);
+    const book = await response.json() as { sections: Array<{ id: string; content: unknown }> };
+    return JSON.stringify(book.sections.find(({ id }) => id === sectionId)?.content).includes(target);
+  }, { bookId: createdBookId, sectionId: sections[2].id, target: "TAB VERSION A" }, { timeout: 10_000 });
+  await secondTabEditor.click();
+  await secondTabEditor.press("Control+A");
+  await secondTabEditor.pressSequentially("TAB VERSION B");
+  await secondTab.getByRole("region", { name: "Conflito entre versões" }).waitFor({ timeout: 10_000 });
+  const tabConflict = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.ok(JSON.stringify(tabConflict.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("TAB VERSION A"));
+  await secondTab.getByRole("button", { name: "Manter meu rascunho" }).click();
+  await secondTab.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
+  const resolvedTabs = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.ok(JSON.stringify(resolvedTabs.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("TAB VERSION B"));
+  const archivedOtherSide = await secondTab.evaluate((sectionId) => localStorage.getItem(`bookmaker:history:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
+  assert.ok(archivedOtherSide?.includes("TAB VERSION A"));
+  await secondTab.close();
+  await firstTab.close();
+  await multiTabContext.close();
+  passed("two tabs resolve conflict and preserve the non-selected version in history");
+
+  const oldDraftPage = await browser.newPage();
+  await oldDraftPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
+  const beforeOldDraft = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
+  const oldDraftRevision = beforeOldDraft.data.sections.find(({ id }) => id === sections[2].id)?.revision;
+  assert.ok(typeof oldDraftRevision === "number");
+  await oldDraftPage.evaluate(({ sectionId, revision }) => {
+    const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "DRAFT OLDER THAN SEVEN DAYS" }] }] };
+    localStorage.setItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`, JSON.stringify({ content, revision, savedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString() }));
+  }, { sectionId: sections[2].id, revision: oldDraftRevision });
+  await oldDraftPage.reload({ waitUntil: "networkidle" });
+  await oldDraftPage.locator(".tiptap-surface").getByText("DRAFT OLDER THAN SEVEN DAYS").waitFor();
+  const retainedOldDraft = await oldDraftPage.evaluate((sectionId) => localStorage.getItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
+  assert.ok(retainedOldDraft?.includes("DRAFT OLDER THAN SEVEN DAYS"));
+  await oldDraftPage.getByRole("button", { name: "Salvar agora" }).click();
+  await oldDraftPage.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
+  await oldDraftPage.close();
+  passed("draft older than seven days is restored and retained until synchronization");
+
+  const blockedStoragePage = await browser.newPage();
+  await blockedStoragePage.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("blocked", "SecurityError"); } });
+  });
+  await blockedStoragePage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
+  const blockedStorageEditor = blockedStoragePage.locator(".tiptap-surface [contenteditable='true']");
+  await blockedStorageEditor.click();
+  await blockedStorageEditor.press("Control+A");
+  await blockedStorageEditor.pressSequentially("LOCAL STORAGE BLOCKED");
+  await blockedStoragePage.getByRole("button", { name: "Salvar agora" }).click();
+  await blockedStoragePage.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
+  const savedWithBlockedStorage = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.ok(JSON.stringify(savedWithBlockedStorage.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("LOCAL STORAGE BLOCKED"));
+  await blockedStoragePage.close();
+  passed("blocked localStorage does not interrupt saving to PostgreSQL");
   await editorPage.close();
 
   const contentUrl = `/api/books/${createdBookId}/content`;
   const versionsUrl = `/api/books/${createdBookId}/versions`;
   const firstDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Rascunho inicial do capítulo." }] }] };
-  const firstSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, content: firstDocument });
+  const versionBeforeSave = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
+  const baseRevision = versionBeforeSave.data.sections.find(({ id }) => id === sections[2].id)?.revision;
+  assert.ok(typeof baseRevision === "number");
+  const firstSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: firstDocument });
   assert.equal(firstSave.response.status, 200);
+  const staleSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto antigo" }] }] } });
+  assert.equal(staleSave.response.status, 409, "revisão antiga deve gerar conflito sem sobrescrever texto confirmado");
   const persistedDraft = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.deepEqual(persistedDraft.data.sections.find(({ id }) => id === sections[2].id)?.content, firstDocument);
   passed("autosave HTTP persiste conteúdo JSON no PostgreSQL e a reabertura o recupera");
 
   const secondDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Versão revisada do capítulo." }] }] };
-  const secondSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, content: secondDocument });
+  const secondSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: (baseRevision ?? 0) + 1, content: secondDocument });
   assert.equal(secondSave.response.status, 200);
   const versions = await jsonRequest<Array<{ id: string; revision: number }>>(versionsUrl);
   assert.equal(versions.response.status, 200);
@@ -240,6 +355,10 @@ try {
 
   const renamed = await jsonRequest(`/api/books/${createdBookId}/sections/${order[0]}`, "PATCH", { title: "Capítulo renomeado" });
   assert.equal(renamed.response.status, 200);
+  const rejectReorderThroughSection = await jsonRequest(`/api/books/${createdBookId}/sections/${order[0]}`, "PATCH", { position: 0 });
+  assert.equal(rejectReorderThroughSection.response.status, 400);
+  const rejectContentThroughSection = await jsonRequest(`/api/books/${createdBookId}/sections/${order[0]}`, "PATCH", { content: { type: "doc", content: [] } });
+  assert.equal(rejectContentThroughSection.response.status, 400);
   persisted = await jsonRequest<{ sections: Array<{ id: string; title: string; position: number }> }>(`/api/books/${createdBookId}`);
   assert.equal(persisted.data.sections[0].title, "Capítulo renomeado");
   passed("renomeação de elemento editorial persiste");

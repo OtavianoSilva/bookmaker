@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { BookSectionInputSchema } from "@bookmaker/book-schema";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
 
 type Context = { params: Promise<{ id: string; sectionId: string }> };
+const SectionUpdateSchema = z.object({ title: z.string().trim().min(1).max(200) }).strict();
 
 async function isOwned(bookId: string) {
   const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
@@ -15,15 +15,13 @@ export async function PATCH(request: Request, { params }: Context) {
   if (!await isOwned(id)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
 
   const body = await request.json().catch(() => null);
-  const parsed = BookSectionInputSchema.partial().safeParse(body);
+  const parsed = SectionUpdateSchema.safeParse(body);
   if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) {
     return NextResponse.json({ error: "Confira os dados da seção." }, { status: 400 });
   }
 
-  const { content, ...fields } = parsed.data;
-  const data = { ...fields, ...(content ? { content: content as unknown as Prisma.InputJsonValue } : {}) };
   const result = await prisma.$transaction(async (tx) => {
-    const updated = await tx.bookSection.updateMany({ where: { id: sectionId, bookId: id }, data });
+    const updated = await tx.bookSection.updateMany({ where: { id: sectionId, bookId: id }, data: parsed.data });
     if (updated.count) await tx.book.update({ where: { id }, data: { updatedAt: new Date() } });
     return updated;
   });

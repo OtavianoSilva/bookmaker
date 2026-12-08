@@ -67,6 +67,7 @@ model BookSection {
   type      SectionType
   title     String
   position  Int
+  revision  Int         @default(0)
   content   Json
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
