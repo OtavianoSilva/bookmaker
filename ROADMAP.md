@@ -1,0 +1,76 @@
+# Bookmaker — roteiro de desenvolvimento
+
+## Arquitetura proposta
+
+Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js e os endpoints locais; `packages/book-schema` mantém tipos e validação Zod independentes de UI e banco; `packages/publication-engine` recebe modelos portáveis e coordena validação, HTML semântico e execução isolada do Vivliostyle; `templates/` mantém manifestos e CSS editoriais sem código executável do usuário; `database/` guarda schema e migrations Prisma. A persistência inicial implementa a abstração `BookStorage` com PostgreSQL, deixando o formato do manuscrito serializável em JSON para futura sincronização Git.
+
+### Módulos e dependências
+
+- Interface e fluxos de livros dependem dos contratos de `book-schema` e da camada de aplicação; não acessam Prisma diretamente.
+- Aplicação/serviços de livros dependem da abstração `BookStorage`; a implementação Prisma depende da aplicação, nunca o inverso.
+- Editor Tiptap consome e produz documentos JSON tipados; snapshots e autosave passam pelos serviços de livros.
+- Sistema de templates fornece metadados e CSS ao Publication Engine; não conhece o editor nem o banco.
+- Publication Engine recebe livro, seções, design e template já carregados; valida os dados, gera HTML/CSS e invoca Vivliostyle com argumentos separados. O web apenas inicia/consulta exportações e serve os artefatos autorizados.
+
+### Decisões e riscos técnicos
+
+- Usar uma única aplicação Next.js e pacotes internos apenas onde há fronteira real; evitar criar workspace packages vazios.
+- PostgreSQL local via Docker Compose para desenvolvimento; o app não deve exigir serviço pago nem credenciais externas. Seed deve ser repetível e incluir conteúdo demonstrativo editorialmente útil.
+- Tratar o conteúdo JSON do Tiptap como dado não confiável: validar schema e sanitizar/permitir apenas nós e atributos conhecidos ao renderizar HTML. Imagens precisam de armazenamento local e validação de MIME/tamanho.
+- Exportações são processos potencialmente longos e caros: persistir estados, limitar concorrência, definir diretório temporário/output controlado, validar caminhos e nunca concatenar input em shell.
+- Preview deve reutilizar o pipeline/CSS do PDF; preview paginado depende das capacidades reais do Vivliostyle e será validado após integração.
+- Manter versões estáveis e compatíveis com Node.js 24 LTS. Prisma ORM 7.10.1 requer Node.js 20.19+, 22.12+ ou 24+; migrations permanecem versionadas e o banco segue local.
+- O ambiente de execução precisa usar Node.js 24.x e PostgreSQL local ativo para concluir migration e seed.
+
+## Etapas
+
+### Etapa 1 — Fundação (concluída)
+- [x] Workspace pnpm e aplicação Next.js/TypeScript/Tailwind em português.
+- [x] PostgreSQL local via Compose e configuração de ambiente documentada.
+- [x] Schema Prisma para usuários, livros, seções, assets, design, snapshots e exportações; migration inicial.
+- [x] Contratos Zod e camada `BookStorage` com implementação PostgreSQL.
+- [x] Seed idempotente com livro de demonstração, três capítulos, diálogo, citação e separador.
+- [x] README com instalação, banco, comandos e limitações.
+- [x] Node.js 24 LTS configurado em `.node-version` e `engines`; Prisma ORM atualizado para 7.10.1 estável, com `prisma.config.ts`, datasource por configuração e adapter PostgreSQL.
+- [x] Dependência duplicada removida e `pnpm-lock.yaml` gerado com pnpm 9.15.9.
+- [x] Engines do lockfile conferidas para Node 24: Next e demais dependências aplicáveis aceitam Node 24; Prisma 7 aceita ^20.19, ^22.12 ou >=24. A variante opcional @img/sharp-win32-ia32 só declara ^20.9 e não se aplica ao Node 24 x64. Instalação repetida em Node 24 x64.
+- [x] `pnpm install --frozen-lockfile` executado com sucesso em Node v24.23.0; lockfile permaneceu atualizado.
+- [x] `pnpm db:generate` executado com sucesso em Node v24.23.0 (Prisma Client 7.10.1 gerado em `apps/web/src/generated/prisma`).
+- [x] `pnpm build` executado com sucesso em Node v26.14.0.
+- [x] `pnpm db:migrate` executado com sucesso em Node.js 24.23.0; schema em sincronia, sem migrations pendentes.
+- [x] `pnpm db:seed` executado com sucesso no PostgreSQL local.
+- [x] `pnpm build` executado com sucesso em Node.js 24.23.0.
+
+**Registro de execução (08/12/2026):** Node.js 24.23.0, pnpm 9.15.9 e Docker Compose disponíveis; PostgreSQL 16 local saudável. Instalação congelada, geração do Prisma Client, migration, seed e build concluídos sem erro.
+
+### Etapa 2 — Gerenciamento de livros (concluída)
+- [x] Biblioteca e CRUD real de livros (listar, criar, editar metadados e excluir).
+- [x] Estrutura editorial configurável e operações de seções (adicionar, renomear e remover elementos).
+- [x] Reordenação persistida e testes dos fluxos principais.
+
+**Registro de execução (08/12/2026):** CRUD de livros e elementos editoriais validado contra PostgreSQL usando servidor Next.js de produção. Os 13 fluxos passaram: listar biblioteca, validar e criar livro, recuperar e editar dados, validar/criar/reordenar/renomear/excluir elementos, exibir a página do projeto e excluir o livro. Os testes encontraram e corrigiram colisões de unicidade na reordenação e na compactação de posições. `pnpm test:flows` concluiu também o build de produção sem erros. Próxima etapa: editor Tiptap com autosave e snapshots.
+
+### Etapa 3 — Editor
+- [ ] Editor Tiptap com formatação e nós editoriais necessários.
+- [ ] Autosave com estado visível, recuperação após reabertura e tratamento de falha.
+- [ ] Snapshots e recuperação de versão; testes de persistência.
+
+### Etapa 4 — Templates e formatos
+- [ ] Catálogo com três templates visualmente distintos via manifestos e CSS.
+- [ ] Seleção persistida de template e formato A4, A5, 14×21 e 16×23.
+- [ ] Validação de configurações e preview compartilhando regras de impressão.
+
+### Etapa 5 — Motor de publicação
+- [ ] Compilar JSON em HTML semântico seguro.
+- [ ] Aplicar template, dimensões, margens e regras editoriais.
+- [ ] Integrar Vivliostyle CLI real com execução controlada, estados e histórico.
+- [ ] Gerar e validar PDF real com o livro de demonstração.
+
+### Etapa 6 — Preview e refinamento
+- [ ] Preview paginado usando o pipeline de publicação.
+- [ ] Conferência visual e correção de paginação/elementos editoriais.
+- [ ] Testes de ponta a ponta, acessibilidade básica e revisão de documentação.
+
+## Critério de avanço
+
+Ao final de cada etapa: executar apenas os testes e verificações pertinentes, corrigir o que falhar, marcar os itens concluídos e registrar no roteiro o resultado e o próximo passo. Nenhuma ação visual sem comportamento real será considerada concluída.

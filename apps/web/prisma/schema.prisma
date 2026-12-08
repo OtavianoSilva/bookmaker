@@ -1,0 +1,131 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  moduleFormat = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SectionType {
+  TITLE_PAGE
+  COPYRIGHT
+  DEDICATION
+  EPIGRAPH
+  TABLE_OF_CONTENTS
+  PART
+  CHAPTER
+  SECTION
+  EPILOGUE
+  ACKNOWLEDGMENTS
+  ABOUT_AUTHOR
+  APPENDIX
+}
+
+enum ExportStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  displayName String
+  createdAt   DateTime @default(now())
+  books       Book[]
+}
+
+model Book {
+  id          String        @id @default(cuid())
+  ownerId     String
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title       String
+  subtitle    String?
+  author      String
+  description String?
+  language    String        @default("pt-BR")
+  coverPath   String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  sections    BookSection[]
+  assets      Asset[]
+  design      BookDesign?
+  snapshots   ManuscriptSnapshot[]
+  exports     ExportJob[]
+
+  @@index([ownerId, updatedAt])
+}
+
+model BookSection {
+  id        String      @id @default(cuid())
+  bookId    String
+  book      Book        @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  type      SectionType
+  title     String
+  position  Int
+  content   Json
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@unique([bookId, position])
+  @@index([bookId, type])
+}
+
+model Asset {
+  id        String   @id @default(cuid())
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  filename  String
+  mimeType  String
+  path      String
+  altText   String?
+  createdAt DateTime @default(now())
+
+  @@index([bookId])
+}
+
+model BookDesign {
+  id            String   @id @default(cuid())
+  bookId        String   @unique
+  book          Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  themeId       String   @default("classic-novel")
+  trimSize      String   @default("A5")
+  printProfile  String   @default("digital")
+  customOptions Json     @default("{}")
+  updatedAt     DateTime @updatedAt
+}
+
+model ManuscriptSnapshot {
+  id        String   @id @default(cuid())
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  revision  Int
+  content   Json
+  createdAt DateTime @default(now())
+
+  @@unique([bookId, revision])
+  @@index([bookId, createdAt])
+}
+
+model ExportJob {
+  id          String       @id @default(cuid())
+  bookId      String
+  book        Book         @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  status      ExportStatus @default(QUEUED)
+  format      String       @default("pdf")
+  themeId     String
+  trimSize    String
+  revision    Int?
+  createdAt   DateTime     @default(now())
+  completedAt DateTime?
+  outputPath  String?
+  errorLog    String?
+
+  @@index([bookId, createdAt])
+}
+
+

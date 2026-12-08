@@ -1,0 +1,14 @@
+{
+  "name": "bookmaker",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "dev": "pnpm --filter @bookmaker/web dev",
+    "build": "pnpm --filter @bookmaker/web build",
+    "db:generate": "pnpm --filter @bookmaker/web prisma generate",
+    "db:migrate": "pnpm --filter @bookmaker/web prisma migrate dev",
+    "db:seed": "pnpm --filter @bookmaker/web prisma db seed",
+    "test:flows": "pnpm build && pnpm --filter @bookmaker/web test:flows"
+  }
+}
