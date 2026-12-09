@@ -2,13 +2,13 @@
 
 ## Arquitetura proposta
 
-Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js e os endpoints locais; `packages/book-schema` mantém tipos e validação Zod independentes de UI e banco; `packages/publication-engine` recebe modelos portáveis e coordena validação, HTML semântico e execução isolada do Vivliostyle; `templates/` mantém manifestos e CSS editoriais sem código executável do usuário; `database/` guarda schema e migrations Prisma. A persistência inicial implementa a abstração `BookStorage` com PostgreSQL, deixando o formato do manuscrito serializável em JSON para futura sincronização Git.
+Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, endpoints locais e persistência Prisma; `packages/book-schema` mantém tipos e validação Zod independentes da UI e do banco; `packages/publication-engine` receberá modelos portáveis e coordenará validação, HTML semântico e execução isolada do Vivliostyle; `templates/` manterá manifestos e CSS editoriais sem código executável do usuário. O schema e as migrations ficam em `apps/web/prisma`.
 
 ### Módulos e dependências
 
-- Interface e fluxos de livros dependem dos contratos de `book-schema` e da camada de aplicação; não acessam Prisma diretamente.
-- Aplicação/serviços de livros dependem da abstração `BookStorage`; a implementação Prisma depende da aplicação, nunca o inverso.
-- Editor Tiptap consome e produz documentos JSON tipados; snapshots e autosave passam pelos serviços de livros.
+- Interface e fluxos de livros dependem dos contratos de `book-schema`; páginas e rotas usam Prisma diretamente e centralizam identidade/posse em `server/books/access.ts`.
+- `BookStorage` e sua implementação Prisma foram removidos na estabilização E4: a interface nunca foi usada, e mantê-la criaria uma fronteira fictícia sem regra de negócio. `snapshot-store.ts` permanece porque implementa criação transacional de snapshots e política de retenção.
+- Editor Tiptap consome e produz documentos JSON; snapshots e autosave aplicam as regras de negócio nas rotas e em `snapshot-store.ts`.
 - Sistema de templates fornece metadados e CSS ao Publication Engine; não conhece o editor nem o banco.
 - Publication Engine recebe livro, seções, design e template já carregados; valida os dados, gera HTML/CSS e invoca Vivliostyle com argumentos separados. O web apenas inicia/consulta exportações e serve os artefatos autorizados.
 

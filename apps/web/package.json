@@ -9,6 +9,7 @@
     "db:seed": "prisma db seed",
     "test:flows": "tsx scripts/test-document-schema.ts && tsx scripts/test-snapshot-migration.ts && tsx scripts/test-book-flows.ts",
     "test:authorization": "tsx scripts/test-route-authorization.ts",
+    "test:architecture": "tsx scripts/test-architecture.ts",
     "audit:documents": "tsx scripts/audit-documents.ts",
     "test:schema": "tsx scripts/test-document-schema.ts"
   },

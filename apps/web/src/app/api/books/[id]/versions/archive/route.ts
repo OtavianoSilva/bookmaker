@@ -4,13 +4,10 @@ import { validateBookDocument } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { createSnapshot, toInputJsonArray, toInputJsonObject } from "@/server/books/snapshot-store";
 import { requireOwnedBook } from "@/server/books/access";
+import { isPrismaWriteConflict } from "@/server/books/prisma-errors";
 
 type Context = { params: Promise<{ id: string }> };
 const ArchiveBodySchema = z.object({ sectionId: z.string().min(1), content: z.unknown() });
-
-function isRevisionCollision(error: unknown) {
-  return error instanceof Error && "code" in error && (error.code === "P2002" || error.code === "P2034");
-}
 
 export async function POST(request: Request, { params }: Context) {
   const { id: bookId } = await params;
@@ -34,7 +31,7 @@ export async function POST(request: Request, { params }: Context) {
       return NextResponse.json(archived, { status: 201 });
     } catch (error) {
       if (error instanceof Error && error.message === "SECTION_NOT_FOUND") return NextResponse.json({ error: "Seção não encontrada." }, { status: 404 });
-      if (!isRevisionCollision(error) || attempt === 7) break;
+      if (!isPrismaWriteConflict(error) || attempt === 7) break;
       await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1)));
     }
   }

@@ -5,18 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { canonicalJson } from "@/server/books/snapshot-policy";
 import { createAutoSnapshotIfDue, toInputJsonObject } from "@/server/books/snapshot-store";
 import { requireOwnedBook } from "@/server/books/access";
+import { isPrismaWriteConflict } from "@/server/books/prisma-errors";
 
 type Context = { params: Promise<{ id: string }> };
 const SaveBodySchema = z.object({ sectionId: z.string().min(1), revision: z.number().int().nonnegative(), content: z.unknown() });
-
-function prismaCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
-  return typeof error.code === "string" ? error.code : undefined;
-}
-
-function isRetryable(error: unknown): boolean {
-  return prismaCode(error) === "P2034" || prismaCode(error) === "P2002";
-}
 
 async function currentSection(bookId: string, sectionId: string) {
   return prisma.bookSection.findFirst({ where: { id: sectionId, bookId }, select: { revision: true, content: true } });
@@ -58,7 +50,7 @@ export async function PATCH(request: Request, { params }: Context) {
         const current = await currentSection(bookId, body.data.sectionId);
         return NextResponse.json({ error: "O manuscrito mudou em outra gravação.", current }, { status: 409 });
       }
-      if (isRetryable(error) && attempt < 2) {
+      if (isPrismaWriteConflict(error) && attempt < 2) {
         await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
         const current = await currentSection(bookId, body.data.sectionId);
         if (current && current.revision !== body.data.revision) {
@@ -66,7 +58,7 @@ export async function PATCH(request: Request, { params }: Context) {
         }
         continue;
       }
-      if (isRetryable(error)) {
+      if (isPrismaWriteConflict(error)) {
         const current = await currentSection(bookId, body.data.sectionId);
         if (current && current.revision !== body.data.revision) {
           return NextResponse.json({ error: "O manuscrito mudou em outra gravação.", current }, { status: 409 });

@@ -7,6 +7,7 @@ import { createSnapshot, toInputJsonObject } from "@/server/books/snapshot-store
 import type { Prisma } from "@/generated/prisma/client";
 import type { SectionType } from "@/generated/prisma/enums";
 import { requireOwnedBook } from "@/server/books/access";
+import { isPrismaWriteConflict } from "@/server/books/prisma-errors";
 
 type Context = { params: Promise<{ id: string }> };
 type RestorableSection = { id: string; type: SectionType; title: string; position: number; content: Prisma.InputJsonValue };
@@ -26,11 +27,6 @@ function decodeSnapshot(value: Prisma.JsonValue, normalizationChanges: Array<{ s
     sections.push({ id, ...parsed.data, content: toInputJsonObject(document.data) });
   }
   return new Set(sections.map(({ id }) => id)).size === sections.length ? sections : null;
-}
-
-function prismaCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
-  return typeof error.code === "string" ? error.code : undefined;
 }
 
 export async function GET(request: Request, { params }: Context) {
@@ -124,7 +120,7 @@ export async function POST(request: Request, { params }: Context) {
     if (error instanceof Error && error.message === "VERSION_NOT_FOUND") return NextResponse.json({ error: "Versão não encontrada." }, { status: 404 });
     if (error instanceof Error && error.message === "SECTION_NOT_IN_VERSION") return NextResponse.json({ error: "A seção não existe nesta versão." }, { status: 400 });
     if (error instanceof Error && error.message === "SNAPSHOT_CONTENT_INVALID") return NextResponse.json({ error: "O conteúdo desta versão está inválido e não pode ser restaurado." }, { status: 500 });
-    const collision = prismaCode(error) === "P2034" || prismaCode(error) === "P2002";
+    const collision = isPrismaWriteConflict(error);
     const message = error instanceof Error ? error.message : "Falha inesperada ao restaurar a versão.";
     return NextResponse.json({ error: collision ? "A gravação concorrente impediu a restauração. Atualize o histórico e tente novamente." : `Não foi possível restaurar a versão: ${message}` }, { status: 500 });
   }
