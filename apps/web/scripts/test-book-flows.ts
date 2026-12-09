@@ -122,6 +122,14 @@ try {
   const savedDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`, "PUT", { templateId: "modern-novel", formatId: "14x21cm" });
   assert.equal(savedDesign.response.status, 200);
   assert.deepEqual(savedDesign.data, { templateId: "modern-novel", formatId: "14x21cm" });
+  const storedResolvedDesign = await prisma.bookDesign.findUnique({ where: { bookId: createdBookId }, select: { customOptions: true } });
+  const storedDesignOptions = storedResolvedDesign?.customOptions as { schemaVersion?: number; resolvedDesign?: { templateId?: string; formatId?: string; schemaVersion?: number; widthMm?: number; themeCss?: string } } | undefined;
+  assert.equal(storedDesignOptions?.schemaVersion, 1);
+  assert.equal(storedDesignOptions?.resolvedDesign?.schemaVersion, 1);
+  assert.equal(storedDesignOptions?.resolvedDesign?.templateId, "modern-novel");
+  assert.equal(storedDesignOptions?.resolvedDesign?.formatId, "14x21cm");
+  assert.equal(storedDesignOptions?.resolvedDesign?.widthMm, 140);
+  assert.ok(storedDesignOptions?.resolvedDesign?.themeCss?.includes(".book-preview"), "o livro deve guardar uma cópia do CSS e das definições do template");
   const rereadDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
   assert.deepEqual(rereadDesign.data, savedDesign.data, "template e formato escolhidos devem persistir na API");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { templateId: "unknown-template", formatId: "A5" })).response.status, 400);
@@ -174,7 +182,7 @@ try {
 
   const sectionSpecs = [
     { type: "TITLE_PAGE", title: "Folha inicial" },
-    { type: "PART", title: "Parte um" },
+    { type: "TABLE_OF_CONTENTS", title: "Sumário" },
     { type: "CHAPTER", title: "Primeiro capítulo" },
   ];
   const sections: Array<{ id: string; title: string; position: number }> = [];
@@ -185,7 +193,7 @@ try {
     assert.equal(result.response.status, 201);
     sections.push(result.data);
   }
-  passed("elementos pré-textual, parte e capítulo são criados");
+  passed("folha de rosto, sumário gerado e capítulo são criados");
 
   const edgePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
   browser = await chromium.launch({ headless: true, ...(existsSync(edgePath) ? { executablePath: edgePath } : {}) });
@@ -214,6 +222,10 @@ try {
   assert.equal(await editorPage.locator(".manuscript-nav-item.is-current").innerText().then((value) => value.includes("Primeiro capítulo")), true);
   await editorPage.locator(".manuscript-nav-item").first().click();
   await editorPage.waitForURL(`**/books/${createdBookId}/write/${sections[0].id}`);
+  assert.equal(await editorPage.getByTestId("generated-content-notice").innerText().then((text) => text.includes("Gerado automaticamente") && text.includes("metadados do livro")), true);
+  await editorPage.locator(".manuscript-nav-item").nth(1).click();
+  await editorPage.waitForURL(`**/books/${createdBookId}/write/${sections[1].id}`);
+  assert.equal(await editorPage.getByTestId("generated-content-notice").innerText().then((text) => text.includes("Gerado automaticamente") && text.includes("títulos dos capítulos")), true);
   await editorPage.locator(".manuscript-nav-item").nth(2).click();
   await editorPage.waitForURL(`**/books/${createdBookId}/write/${sections[2].id}`);
   passed("rota dedicada abre o capítulo e a navegação lateral troca entre elementos sem voltar ao projeto");
@@ -263,6 +275,38 @@ try {
   await Promise.race([largeRequestObserved, new Promise((_, reject) => setTimeout(() => reject(new Error("PATCH de 70 KB digitados não foi observado")), 15_000))]);
   assert.ok(largeRequestBodySize > 70_000, "PATCH deve enviar o documento digitado de 70 KB");
   assert.equal(largeRequestStatus, 200, "PATCH de 70 KB digitados deve concluir sem falha de transporte");
+  const scrollColumn = editorPage.getByTestId("document-scroll-column");
+  await scrollColumn.evaluate((element) => { element.scrollTop = 0; });
+  const desktopBefore = await editorPage.evaluate(() => ({ navTop: document.querySelector('[data-testid="chapter-navigation"]')!.getBoundingClientRect().top, toolbarTop: document.querySelector('[data-testid="editor-toolbar"]')!.getBoundingClientRect().top }));
+  await scrollColumn.hover();
+  await editorPage.mouse.wheel(0, 650);
+  await editorPage.waitForFunction(() => (document.querySelector('[data-testid="document-scroll-column"]')?.scrollTop ?? 0) > 0);
+  const desktopAfter = await editorPage.evaluate(() => ({ scrollTop: document.querySelector<HTMLElement>('[data-testid="document-scroll-column"]')?.scrollTop ?? 0, navTop: document.querySelector('[data-testid="chapter-navigation"]')!.getBoundingClientRect().top, toolbarTop: document.querySelector('[data-testid="editor-toolbar"]')!.getBoundingClientRect().top, pageScrollTop: document.documentElement.scrollTop }));
+  assert.ok(desktopAfter.scrollTop > 0, "roda deve rolar a coluna do documento no desktop");
+  assert.equal(desktopAfter.navTop, desktopBefore.navTop, "navegação de capítulos deve manter a posição no desktop");
+  assert.equal(desktopAfter.toolbarTop, desktopBefore.toolbarTop, "barra de ferramentas sticky deve manter a posição no desktop");
+  assert.equal(desktopAfter.pageScrollTop, 0, "a página externa não deve rolar junto com o documento");
+  await editorPage.setViewportSize({ width: 390, height: 844 });
+  await scrollColumn.evaluate((element) => { element.scrollTop = 0; });
+  const mobileBefore = await editorPage.evaluate(() => ({ navTop: document.querySelector('[data-testid="chapter-navigation"]')!.getBoundingClientRect().top, toolbarTop: document.querySelector('[data-testid="editor-toolbar"]')!.getBoundingClientRect().top }));
+  await scrollColumn.hover();
+  await editorPage.mouse.wheel(0, 650);
+  await editorPage.waitForFunction(() => (document.querySelector('[data-testid="document-scroll-column"]')?.scrollTop ?? 0) > 0);
+  const mobileAfter = await editorPage.evaluate(() => ({ scrollTop: document.querySelector<HTMLElement>('[data-testid="document-scroll-column"]')?.scrollTop ?? 0, navTop: document.querySelector('[data-testid="chapter-navigation"]')!.getBoundingClientRect().top, toolbarTop: document.querySelector('[data-testid="editor-toolbar"]')!.getBoundingClientRect().top, pageScrollTop: document.documentElement.scrollTop, documentWidth: document.documentElement.scrollWidth }));
+  assert.ok(mobileAfter.scrollTop > 0, "toque/roda deve rolar a coluna do documento no móvel");
+  assert.equal(mobileAfter.navTop, mobileBefore.navTop, "painel de capítulos deve permanecer ancorado no móvel");
+  assert.equal(mobileAfter.toolbarTop, mobileBefore.toolbarTop, "barra de ferramentas sticky deve manter a posição no móvel");
+  assert.equal(mobileAfter.pageScrollTop, 0, "a página externa não deve rolar no móvel");
+  assert.ok(mobileAfter.documentWidth <= 390, "o documento não deve alargar a tela móvel");
+  await editorPage.setViewportSize({ width: 1280, height: 900 });
+  await editorPage.getByTestId("chapter-navigation").locator(".manuscript-nav-item").first().click();
+  await editorPage.waitForURL(`**/books/${createdBookId}/write/${sections[0].id}`);
+  assert.equal(await scrollColumn.evaluate((element) => element.scrollTop), 0, "trocar de capítulo deve voltar a rolagem ao topo");
+  await editorPage.getByTestId("chapter-navigation").locator(".manuscript-nav-item").nth(2).click();
+  await editorPage.waitForURL(`**/books/${createdBookId}/write/${sections[2].id}`);
+  await editable.evaluate((element) => (element as HTMLElement).focus());
+  assert.notEqual(await editable.evaluate((element) => getComputedStyle(element).caretColor), "rgba(0, 0, 0, 0)", "cursor de texto deve ter cor visível");
+  passed("roda desktop e móvel rola somente o documento; navegação e barra ficam fixas e capítulo novo abre no topo");
   await editorPage.unroute(`**/api/books/${createdBookId}/content`);
   await editable.fill("Autosave verificado no navegador.");
   await editorPage.waitForFunction(async ({ bookId, sectionId }: { bookId: string; sectionId: string }) => {
@@ -387,7 +431,7 @@ try {
   ]);
   const firstTabEditor = firstTab.locator(".tiptap-surface [contenteditable='true']");
   const secondTabEditor = secondTab.locator(".tiptap-surface [contenteditable='true']");
-  await firstTabEditor.click();
+  await firstTab.locator(".tiptap-surface p").first().click({ position: { x: 20, y: 8 } });
   await firstTabEditor.press("Control+A");
   await firstTabEditor.pressSequentially("TAB VERSION A");
   await firstTab.waitForFunction(async ({ bookId, sectionId, target }: { bookId: string; sectionId: string; target: string }) => {
@@ -395,7 +439,7 @@ try {
     const book = await response.json() as { sections: Array<{ id: string; content: unknown }> };
     return JSON.stringify(book.sections.find(({ id }) => id === sectionId)?.content).includes(target);
   }, { bookId: createdBookId, sectionId: sections[2].id, target: "TAB VERSION A" }, { timeout: 10_000 });
-  await secondTabEditor.click();
+  await secondTab.locator(".tiptap-surface p").first().click({ position: { x: 20, y: 8 } });
   await secondTabEditor.press("Control+A");
   await secondTabEditor.pressSequentially("TAB VERSION B");
   await secondTab.getByRole("region", { name: "Conflito entre versões" }).waitFor({ timeout: 10_000 });

@@ -8,8 +8,9 @@
   "scripts": {
     "dev": "pnpm --filter @bookmaker/web dev",
     "typecheck": "pnpm --filter @bookmaker/web typecheck",
-    "lint": "eslint apps/web/src apps/web/scripts packages/book-schema/src",
-    "test:unit": "pnpm --filter @bookmaker/web test:unit",
+    "lint": "eslint apps/web/src apps/web/scripts packages/book-schema/src packages/publication-engine/src packages/publication-engine/scripts",
+    "test:unit": "pnpm --filter @bookmaker/web test:unit && pnpm --filter @bookmaker/publication-engine test:unit",
+    "test:publication-spike": "pnpm --filter @bookmaker/publication-engine test:spike",
     "test:integration": "pnpm --filter @bookmaker/web test:integration",
     "test:e2e": "pnpm --filter @bookmaker/web test:e2e",
     "build": "pnpm --filter @bookmaker/web build",
@@ -27,6 +28,7 @@
     }
   },
   "devDependencies": {
+    "@vivliostyle/cli": "11.6.0",
     "eslint": "^10.16.0",
     "typescript-eslint": "^8.75.0"
   }

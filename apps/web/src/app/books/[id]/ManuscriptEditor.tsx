@@ -226,6 +226,9 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
     return () => { writing.removeEventListener("scroll", sync); window.removeEventListener("resize", sync); };
   }, [editor, notes]);
   useEffect(() => {
+    document.querySelector<HTMLElement>("[data-testid='document-scroll-column']")?.scrollTo({ top: 0 });
+  }, [activeId]);
+  useEffect(() => {
     if (!editor || !activeSection) return;
     const raw = readLocal(`bookmaker:draft:${bookId}:${activeSection.id}`);
     if (raw) {
@@ -371,14 +374,15 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
 
   if (!activeSection) return null;
   return <div className={`writing-layout ${sidebarOpen ? "sidebar-open" : ""} ${notesOpen ? "notes-open" : ""}`}>
-    <aside className="manuscript-nav" aria-label="Navegação do manuscrito">
+    <aside className="manuscript-nav" data-testid="chapter-navigation" aria-label="Navegação do manuscrito">
       <div className="writing-panel-heading"><span className="eyebrow">MANUSCRITO</span><span className="nav-count">{sections.length}</span></div>
       <nav className="manuscript-nav-list">{sections.map((section, index) => <button type="button" key={section.id} className={`manuscript-nav-item ${section.id === activeId ? "is-current" : ""}`} aria-current={section.id === activeId ? "page" : undefined} onClick={() => void switchSection(section.id)}><span className="nav-index">{String(index + 1).padStart(2, "0")}</span><span className="nav-copy"><small>{labels[section.type] ?? section.type}</small><strong>{section.title}</strong></span></button>)}</nav>
       <button type="button" className="add-chapter-button" disabled={creating} onClick={() => void addChapter()}>{creating ? "Criando…" : "+ Novo capítulo"}</button>
     </aside>
-    <section className="writing-document" aria-label="Editor do manuscrito">
+    <section className="writing-document" data-testid="document-scroll-column" aria-label="Editor do manuscrito">
       <div className="writing-document-top"><button type="button" className="mobile-panel-toggle" onClick={() => setSidebarOpen((open) => !open)}>☰ Capítulos</button><span className={`save-indicator save-${state}`} role="status" aria-live="polite">{state === "saving" ? "Salvando…" : state === "saved" ? "Salvo" : state === "dirty" ? "Alterações pendentes" : state === "conflict" ? "Conflito de versões" : "Erro ao salvar"}</span><button type="button" className="mobile-panel-toggle" onClick={() => setNotesOpen((open) => !open)}>Notas {notes.length ? `(${notes.length})` : ""}</button></div>
-      <div className="editor-toolbar" role="toolbar" aria-label="Formatação do texto">
+      {(activeSection.type === "TITLE_PAGE" || activeSection.type === "TABLE_OF_CONTENTS") && <aside className="generated-content-notice" data-testid="generated-content-notice" role="note"><strong>Gerado automaticamente</strong><span>{activeSection.type === "TITLE_PAGE" ? "A folha de rosto é formada pelos metadados do livro." : "O sumário é formado pelos títulos dos capítulos."}</span></aside>}
+      <div className="editor-toolbar" data-testid="editor-toolbar" role="toolbar" aria-label="Formatação do texto">
         <div className="toolbar-group"><button type="button" title="Desfazer" aria-label="Desfazer" disabled={!editor} onClick={() => editor?.chain().focus().undo().run()}>↶</button><button type="button" title="Refazer" aria-label="Refazer" disabled={!editor} onClick={() => editor?.chain().focus().redo().run()}>↷</button></div>
         <span className="toolbar-divider" />
         <div className="toolbar-group"><button type="button" title="Parágrafo" aria-label="Parágrafo" className={editor?.isActive("paragraph") ? "is-active" : ""} onClick={() => editor?.chain().focus().setParagraph().run()}>¶</button><button type="button" title="Título" aria-label="Título" className={editor?.isActive("heading", { level: 2 }) ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H₂</button><button type="button" title="Subtítulo" aria-label="Subtítulo" onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}>H₃</button></div>

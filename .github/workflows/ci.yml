@@ -44,4 +44,5 @@ jobs:
       - run: pnpm --filter @bookmaker/web prisma migrate deploy
       - run: pnpm db:seed
       - run: pnpm --filter @bookmaker/web playwright:install
+      - run: pnpm test:publication-spike
       - run: pnpm check

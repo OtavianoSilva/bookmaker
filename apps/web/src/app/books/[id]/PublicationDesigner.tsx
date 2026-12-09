@@ -1,17 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BOOK_FORMATS, buildPrintCss, type BookDesignSelection } from "@bookmaker/book-schema";
+import { BOOK_FORMATS, type BookDesignSelection } from "@bookmaker/book-schema";
+import { generatePublicationCss, resolveDesign, type ResolvedDesign } from "@bookmaker/publication-engine";
 import type { TemplateAsset } from "@/server/templates/catalog";
 
 type Props = {
   bookId: string;
   initialDesign: BookDesignSelection;
+  initialResolvedDesign: ResolvedDesign;
   templates: TemplateAsset[];
   previewHtml: string;
 };
 
-export function PublicationDesigner({ bookId, initialDesign, templates, previewHtml }: Props) {
+export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesign, templates, previewHtml }: Props) {
   const [templateId, setTemplateId] = useState<string>(initialDesign.templateId);
   const [formatId, setFormatId] = useState<string>(initialDesign.formatId);
   const [saving, setSaving] = useState(false);
@@ -20,19 +22,20 @@ export function PublicationDesigner({ bookId, initialDesign, templates, previewH
 
   const template = templates.find(({ manifest }) => manifest.id === templateId);
   const format = BOOK_FORMATS.find((item) => item.id === formatId);
+  const resolvedDesign = useMemo(() => {
+    if (!template || !format) return null;
+    if (templateId === initialResolvedDesign.templateId && formatId === initialResolvedDesign.formatId) return initialResolvedDesign;
+    return resolveDesign({ ...template, formatId });
+  }, [format, formatId, initialResolvedDesign, template, templateId]);
   const preview = useMemo(() => {
-    if (!template || !format) return { success: false as const, error: "Escolha um template e um formato disponíveis." };
-    const css = buildPrintCss({
-      templateId,
-      formatId,
-      marginsMm: template.manifest.defaultMarginsMm[format.id],
-    }, template.manifest, template.themeCss);
+    if (!template || !format || !resolvedDesign) return { success: false as const, error: "Escolha um template e um formato disponíveis." };
+    const css = generatePublicationCss(resolvedDesign);
     if (!css.success) return css;
     const scale = Math.min(1, 400 / (format.widthMm * 96 / 25.4));
     const cssPerScreenOnly = `@media screen { body { margin: 0; padding: 16px 0; background: #eeece5; } .preview-page { margin: 0 auto; transform: scale(${scale}); transform-origin: top center; box-shadow: 0 3px 18px #0002; } }`;
     const srcDoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css.css}\n${cssPerScreenOnly}</style></head><body data-format-id="${format.id}" data-width-mm="${format.widthMm}" data-height-mm="${format.heightMm}"><article class="book-preview preview-page">${previewHtml}</article></body></html>`;
     return { success: true as const, srcDoc, scale };
-  }, [format, previewHtml, template, templateId, formatId]);
+  }, [format, previewHtml, resolvedDesign, template]);
 
   async function saveDesign() {
     setSaving(true);

@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, SectionType } from "../src/generated/prisma/client";
 import { DEFAULT_BOOK_DESIGN } from "@bookmaker/book-schema";
+import { createResolvedBookDesign, resolvedDesignOptions } from "../src/server/books/resolved-design";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL não está definida.");
@@ -69,10 +70,11 @@ async function main() {
       create: { bookId: book.id, title: chapter.title, type: SectionType.CHAPTER, position: index, content: chapter.content },
     });
   }
+  const resolvedDesign = await createResolvedBookDesign(DEFAULT_BOOK_DESIGN);
   await prisma.bookDesign.upsert({
     where: { bookId: book.id },
     update: {},
-    create: { bookId: book.id, themeId: DEFAULT_BOOK_DESIGN.templateId, trimSize: DEFAULT_BOOK_DESIGN.formatId },
+    create: { bookId: book.id, themeId: DEFAULT_BOOK_DESIGN.templateId, trimSize: DEFAULT_BOOK_DESIGN.formatId, customOptions: resolvedDesignOptions(resolvedDesign) },
   });
 }
 

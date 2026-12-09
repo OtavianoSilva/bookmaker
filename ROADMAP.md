@@ -119,21 +119,23 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 
 Defeito: em `/books/[id]/write/[sectionId]` não se rola o texto com roda/toque (só pela barra lateral) e a barra de ferramentas e a navegação de capítulos sobem junto.
 
-- [ ] A casca do editor ocupa 100dvh; barra de ferramentas e navegação de capítulos fixas; SOMENTE a coluna do documento rola (notas da margem acompanham o texto; painéis móveis preservados).
-- [ ] Cursor visível ao digitar; ao trocar de capítulo a rolagem volta ao topo; autosave, snapshots e notas inalterados.
-- [ ] Causa raiz registrada. E2E (desktop e móvel): rolar com a roda altera o scrollTop da coluna do documento e a barra/navegação mantêm a posição.
+- [x] A casca do editor ocupa 100dvh; barra de ferramentas e navegação de capítulos fixas; SOMENTE a coluna do documento rola (notas da margem acompanham o texto; painéis móveis preservados).
+- [x] Cursor visível ao digitar; ao trocar de capítulo a rolagem volta ao topo; autosave, snapshots e notas inalterados.
+- [x] Causa raiz registrada. E2E (desktop e móvel): rolar com a roda altera o scrollTop da coluna do documento e a barra/navegação mantêm a posição.
+
+**Registro da Etapa 3.1 (09/12/2026):** causa raiz: `.writing-shell` tinha apenas `min-height`, sem limitar a altura nem ocultar o overflow; a página externa podia rolar junto com o painel. A casca agora mede `100dvh`, o cabeçalho e painéis ficam dentro do layout sem rolagem, somente `.writing-document` rola, e a troca de capítulo redefine seu `scrollTop`. A varredura do documento e o E2E desktop/móvel verificaram o cursor com cor visível, a posição fixa dos painéis, a volta ao topo e a preservação dos fluxos de autosave, snapshots e notas. `pnpm test:flows`: 10/10 execuções consecutivas aprovadas em Node.js 24.23.0.
 
 ### Pré-requisitos da Etapa 5 (higiene)
 
-- [ ] CI verde no último commit (autor confirma na aba Actions).
-- [ ] Varredura de mojibake; `.editorconfig` e `.gitattributes` fixando UTF-8 e finais de linha.
-- [ ] Sem caminhos absolutos locais nos docs; E2E de template/formato com `data-testid` e app reconstruído antes de rodar.
+- [ ] CI verde no último commit (autor confirma na aba Actions). Estado do CI de `713eb42`: não consultado; confirmação pendente do autor.
+- [x] Varredura de mojibake; `.editorconfig` e `.gitattributes` fixando UTF-8 e finais de linha.
+- [x] Sem caminhos absolutos locais nos docs; E2E de template/formato com `data-testid` e app reconstruído antes de rodar.
 
 ### Etapa 5 — Motor de publicação
 
-- [ ] Spike: Vivliostyle CLI (versão estável atual, FIXADA e documentada) gera PDF local e no CI a partir de HTML estático nos 4 formatos (A4, A5, 14×21, 16×23); MediaBox confere com o formato; sumário com `target-counter` testado (ou alternativa documentada); navegador instalado no CI; scripts do documento desativados.
-- [ ] 5A Compilador (`packages/publication-engine`, função pura): JSON Tiptap -> HTML semântico seguro por allowlist; escape; esquemas de link seguros; `editorialNote` fora da saída; notas de rodapé dentro; imagens só https com política de imagens remotas documentada; folha de rosto e sumário GERADOS; no editor, seções geradas mostram painel "Gerado automaticamente" (se a UI for grande, registrar como pendência). Testes: cada nó/marca, injeção, documentos legados, seções geradas.
-- [ ] 5B Montagem: `resolveDesign(template, ajustesDoLivro, ajustesDaSeção)` puro, tipado, com `schemaVersion` (por ora só template+formato; precedência seção > livro > template testada); motor e preview recebem o design resolvido; o livro guarda cópia do design resolvido; CSS gerado só de valores validados (custom properties + `@page`/páginas nomeadas); regras editoriais mínimas (capítulo em página nova, órfãs/viúvas, numeração); fontes empacotadas com licença livre, sem depender do sistema; preview e pacote usam o MESMO gerador; snapshot estável do HTML/CSS nos 3 templates.
+- [ ] Spike: Vivliostyle CLI (versão estável atual, FIXADA e documentada) gera PDF local e no CI a partir de HTML estático nos 4 formatos (A4, A5, 14×21, 16×23); MediaBox confere com o formato; sumário com `target-counter` testado (ou alternativa documentada); navegador instalado no CI; scripts do documento desativados. **Local verificado em 09/12/2026:** CLI 11.6.0 fixada; PDFs 12/12 (3 templates × 4 formatos), MediaBox e páginas reais do sumário conferidos; CI ainda pendente.
+- [x] 5A Compilador (`packages/publication-engine`, função pura): JSON Tiptap -> HTML semântico seguro por allowlist; escape; esquemas de link seguros; `editorialNote` fora da saída; notas de rodapé dentro; imagens só https com política de imagens remotas documentada; folha de rosto e sumário GERADOS; no editor, seções geradas mostram painel "Gerado automaticamente". Testes: nós/marcas permitidos, injeção, documento legado válido e inválido, seções geradas. Verificado em 09/12/2026: unitários, `pnpm check` e `pnpm test:flows` 10/10.
+- [ ] 5B Montagem: `resolveDesign(template, ajustesDoLivro, ajustesDaSeção)` puro, tipado, com `schemaVersion` (por ora só template+formato; precedência seção > livro > template testada); motor e preview recebem o design resolvido; o livro guarda cópia do design resolvido; CSS gerado só de valores validados (custom properties + `@page`/páginas nomeadas); regras editoriais mínimas (capítulo em página nova, órfãs/viúvas, numeração); fontes empacotadas com licença livre, sem depender do sistema; preview e pacote usam o MESMO gerador; snapshot estável do HTML/CSS nos 3 templates. **Pendente:** incluir e licenciar fontes empacotadas; os templates atuais usam famílias do sistema. Os demais itens foram exercitados em unitários, E2E, snapshots e `pnpm check` em 09/12/2026.
 - [ ] 5C Execução controlada: estados persistidos no modelo de exportação, uma exportação por vez, timeout, diretório temporário/saída controlados, recuperação de RUNNING órfão, histórico, download autorizado com nome de arquivo seguro, logs sem texto do manuscrito.
 - [ ] 5D Validação do PDF real: páginas > 0, tamanho = formato escolhido, texto dos capítulos presente, fontes embutidas, sumário com páginas corretas, matriz 4 formatos × 3 templates; E2E de exportar e baixar.
 

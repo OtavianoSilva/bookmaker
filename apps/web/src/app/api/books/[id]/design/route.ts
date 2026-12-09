@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { BookDesignSelectionSchema, DEFAULT_BOOK_DESIGN } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { requireOwnedBook } from "@/server/books/access";
+import { createResolvedBookDesign, resolvedDesignOptions } from "@/server/books/resolved-design";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -24,10 +25,11 @@ export async function PUT(request: Request, { params }: Context) {
 
   const parsed = BookDesignSelectionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Escolha um template e um formato disponíveis." }, { status: 400 });
+  const resolvedDesign = await createResolvedBookDesign(parsed.data);
   const design = await prisma.bookDesign.upsert({
     where: { bookId: id },
-    create: { bookId: id, themeId: parsed.data.templateId, trimSize: parsed.data.formatId },
-    update: { themeId: parsed.data.templateId, trimSize: parsed.data.formatId },
+    create: { bookId: id, themeId: parsed.data.templateId, trimSize: parsed.data.formatId, customOptions: resolvedDesignOptions(resolvedDesign) },
+    update: { themeId: parsed.data.templateId, trimSize: parsed.data.formatId, customOptions: resolvedDesignOptions(resolvedDesign) },
     select: { themeId: true, trimSize: true },
   });
   return NextResponse.json({ templateId: design.themeId, formatId: design.trimSize });
