@@ -11,5 +11,6 @@
     "db:seed": "pnpm --filter @bookmaker/web prisma db seed",
     "test:flows": "pnpm build && pnpm --filter @bookmaker/web test:flows",
     "audit:documents": "pnpm --filter @bookmaker/web audit:documents"
-  }
+  },
+  "pnpm": { "overrides": { "effect": "3.22.1" } }
 }

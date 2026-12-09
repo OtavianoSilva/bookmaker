@@ -2,14 +2,17 @@
   "name": "@bookmaker/web",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "predev": "tsx scripts/check-migrations.ts",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --hostname 127.0.0.1",
     "prisma": "prisma",
     "db:seed": "prisma db seed",
     "test:flows": "tsx scripts/test-document-schema.ts && tsx scripts/test-snapshot-migration.ts && tsx scripts/test-book-flows.ts",
     "test:authorization": "tsx scripts/test-route-authorization.ts",
     "test:architecture": "tsx scripts/test-architecture.ts",
+    "test:migration-status": "tsx scripts/test-migration-status.ts",
+    "test:local-bindings": "tsx scripts/test-local-bindings.ts",
     "audit:documents": "tsx scripts/audit-documents.ts",
     "test:schema": "tsx scripts/test-document-schema.ts"
   },
@@ -28,7 +31,7 @@
     "pg": "8.16.3",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "zod": "4.1.12"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.17",

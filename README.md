@@ -22,7 +22,9 @@ pnpm db:seed
 pnpm dev
 ```
 
-A aplicação ficará disponível em `http://localhost:3000`. Para encerrar o banco local: `docker compose down`. Os dados ficam no volume `bookmaker-postgres`.
+A aplicação ficará disponível em `http://127.0.0.1:3000`. `next dev`, `next start` e o PostgreSQL do Compose escutam somente em loopback por padrão. Para encerrar o banco local: `docker compose down`. Os dados ficam no volume `bookmaker-postgres`.
+
+Para disponibilizar conscientemente o servidor na rede local, execute `pnpm --filter @bookmaker/web exec next dev --hostname 0.0.0.0` (ou `next start --hostname 0.0.0.0`). Para publicar também a porta do PostgreSQL na rede, altere o mapeamento `ports` do `docker-compose.yml` de `127.0.0.1:5432:5432` para `5432:5432`. Faça isso somente em uma rede confiável e com as proteções apropriadas.
 
 ## Banco de dados e Prisma
 
@@ -67,6 +69,8 @@ O comando não usa nem modifica o banco de desenvolvimento. O Edge instalado é 
 - A lista do histórico não inclui conteúdo e oferece filtro por tipo e paginação. Snapshots continuam armazenando o manuscrito completo para manter simples e compatível a recuperação de estrutura e conteúdo. A migration adiciona `kind` com padrão `AUTO` e `label` opcional; snapshots existentes não são removidos e recebem o tipo padrão.
 
 O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências, execute `pnpm install` e versione o lock atualizado.
+
+`pnpm audit` verifica avisos conhecidos nas dependências. Zod está atualizado para 4.6.7. Prisma ORM 7.10.1 ainda depende de `effect` 3.20.0, então o workspace fixa a versão compatível corrigida 3.22.1 via `pnpm.overrides`; o audit atual não aponta vulnerabilidades. `apps/web/next-env.d.ts` é gerado pelo Next.js e foi removido do Git e ignorado para evitar alterações automáticas no controle de versão.
 
 ## Estado do produto
 
