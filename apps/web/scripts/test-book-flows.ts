@@ -149,6 +149,31 @@ try {
   const browserSaved = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(browserSaved.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("Autosave verificado no navegador."));
   passed("debounce do editor salva alterações feitas no navegador e o PostgreSQL as recupera");
+  let largeRequestBodySize = 0;
+  let largeRequestStatus = 0;
+  let resolveLargeRequest: (() => void) | undefined;
+  const largeRequestObserved = new Promise<void>((resolve) => { resolveLargeRequest = resolve; });
+  await editorPage.route(`**/api/books/${createdBookId}/content`, async (route) => {
+    if (route.request().method() === "PATCH" && (route.request().postData()?.length ?? 0) > 200_000) {
+      largeRequestBodySize = route.request().postData()?.length ?? 0;
+      const response = await route.fetch();
+      largeRequestStatus = response.status();
+      await route.fulfill({ response });
+      resolveLargeRequest?.();
+    } else await route.continue();
+  });
+  await editable.fill("x".repeat(200_000));
+  await Promise.race([largeRequestObserved, new Promise((_, reject) => setTimeout(() => reject(new Error("PATCH de 200 KB não foi observado")), 15_000))]);
+  assert.ok(largeRequestBodySize > 200_000, "PATCH deve enviar o documento completo de 200 KB");
+  assert.equal(largeRequestStatus, 200, "PATCH de 200 KB deve concluir sem falha de transporte");
+  await editorPage.unroute(`**/api/books/${createdBookId}/content`);
+  await editable.fill("Autosave verificado no navegador.");
+  await editorPage.waitForFunction(async ({ bookId, sectionId }: { bookId: string; sectionId: string }) => {
+    const response = await fetch(`/api/books/${bookId}`);
+    const book = await response.json() as { sections: Array<{ id: string; content: unknown }> };
+    return JSON.stringify(book.sections.find(({ id }) => id === sectionId)?.content).includes("Autosave verificado no navegador.");
+  }, { bookId: createdBookId, sectionId: sections[2].id }, { timeout: 10_000 });
+  passed("autosave do navegador envia capítulo de 200 KB sem Failed to fetch");
   let releaseDelayedSave: (() => void) | undefined;
   let signalDelayedSave: (() => void) | undefined;
   const delayedSaveIntercepted = new Promise<void>((resolve) => { signalDelayedSave = resolve; });
@@ -203,10 +228,12 @@ try {
   await editorPage.setViewportSize({ width: 390, height: 844 });
   await editorPage.getByRole("button", { name: "☰ Capítulos" }).click();
   assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("sidebar-open"));
+  // O scrim cobre o documento por desenho; force atravessa o hit target coberto pelo overlay.
   await editorPage.locator(".writing-scrim").click({ force: true });
   await editorPage.getByRole("button", { name: /Notas/ }).click();
   assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("notes-open"));
   assert.equal(await editorPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  // O scrim cobre o documento por desenho; force atravessa o hit target coberto pelo overlay.
   await editorPage.locator(".writing-scrim").click({ force: true });
   await editorPage.setViewportSize({ width: 1280, height: 900 });
   passed("em tela estreita, navegação e notas abrem em painéis sem comprimir ou alargar a escrita");
@@ -221,6 +248,14 @@ try {
   await editorPage.getByRole("button", { name: "Excluir" }).click();
   await editorPage.getByText("Selecione um trecho e use", { exact: false }).waitFor();
   passed("nota editorial pode ser removida sem alterar o fluxo de autosave");
+  await editorPage.route(`**/api/books/${createdBookId}/sections`, async (route) => {
+    if (route.request().method() === "POST") await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Falha controlada ao criar capítulo." }) });
+    else await route.continue();
+  });
+  editorPage.once("dialog", (dialog) => void dialog.accept("Capítulo que falhará"));
+  await editorPage.getByRole("button", { name: "+ Novo capítulo" }).click();
+  await editorPage.getByText("Falha controlada ao criar capítulo.", { exact: true }).waitFor();
+  await editorPage.unroute(`**/api/books/${createdBookId}/sections`);
   editorPage.once("dialog", (dialog) => void dialog.accept("Capítulo criado na escrita"));
   await editorPage.getByRole("button", { name: "+ Novo capítulo" }).click();
   await editorPage.waitForFunction(() => (document.querySelector(".document-title") as HTMLInputElement | null)?.value === "Capítulo criado na escrita", null, { timeout: 10_000 });
@@ -267,14 +302,23 @@ try {
   await secondTabEditor.press("Control+A");
   await secondTabEditor.pressSequentially("TAB VERSION B");
   await secondTab.getByRole("region", { name: "Conflito entre versões" }).waitFor({ timeout: 10_000 });
+  const visibleConflict = await secondTab.getByRole("region", { name: "Conflito entre versões" }).innerText();
+  assert.ok(visibleConflict.includes("TAB VERSION A") && visibleConflict.includes("TAB VERSION B"));
+  assert.equal(visibleConflict.includes('{"type":"doc"'), false, "conflito deve exibir texto legível em vez de JSON");
+  const conflictDraftBeforeRestore = await secondTab.evaluate((sectionId) => localStorage.getItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
+  await secondTab.locator(".version-history > summary").click();
+  await secondTab.getByRole("button", { name: "Recuperar" }).first().click();
+  await secondTab.getByText("Resolva o conflito antes de recuperar uma versão.", { exact: true }).waitFor();
+  const conflictDraftAfterRestore = await secondTab.evaluate((sectionId) => localStorage.getItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
+  assert.equal(conflictDraftAfterRestore, conflictDraftBeforeRestore, "tentativa de restore em conflito deve preservar o rascunho local");
   const tabConflict = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(tabConflict.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("TAB VERSION A"));
   await secondTab.getByRole("button", { name: "Manter meu rascunho" }).click();
   await secondTab.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
   const resolvedTabs = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(resolvedTabs.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("TAB VERSION B"));
-  const archivedOtherSide = await secondTab.evaluate((sectionId) => localStorage.getItem(`bookmaker:history:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
-  assert.ok(archivedOtherSide?.includes("TAB VERSION A"));
+  const archivedOtherSide = await jsonRequest<Array<{ content: unknown }>>(`/api/books/${createdBookId}/versions`);
+  assert.ok(archivedOtherSide.data.some(({ content }) => JSON.stringify(content).includes("TAB VERSION A")), "versão de conflito não escolhida deve ser persistida no servidor");
   await secondTab.close();
   await firstTab.close();
   await multiTabContext.close();
@@ -293,6 +337,14 @@ try {
   await oldDraftPage.locator(".tiptap-surface").getByText("DRAFT OLDER THAN SEVEN DAYS").waitFor();
   const retainedOldDraft = await oldDraftPage.evaluate((sectionId) => localStorage.getItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
   assert.ok(retainedOldDraft?.includes("DRAFT OLDER THAN SEVEN DAYS"));
+  const retainedDraftRevision = JSON.parse(retainedOldDraft!).revision;
+  let recoveryTriggeredPatch = false;
+  await oldDraftPage.route(`**/api/books/${createdBookId}/content`, async (route) => { if (route.request().method() === "PATCH") recoveryTriggeredPatch = true; await route.continue(); });
+  await oldDraftPage.waitForTimeout(1_500);
+  assert.equal(recoveryTriggeredPatch, false, "carregar um rascunho não pode disparar autosave");
+  const unchangedDraft = await oldDraftPage.evaluate((sectionId) => localStorage.getItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
+  assert.equal(JSON.parse(unchangedDraft!).revision, retainedDraftRevision, "recuperação não pode reescrever a revisão base");
+  await oldDraftPage.unroute(`**/api/books/${createdBookId}/content`);
   await oldDraftPage.getByRole("button", { name: "Salvar agora" }).click();
   await oldDraftPage.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
   await oldDraftPage.close();
@@ -319,8 +371,15 @@ try {
   const versionsUrl = `/api/books/${createdBookId}/versions`;
   const firstDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Rascunho inicial do capítulo." }] }] };
   const versionBeforeSave = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
-  const baseRevision = versionBeforeSave.data.sections.find(({ id }) => id === sections[2].id)?.revision;
+  let baseRevision = versionBeforeSave.data.sections.find(({ id }) => id === sections[2].id)?.revision;
   assert.ok(typeof baseRevision === "number");
+  const largeDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x".repeat(200_000) }] }] };
+  const largeSave = await jsonRequest<{ revision: number }>(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: largeDocument });
+  assert.equal(largeSave.response.status, 200, "documento de 200 KB deve ser salvo sem falha de transporte");
+  const largeReload = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.deepEqual(largeReload.data.sections.find(({ id }) => id === sections[2].id)?.content, largeDocument);
+  passed("PATCH persiste capítulo de 200 KB");
+  baseRevision = largeSave.data.revision;
   const firstSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: firstDocument });
   assert.equal(firstSave.response.status, 200);
   const staleSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto antigo" }] }] } });
@@ -335,8 +394,14 @@ try {
   const versions = await jsonRequest<Array<{ id: string; revision: number }>>(versionsUrl);
   assert.equal(versions.response.status, 200);
   assert.ok(versions.data.length >= 2);
-  const recovered = await jsonRequest(versionsUrl, "POST", { snapshotId: versions.data[0]?.id });
+  const beforeRestore = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
+  const oldTabRevision = beforeRestore.data.sections.find(({ id }) => id === sections[2].id)?.revision;
+  const recovered = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(versionsUrl, "POST", { snapshotId: versions.data[0]?.id });
   assert.equal(recovered.response.status, 200);
+  const afterRestoreRevision = recovered.data.sections.find(({ id }) => id === sections[2].id)?.revision;
+  assert.equal(afterRestoreRevision, (oldTabRevision ?? -1) + 1, "restore deve incrementar a revisão da seção alterada");
+  const oldTabSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: oldTabRevision, content: secondDocument });
+  assert.equal(oldTabSave.response.status, 409, "aba aberta antes do restore deve detectar conflito de revisão");
   const afterRecovery = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.deepEqual(afterRecovery.data.sections.find(({ id }) => id === sections[2].id)?.content, firstDocument);
   passed("snapshot mantém versão anterior e a recuperação restaura o conteúdo persistido");
