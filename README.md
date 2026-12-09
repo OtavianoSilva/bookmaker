@@ -59,6 +59,19 @@ Remove-Item Env:DATABASE_URL
 
 O comando não usa nem modifica o banco de desenvolvimento. O Edge instalado é usado por padrão. Se ele não estiver disponível, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE` para o caminho de um Chromium instalado.
 
+Em uma máquina limpa, depois de criar `bookmaker_test` e `bookmaker_upgrade_test`, prepare o banco de fluxo e seus dados de demonstração. Estes comandos apontam explicitamente para o banco de teste:
+
+```powershell
+$env:DATABASE_URL = "postgresql://bookmaker:bookmaker@127.0.0.1:5432/bookmaker_test?schema=public"
+pnpm --filter @bookmaker/web prisma migrate deploy
+pnpm db:seed
+Remove-Item Env:DATABASE_URL
+```
+
+Instale o Chromium do Playwright quando o Edge não estiver instalado: `pnpm --filter @bookmaker/web playwright:install`. `pnpm test:unit` executa schema, política de snapshots, normalizador, erros Prisma e verificações de arquitetura/configuração sem banco. `pnpm test:integration` valida migration e recuperação via HTTP em banco `_test`; `pnpm test:e2e` roda os fluxos de navegador e API em `bookmaker_test`. `pnpm check` executa typecheck, lint, testes unitários, build, integração e E2E nessa ordem. `pnpm test:flows` permanece como atalho para `check`. Antes de `pnpm dev`, o `predev` consulta `prisma migrate status` e interrompe com instrução se houver migrations pendentes.
+
+O workflow do GitHub Actions executa o mesmo `pnpm check` em Node.js 24, com PostgreSQL, migrations e Chromium. O projeto usa `.node-version` e `engines` para selecionar Node.js 24; valide a execução do CI na aba **Actions** após o push.
+
 `pnpm audit:documents` lê `BookSection` e `ManuscriptSnapshot` e imprime somente identificadores, livro, seção, tipo de problema e caminho estrutural do nó; nunca imprime o texto do manuscrito nem altera dados. A validação estrita é aplicada às gravações. Leituras e restaurações aceitam documentos antigos e normalizam nós desconhecidos preservando seu texto. `pnpm --filter @bookmaker/web test:flows` inclui casos de schema e auditoria que exigem um `DATABASE_URL` terminado em `_test`.
 
 ### Histórico e recuperação do manuscrito

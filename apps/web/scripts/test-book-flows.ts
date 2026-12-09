@@ -11,7 +11,6 @@ import { createAutoSnapshotIfDue, createSnapshot, toInputJsonArray, toInputJsonO
 import { prisma } from "../src/lib/prisma";
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const workspaceDirectory = path.resolve(appDirectory, "../..");
 process.env.BOOKMAKER_AUTO_SNAPSHOT_RETENTION = "50";
 
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL não está definida no .env raiz.");

@@ -2,15 +2,32 @@
   "name": "bookmaker",
   "private": true,
   "packageManager": "pnpm@9.15.9",
-  "engines": { "node": ">=24 <25" },
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "dev": "pnpm --filter @bookmaker/web dev",
+    "typecheck": "pnpm --filter @bookmaker/web typecheck",
+    "lint": "eslint apps/web/src apps/web/scripts packages/book-schema/src",
+    "test:unit": "pnpm --filter @bookmaker/web test:unit",
+    "test:integration": "pnpm --filter @bookmaker/web test:integration",
+    "test:e2e": "pnpm --filter @bookmaker/web test:e2e",
     "build": "pnpm --filter @bookmaker/web build",
     "db:generate": "pnpm --filter @bookmaker/web prisma generate",
     "db:migrate": "pnpm --filter @bookmaker/web prisma migrate dev",
     "db:seed": "pnpm --filter @bookmaker/web prisma db seed",
-    "test:flows": "pnpm build && pnpm --filter @bookmaker/web test:flows",
+    "test:flows": "pnpm check",
+    "check": "pnpm typecheck && pnpm lint && pnpm test:unit && pnpm build && pnpm test:integration && pnpm test:e2e",
+    "test:schema": "pnpm --filter @bookmaker/web test:schema",
     "audit:documents": "pnpm --filter @bookmaker/web audit:documents"
   },
-  "pnpm": { "overrides": { "effect": "3.22.1" } }
+  "pnpm": {
+    "overrides": {
+      "effect": "3.22.1"
+    }
+  },
+  "devDependencies": {
+    "eslint": "^10.16.0",
+    "typescript-eslint": "^8.75.0"
+  }
 }
