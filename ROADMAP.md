@@ -125,6 +125,17 @@ Defeito: em `/books/[id]/write/[sectionId]` não se rola o texto com roda/toque 
 
 **Registro da Etapa 3.1 (09/12/2026):** causa raiz: `.writing-shell` tinha apenas `min-height`, sem limitar a altura nem ocultar o overflow; a página externa podia rolar junto com o painel. A casca agora mede `100dvh`, o cabeçalho e painéis ficam dentro do layout sem rolagem, somente `.writing-document` rola, e a troca de capítulo redefine seu `scrollTop`. A varredura do documento e o E2E desktop/móvel verificaram o cursor com cor visível, a posição fixa dos painéis, a volta ao topo e a preservação dos fluxos de autosave, snapshots e notas. `pnpm test:flows`: 10/10 execuções consecutivas aprovadas em Node.js 24.23.0.
 
+### Etapa 3.2 — Notas ancoradas ao texto na margem do editor
+
+Defeito relatado: ao rolar a página, as notas da margem se acumulam num único ponto em vez de ficarem ao lado do trecho que referenciam; notas de rodapé e de fim não aparecem na lateral.
+
+- [ ] Notas da margem posicionadas em relação à âncora dentro da coluna que rola (movem-se junto com o texto); sem sobreposição (empilhar apenas o necessário, mantendo a ordem do texto).
+- [ ] Notas de rodapé indicadas na margem junto ao marcador.
+- [ ] Notas de fim: PENDENTE de confirmação do autor sobre a semântica (hipótese: tipo novo de nota que o PDF reúne no final do capítulo/livro). Não implementar até a decisão ser registrada em `docs/decisions.md`.
+- [ ] E2E (desktop e móvel): ao rolar, cada nota mantém o mesmo deslocamento vertical em relação à sua âncora.
+
+Commit: `Document editor notes anchoring task`.
+
 ### Pré-requisitos da Etapa 5 (higiene)
 
 - [ ] CI verde no último commit (autor confirma na aba Actions). Estado do CI de `713eb42`: não consultado; confirmação pendente do autor.
