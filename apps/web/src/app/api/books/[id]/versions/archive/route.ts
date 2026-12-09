@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { BookDocumentSchema } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
+import { createSnapshot, toInputJsonArray, toInputJsonObject } from "@/server/books/snapshot-store";
 
 type Context = { params: Promise<{ id: string }> };
 const ArchiveBodySchema = z.object({ sectionId: z.string().min(1), content: z.unknown() });
@@ -30,15 +30,11 @@ export async function POST(request: Request, { params }: Context) {
       const archived = await prisma.$transaction(async (tx) => {
         const sections = await tx.bookSection.findMany({ where: { bookId }, orderBy: { position: "asc" } });
         if (!sections.some(({ id }) => id === parsedBody.data.sectionId)) throw new Error("SECTION_NOT_FOUND");
-        const latest = await tx.manuscriptSnapshot.aggregate({ where: { bookId }, _max: { revision: true } });
         const snapshotContent = sections.map((section) => ({
           id: section.id, type: section.type, title: section.title, position: section.position,
-          content: section.id === parsedBody.data.sectionId ? parsedContent.data : section.content,
+          content: section.id === parsedBody.data.sectionId ? toInputJsonObject(parsedContent.data) : toInputJsonObject(section.content),
         }));
-        return tx.manuscriptSnapshot.create({ data: {
-          bookId, revision: (latest._max.revision ?? 0) + 1,
-          content: snapshotContent as unknown as Prisma.InputJsonValue,
-        }, select: { id: true, revision: true, createdAt: true } });
+        return createSnapshot(tx, bookId, "CONFLICT", { content: toInputJsonArray(snapshotContent) }).then(({ id, revision, createdAt }) => ({ id, revision, createdAt }));
       }, { isolationLevel: "Serializable" });
       return NextResponse.json(archived, { status: 201 });
     } catch (error) {

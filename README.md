@@ -38,10 +38,17 @@ pnpm build
 pnpm test:flows
 ```
 
-`pnpm test:flows` cria um servidor de produção temporário e executa os fluxos HTTP de livros e estrutura editorial contra o PostgreSQL local. O teste usa um livro temporário e o remove ao final.
+`pnpm test:flows` cria servidores de produção temporários e executa os fluxos HTTP e Playwright contra bancos PostgreSQL isolados. Defina `DATABASE_URL` para um banco cujo nome termine em `_test`; a suíte recusa iniciar com o banco de desenvolvimento. Ela também cria/usa `bookmaker_upgrade_test` para aplicar a migration E2 sobre um snapshot legado e confirmar que a API o lista e restaura. O Edge instalado é usado por padrão. Se ele não estiver disponível, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE` para o caminho de um Chromium instalado.
+
+### Histórico e recuperação do manuscrito
+
+- `AUTO` guarda o estado anterior à primeira edição e, depois, no máximo um snapshot por livro a cada 10 minutos. `BOOKMAKER_AUTO_SNAPSHOT_RETENTION` define quantos `AUTO` manter; o padrão é 50 por livro.
+- O limite automático remove somente os `AUTO` excedentes. `MANUAL`, `PRE_DELETE`, `PRE_RESTORE` e `CONFLICT` são protegidos da limpeza automática.
+- O editor permite criar pontos manuais nomeados; exclusões e restaurações preservam o estado anterior na mesma transação. Restaurações aceitam snapshots antigos, recuperam seções excluídas e preservam capítulos criados depois.
+- A lista do histórico não inclui conteúdo e oferece filtro por tipo e paginação. Snapshots continuam armazenando o manuscrito completo para manter simples e compatível a recuperação de estrutura e conteúdo. A migration adiciona `kind` com padrão `AUTO` e `label` opcional; snapshots existentes não são removidos e recebem o tipo padrão.
 
 O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências, execute `pnpm install` e versione o lock atualizado.
 
 ## Estado do produto
 
-A fundação técnica está concluída. A etapa de gerenciamento de livros está em andamento: biblioteca e operações persistentes de livros e elementos editoriais já estão disponíveis; a validação completa dos fluxos principais ainda está pendente. Editor Tiptap, templates e exportação real com Vivliostyle serão implementados nas próximas etapas do [ROADMAP](ROADMAP.md).
+A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos, incluindo a estabilização E2 do histórico e recuperação. Templates, formatos e publicação ainda não foram iniciados; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).

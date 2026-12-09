@@ -14,7 +14,10 @@ type Section = { id: string; type: string; title: string; position: number; revi
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
 type Draft = { content: Document; revision?: number; savedAt: string };
 type Note = { id: string; text: string; from: number; to: number; quote: string };
-type Version = { id: string; revision: number; createdAt: string };
+type SnapshotKind = "AUTO" | "MANUAL" | "PRE_DELETE" | "PRE_RESTORE" | "CONFLICT";
+const snapshotKinds: SnapshotKind[] = ["AUTO", "MANUAL", "PRE_DELETE", "PRE_RESTORE", "CONFLICT"];
+type Version = { id: string; revision: number; createdAt: string; kind: SnapshotKind; label: string | null };
+type VersionSection = { id: string; type: string; title: string; position: number; content: unknown };
 const emptyDocument: Document = { type: "doc", content: [{ type: "paragraph" }] };
 function readLocal(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
 function writeLocal(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* local storage is a recovery aid; server save continues */ } }
@@ -59,6 +62,17 @@ function readableVersion(content: unknown): string {
     return `${section.title ?? "Seção"}: ${textOf(section.content)}`;
   }).filter(Boolean).join("\n\n");
 }
+function parseVersionSections(value: unknown): VersionSection[] {
+  if (!Array.isArray(value)) return [];
+  const sections: VersionSection[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    if (!("id" in item) || !("type" in item) || !("title" in item) || !("position" in item) || !("content" in item)) continue;
+    if (typeof item.id !== "string" || typeof item.type !== "string" || typeof item.title !== "string" || typeof item.position !== "number" || !("content" in item)) continue;
+    sections.push({ id: item.id, type: item.type, title: item.title, position: item.position, content: item.content });
+  }
+  return sections;
+}
 function readableDocument(content: unknown): string {
   const visit = (value: unknown): string => {
     if (!value || typeof value !== "object") return "";
@@ -77,6 +91,8 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   const [state, setState] = useState<SaveState>("saved");
   const [message, setMessage] = useState("");
   const [versions, setVersions] = useState<Version[]>([]);
+  const [versionKind, setVersionKind] = useState<SnapshotKind | "">("");
+  const [hasMoreVersions, setHasMoreVersions] = useState(false);
   const [versionTexts, setVersionTexts] = useState<Record<string, string>>({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -95,8 +111,16 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   const notes = useMemo(() => collectNotes(latestContent.current), [state, activeId]);
 
   const loadVersions = useCallback(async () => {
-    try { const response = await fetch(`/api/books/${bookId}/versions`, { cache: "no-store" }); if (response.ok) setVersions(await response.json()); } catch { /* histórico indisponível sem conexão */ }
-  }, [bookId]);
+    try {
+      const query = new URLSearchParams({ page: "1", pageSize: "50" });
+      if (versionKind) query.set("kind", versionKind);
+      const response = await fetch(`/api/books/${bookId}/versions?${query}`, { cache: "no-store" });
+      if (!response.ok) return;
+      const items = await response.json() as Version[];
+      setVersions(items);
+      setHasMoreVersions(items.length === 50);
+    } catch { /* histórico indisponível sem conexão */ }
+  }, [bookId, versionKind]);
 
   useEffect(() => {
     if (initialActiveId !== activeId) {
@@ -258,9 +282,11 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
     if (!activeSection || !cleanTitle || cleanTitle === activeSection.title) return;
     const sectionId = activeId;
     writeLocal(`bookmaker:title-draft:${bookId}:${sectionId}`, cleanTitle);
-    titleSave.current = fetch(`/api/books/${bookId}/sections/${sectionId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: cleanTitle }) }).then((response) => {
+    titleSave.current = fetch(`/api/books/${bookId}/sections/${sectionId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: cleanTitle }) }).then(async (response) => {
       if (!response.ok) throw new Error("Não foi possível salvar o título do capítulo.");
-      setSections((current) => current.map((item) => item.id === sectionId ? { ...item, title: cleanTitle } : item));
+      const result = await response.json() as { revision: number };
+      revisions.current[sectionId] = result.revision;
+      setSections((current) => current.map((item) => item.id === sectionId ? { ...item, title: cleanTitle, revision: result.revision } : item));
       removeLocal(`bookmaker:title-draft:${bookId}:${sectionId}`);
       return true;
     }).catch((error: unknown) => {
@@ -299,12 +325,47 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
     const result = await response.json() as { content: unknown };
     setVersionTexts((current) => ({ ...current, [snapshotId]: readableVersion(result.content) }));
   }
-  async function recoverVersion(snapshotId: string) {
+  async function loadMoreVersions() {
+    const page = Math.floor(versions.length / 50) + 1;
+    const query = new URLSearchParams({ page: String(page), pageSize: "50" });
+    if (versionKind) query.set("kind", versionKind);
+    const response = await fetch(`/api/books/${bookId}/versions?${query}`, { cache: "no-store" });
+    if (!response.ok) return;
+    const items = await response.json() as Version[];
+    setVersions((current) => [...current, ...items]);
+    setHasMoreVersions(items.length === 50);
+  }
+  async function createManualVersion() {
+    if (conflict) { setMessage("Resolva o conflito antes de criar um ponto de restauração."); return; }
+    const label = window.prompt("Nome opcional do ponto de restauração", "");
+    if (label === null) return;
+    if (titleSave.current && !await titleSave.current) return;
+    if ((state === "dirty" || state === "saving" || state === "error") && !await save(activeId, latestContent.current)) return;
+    const response = await fetch(`/api/books/${bookId}/versions/manual`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(label.trim() ? { label: label.trim() } : {}) });
+    if (!response.ok) { const result = await response.json() as { error?: string }; setMessage(result.error ?? "Não foi possível criar o ponto de restauração."); return; }
+    setMessage("Ponto de restauração criado.");
+    await loadVersions();
+  }
+  async function recoverVersion(snapshotId: string, sectionId?: string) {
     if (conflict) { setMessage("Resolva o conflito antes de recuperar uma versão."); return; }
     if (state === "dirty" || state === "saving" || state === "error") { setMessage("Sincronize ou resolva o rascunho local antes de recuperar uma versão."); return; }
-    if (!window.confirm("Recuperar esta versão? O estado atual será guardado como uma nova versão.")) return;
+    const detailsResponse = await fetch(`/api/books/${bookId}/versions/${snapshotId}`, { cache: "no-store" });
+    if (!detailsResponse.ok) { setMessage("Não foi possível ler o resumo desta versão."); return; }
+    const details = await detailsResponse.json() as { content: unknown };
+    const saved = parseVersionSections(details.content);
+    const currentById = new Map(sections.map((section) => [section.id, section]));
+    const targetSaved = sectionId ? saved.filter((section) => section.id === sectionId) : saved;
+    const changed = targetSaved.filter((item) => {
+      const current = currentById.get(item.id);
+      return !current || current.title !== item.title || current.type !== item.type || current.position !== item.position || JSON.stringify(current.content) !== JSON.stringify(item.content);
+    }).length;
+    const missing = targetSaved.filter((item) => !currentById.has(item.id)).length;
+    const added = sectionId ? 0 : sections.filter((section) => !saved.some((item) => item.id === section.id)).length;
+    const scope = sectionId ? "esta seção" : "o livro";
+    const summary = `Restaurar ${scope}? ${changed - missing} existente(s) mudarão, ${missing} seção(ões) excluída(s) serão recriadas e ${added} seção(ões) novas serão preservadas. O estado atual será guardado como PRE_RESTORE.`;
+    if (!window.confirm(summary)) return;
     if (timer.current) clearTimeout(timer.current);
-    const response = await fetch(`/api/books/${bookId}/versions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshotId }) });
+    const response = await fetch(`/api/books/${bookId}/versions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshotId, ...(sectionId ? { sectionId } : {}) }) });
     if (!response.ok) { const result = await response.json(); setMessage(result.error ?? "Não foi possível recuperar a versão."); return; }
     const fresh = await fetch(`/api/books/${bookId}`, { cache: "no-store" }).then((result) => result.json());
     const nextSections = fresh.sections as Section[]; setSections(nextSections);
@@ -336,7 +397,8 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
       <article className="writing-page"><input className="document-title" aria-label="Título do capítulo" key={activeSection.id} defaultValue={readLocal(`bookmaker:title-draft:${bookId}:${activeSection.id}`) ?? activeSection.title} onBlur={(event) => void renameChapter(event.currentTarget.value)} /><EditorContent editor={editor} className="tiptap-surface" aria-label="Conteúdo do manuscrito" /></article>
       <div className="editor-footer"><p className={state === "error" || state === "conflict" ? "save-error" : "form-message"} role={state === "error" || state === "conflict" ? "alert" : "status"}>{message || "O conteúdo é salvo automaticamente após uma pausa na escrita."}</p><button type="button" className="secondary-button" disabled={state === "saving" || state === "saved" || state === "conflict"} onClick={() => void save(activeId, latestContent.current)}>Salvar agora</button></div>
       {conflict?.sectionId === activeId && <section className="save-conflict" aria-label="Conflito entre versões"><h2>Escolha o texto que será mantido</h2><p><strong>Seu rascunho:</strong> {readableDocument(conflict.local)}</p><p><strong>Versão salva no servidor:</strong> {readableDocument(conflict.remote)}</p><button type="button" onClick={() => void resolveConflict("local")}>Manter meu rascunho</button><button type="button" onClick={() => void resolveConflict("remote")}>Manter versão do servidor</button></section>}
-      <details className="version-history"><summary>Versões anteriores ({versions.length})</summary>{versions.length === 0 ? <p className="muted">As versões aparecem após o primeiro salvamento de conteúdo.</p> : <ol>{versions.map((version) => <li key={version.id}><span>Versão {version.revision} · {new Date(version.createdAt).toLocaleString("pt-BR")}</span><button type="button" onClick={() => void recoverVersion(version.id)}>Recuperar</button></li>)}</ol>}</details>
+      <div className="version-history-controls"><button type="button" className="secondary-button" disabled={state === "conflict"} onClick={() => void createManualVersion()}>Criar ponto de restauração</button><label>Tipo de versão <select aria-label="Filtrar tipo de versão" value={versionKind} onChange={(event) => setVersionKind(snapshotKinds.find((kind) => kind === event.currentTarget.value) ?? "")}><option value="">Todos</option><option value="AUTO">Automática</option><option value="MANUAL">Manual</option><option value="PRE_DELETE">Antes de excluir</option><option value="PRE_RESTORE">Antes de restaurar</option><option value="CONFLICT">Conflito</option></select></label></div>
+      <details className="version-history"><summary>Versões anteriores ({versions.length})</summary>{versions.length === 0 ? <p className="muted">As versões aparecem após o primeiro salvamento de conteúdo.</p> : <ol>{versions.map((version) => <li key={version.id}><span>Versão {version.revision} · {version.kind}{version.label ? ` · ${version.label}` : ""} · {new Date(version.createdAt).toLocaleString("pt-BR")}</span><div><button type="button" onClick={() => void recoverVersion(version.id)}>Recuperar</button><button type="button" onClick={() => void recoverVersion(version.id, activeId)}>Só esta seção</button></div></li>)}</ol>}{hasMoreVersions && <button type="button" onClick={() => void loadMoreVersions()}>Carregar mais versões</button>}</details>
       <section aria-label="Textos do histórico">{versions.map((version) => <details key={`text-${version.id}`} onToggle={(event) => { if (event.currentTarget.open) void loadVersionText(version.id); }}><summary>Texto da versão {version.revision}</summary><pre>{versionTexts[version.id] ?? "Abra para carregar o texto desta versão."}</pre></details>)}</section>
     </section>
     <aside className="notes-margin" aria-label="Notas editoriais">
