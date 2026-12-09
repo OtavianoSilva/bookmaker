@@ -103,9 +103,15 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 **Verificação do CI (09/12/2026):** a API do GitHub confirmou o workflow `CI` concluído com sucesso nos commits `8d1776e` (run `48349376340`) e `8cd7b5e` (run `48355012809`), ambos na branch `main` e configurados para Node.js 24.
 
 ### Etapa 4 — Templates e formatos
-- [ ] Catálogo com três templates visualmente distintos via manifestos e CSS.
-- [ ] Seleção persistida de template e formato A4, A5, 14×21 e 16×23.
-- [ ] Validação de configurações e preview compartilhando regras de impressão.
+- [x] Catálogo de três templates distintos por manifestos validados por Zod e CSS editorial, incluindo metadados de tipografia e formatos compatíveis.
+- [x] Seleção de template e formato A4, A5, 14×21 e 16×23 persistida por livro; livros existentes sem design recebem defaults sem migration.
+- [x] Allowlist de IDs, validação de margens, geração segura de CSS e prévia compartilhando dimensões e regras de impressão.
+- [x] Testes unitários de manifesto, formatos, CSS e injeção; integração da API e upgrade de livro legado; Playwright de persistência e mudança de dimensão.
+- [x] Seed idempotente com design padrão válido.
+
+**Registro da Etapa 4 (09/12/2026):** implementados `classic-novel`, `modern-novel` e `classic-horror` em `templates/`; configuração salva pela API autorizada e exibida no projeto. Sem migration: defaults são aplicados na leitura e o primeiro salvamento cria `BookDesign`. A prévia usa o CSS de impressão e as dimensões da fonte única, mas mostra somente um trecho em uma página; não simula paginação, quebras finais nem cabeçalhos/rodapés do Vivliostyle. `pnpm check` passou em Node.js 24.23.0 e `pnpm test:flows` passou em dez execuções consecutivas (RUN 1/10 a 10/10), nos bancos `_test`. O catálogo informa formatos compatíveis. Nenhuma integração Vivliostyle foi iniciada.
+
+**Revisão de arquitetura e limpeza Fase 0 (09/12/2026):** o código usa serviços de regra de negócio e `snapshot-store.ts`; não há abstração genérica `BookStorage`. O workflow `CI` Node 24 foi confirmado verde em `8d1776e` e `8cd7b5e`. `.codex-write-check.tmp` foi removido do índice e ignorado.
 
 ### Etapa 5 — Motor de publicação
 - [ ] Compilar JSON em HTML semântico seguro.

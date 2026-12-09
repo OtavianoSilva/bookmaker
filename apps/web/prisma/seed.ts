@@ -1,5 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, SectionType } from "../src/generated/prisma/client";
+import { DEFAULT_BOOK_DESIGN } from "@bookmaker/book-schema";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL não está definida.");
@@ -71,7 +72,7 @@ async function main() {
   await prisma.bookDesign.upsert({
     where: { bookId: book.id },
     update: {},
-    create: { bookId: book.id },
+    create: { bookId: book.id, themeId: DEFAULT_BOOK_DESIGN.templateId, trimSize: DEFAULT_BOOK_DESIGN.formatId },
   });
 }
 

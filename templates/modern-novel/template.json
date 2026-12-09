@@ -1,0 +1,18 @@
+{
+  "id": "modern-novel",
+  "name": "Romance moderno",
+  "description": "Hierarquia sem serifa, alinhamento à esquerda e respiro generoso entre parágrafos.",
+  "supportedFormats": ["A4", "A5", "14x21cm", "16x23cm"],
+  "typography": {
+    "family": "Arial, sans-serif",
+    "sizePt": 11,
+    "lineHeight": 1.7,
+    "alignment": "left"
+  },
+  "defaultMarginsMm": {
+    "A4": { "top": 25, "right": 24, "bottom": 25, "left": 24 },
+    "A5": { "top": 21, "right": 18, "bottom": 21, "left": 18 },
+    "14x21cm": { "top": 20, "right": 17, "bottom": 20, "left": 17 },
+    "16x23cm": { "top": 22, "right": 18, "bottom": 22, "left": 18 }
+  }
+}

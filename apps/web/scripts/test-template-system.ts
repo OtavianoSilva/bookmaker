@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import {
+  BOOK_FORMATS,
+  BOOK_TEMPLATE_IDS,
+  TemplateManifestSchema,
+  buildPrintCss,
+  parseTemplateManifest,
+} from "@bookmaker/book-schema";
+import { loadTemplateCatalog } from "../src/server/templates/catalog";
+import { renderManuscriptPreview } from "../src/server/books/preview-renderer";
+
+const manifest = {
+  id: "classic-novel",
+  name: "Romance clássico",
+  description: "Composição tradicional para ficção.",
+  supportedFormats: ["A4", "A5", "14x21cm", "16x23cm"],
+  typography: { family: "Georgia, serif", sizePt: 11, lineHeight: 1.55, alignment: "justify" },
+  defaultMarginsMm: {
+    A4: { top: 22, right: 20, bottom: 22, left: 25 },
+    A5: { top: 20, right: 16, bottom: 20, left: 20 },
+    "14x21cm": { top: 19, right: 15, bottom: 19, left: 19 },
+    "16x23cm": { top: 20, right: 16, bottom: 20, left: 20 },
+  },
+};
+
+assert.equal(TemplateManifestSchema.safeParse(manifest).success, true);
+assert.equal(TemplateManifestSchema.safeParse({ ...manifest, typography: { ...manifest.typography, family: "serif;body{display:none}" } }).success, false);
+assert.throws(() => parseTemplateManifest({ ...manifest, id: "bad-template" }), /manifesto.*inválido/i);
+assert.deepEqual(BOOK_FORMATS.map(({ id, widthMm, heightMm }) => [id, widthMm, heightMm]), [
+  ["A4", 210, 297],
+  ["A5", 148, 210],
+  ["14x21cm", 140, 210],
+  ["16x23cm", 160, 230],
+]);
+assert.deepEqual(BOOK_TEMPLATE_IDS, ["classic-novel", "modern-novel", "classic-horror"]);
+
+const generated = buildPrintCss({ templateId: "classic-novel", formatId: "A5", marginsMm: manifest.defaultMarginsMm.A5 }, manifest, ".book-preview p { text-align: justify; }");
+assert.equal(generated.success, true);
+if (generated.success) {
+  assert.match(generated.css, /size:\s*148mm\s+210mm/);
+  assert.match(generated.css, /margin:\s*20mm\s+16mm\s+20mm\s+20mm/);
+  assert.match(generated.css, /text-align:\s*justify/);
+}
+
+assert.equal(buildPrintCss({ templateId: "unknown", formatId: "A5", marginsMm: manifest.defaultMarginsMm.A5 }, manifest, "").success, false);
+assert.equal(buildPrintCss({ templateId: "classic-novel;body{color:red}", formatId: "A5", marginsMm: manifest.defaultMarginsMm.A5 }, manifest, "").success, false);
+assert.equal(buildPrintCss({ templateId: "classic-novel", formatId: "A5", marginsMm: { ...manifest.defaultMarginsMm.A5, left: 3 } }, manifest, "").success, false);
+assert.equal(buildPrintCss({ templateId: "classic-novel", formatId: "A5", marginsMm: { ...manifest.defaultMarginsMm.A5, left: "3mm;body{color:red}" } }, manifest, "").success, false);
+assert.equal(buildPrintCss({ templateId: "classic-novel", formatId: "A5;body{color:red}", marginsMm: manifest.defaultMarginsMm.A5 }, manifest, "").success, false);
+const safePreview = renderManuscriptPreview({ type: "doc", content: [
+  { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Capítulo" }] },
+  { type: "paragraph", content: [{ type: "text", text: "— Olá <script>" }] },
+  { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "Citação" }] }] },
+  { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Item" }] }] }] },
+  { type: "sceneBreak" },
+  { type: "image", attrs: { src: "https://example.test/capa.png", alt: "Capa" } },
+  { type: "footnote", attrs: { text: "Nota" } },
+  { type: "paragraph", content: [{ type: "text", text: "perigoso", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] },
+] });
+assert.match(safePreview, /<h2>Capítulo<\/h2>/);
+assert.match(safePreview, /class="dialogue"/);
+assert.match(safePreview, /&lt;script&gt;/);
+assert.doesNotMatch(safePreview, /<script>/);
+assert.match(safePreview, /<blockquote>/);
+assert.match(safePreview, /<ul>/);
+assert.match(safePreview, /class="scene-break"/);
+assert.match(safePreview, /<img src="https:\/\/example\.test\/capa\.png"/);
+assert.match(safePreview, /class="footnote"/);
+assert.doesNotMatch(safePreview, /href="javascript:/);
+
+async function testCatalog() {
+  const catalog = await loadTemplateCatalog();
+  assert.equal(catalog.length, 3);
+  assert.deepEqual(catalog.map(({ manifest: item }) => item.id), BOOK_TEMPLATE_IDS);
+  for (const { themeCss } of catalog) {
+    for (const selector of [".book-preview p", ".book-preview h1", "blockquote", "ul", "ol", ".dialogue", ".scene-break", "img", ".footnote"]) {
+      assert.ok(themeCss.includes(selector), `CSS deve tratar ${selector}`);
+    }
+  }
+  assert.equal(new Set(catalog.map(({ themeCss }) => themeCss)).size, 3, "os três templates devem ter estilos diferentes");
+  process.stdout.write("✓ manifestos, formatos físicos e geração segura de CSS\n");
+}
+
+void testCatalog().catch((error: unknown) => {
+  process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+  process.exitCode = 1;
+});

@@ -1,0 +1,18 @@
+{
+  "id": "classic-novel",
+  "name": "Romance clássico",
+  "description": "Composição tradicional, serifa confortável e texto justificado para leitura contínua.",
+  "supportedFormats": ["A4", "A5", "14x21cm", "16x23cm"],
+  "typography": {
+    "family": "Georgia, serif",
+    "sizePt": 11,
+    "lineHeight": 1.55,
+    "alignment": "justify"
+  },
+  "defaultMarginsMm": {
+    "A4": { "top": 24, "right": 22, "bottom": 24, "left": 27 },
+    "A5": { "top": 20, "right": 16, "bottom": 20, "left": 22 },
+    "14x21cm": { "top": 19, "right": 15, "bottom": 19, "left": 21 },
+    "16x23cm": { "top": 21, "right": 17, "bottom": 21, "left": 23 }
+  }
+}

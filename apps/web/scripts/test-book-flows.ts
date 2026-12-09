@@ -88,6 +88,9 @@ try {
   const library = await jsonRequest<Array<{ id: string }>>("/api/books");
   assert.equal(library.response.status, 200);
   assert.ok(library.data.some((book) => book.id === "bookmaker-demo-book"), "seed deve aparecer na biblioteca");
+  const demoDesign = await jsonRequest<{ templateId: string; formatId: string }>("/api/books/bookmaker-demo-book/design");
+  assert.equal(demoDesign.response.status, 200);
+  assert.deepEqual(demoDesign.data, { templateId: "classic-novel", formatId: "A5" }, "seed deve manter design padrao suportado");
   passed("biblioteca lista os livros da seed");
 
   const invalidBook = await jsonRequest("/api/books", "POST", { title: "", author: "" });
@@ -112,6 +115,45 @@ try {
   assert.deepEqual(detail.data.sections, []);
   assert.ok(detail.data.design, "livro novo deve ter configurações editoriais padrão");
   passed("reabertura recupera os dados persistidos");
+
+  const defaultDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
+  assert.equal(defaultDesign.response.status, 200);
+  assert.deepEqual(defaultDesign.data, { templateId: "classic-novel", formatId: "A5" });
+  const savedDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`, "PUT", { templateId: "modern-novel", formatId: "14x21cm" });
+  assert.equal(savedDesign.response.status, 200);
+  assert.deepEqual(savedDesign.data, { templateId: "modern-novel", formatId: "14x21cm" });
+  const rereadDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
+  assert.deepEqual(rereadDesign.data, savedDesign.data, "template e formato escolhidos devem persistir na API");
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { templateId: "unknown-template", formatId: "A5" })).response.status, 400);
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { templateId: "classic-novel", formatId: "A3" })).response.status, 400);
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { templateId: "classic-novel;body{color:red}", formatId: "A5" })).response.status, 400);
+  passed("API persiste template/formato e rejeita IDs desconhecidos ou injetados");
+
+  const testOwner = await prisma.book.findUnique({ where: { id: createdBookId }, select: { ownerId: true } });
+  assert.ok(testOwner);
+  const oldBookWithoutDesign = await prisma.book.create({ data: { ownerId: testOwner.ownerId, title: "Livro legado sem design", author: "Teste de upgrade" } });
+  try {
+    const oldBookDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${oldBookWithoutDesign.id}/design`);
+    assert.equal(oldBookDesign.response.status, 200);
+    assert.deepEqual(oldBookDesign.data, { templateId: "classic-novel", formatId: "A5" });
+    assert.equal(await prisma.bookDesign.findUnique({ where: { bookId: oldBookWithoutDesign.id } }), null);
+    const upgradedDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${oldBookWithoutDesign.id}/design`, "PUT", { templateId: "classic-horror", formatId: "16x23cm" });
+    assert.equal(upgradedDesign.response.status, 200);
+    assert.equal((await prisma.bookDesign.findUnique({ where: { bookId: oldBookWithoutDesign.id } }))?.themeId, "classic-horror");
+
+    const foreignUser = await prisma.user.create({ data: { email: `design-owner-${Date.now()}@bookmaker.test`, displayName: "Usuario de teste" } });
+    const foreignBook = await prisma.book.create({ data: { ownerId: foreignUser.id, title: "Livro de outra pessoa", author: "Teste" } });
+    try {
+      assert.equal((await jsonRequest(`/api/books/${foreignBook.id}/design`)).response.status, 404);
+      assert.equal((await jsonRequest(`/api/books/${foreignBook.id}/design`, "PUT", { templateId: "modern-novel", formatId: "A4" })).response.status, 404);
+    } finally {
+      await prisma.book.delete({ where: { id: foreignBook.id } });
+      await prisma.user.delete({ where: { id: foreignUser.id } });
+    }
+  } finally {
+    await prisma.book.delete({ where: { id: oldBookWithoutDesign.id } });
+  }
+  passed("livro legado sem linha de design recebe defaults e cria design ao salvar; livro alheio retorna 404");
 
   const update = await jsonRequest<{ title: string }>(`/api/books/${createdBookId}`, "PATCH", {
     title: "Fluxo revisado",
@@ -147,6 +189,25 @@ try {
 
   const edgePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
   browser = await chromium.launch({ headless: true, ...(existsSync(edgePath) ? { executablePath: edgePath } : {}) });
+  const designPage = await browser.newPage();
+  await designPage.goto(`${baseUrl}/books/${createdBookId}`, { waitUntil: "networkidle" });
+  const preview = designPage.getByTestId("publication-preview");
+  assert.equal(await designPage.getByLabel("Formato físico").count(), 1, "rótulo do formato deve aparecer corretamente em português");
+  const templateSummary = await designPage.locator(".template-summary").innerText();
+  assert.equal(templateSummary.includes("Formatos compatíveis:") && templateSummary.includes("A4"), true, templateSummary);
+  assert.equal(await preview.getAttribute("data-format-id"), "14x21cm");
+  assert.equal(await preview.getAttribute("data-width-mm"), "140");
+  await designPage.locator("#format-selection").selectOption("A4");
+  await designPage.waitForFunction(() => document.querySelector('[data-testid="publication-preview"]')?.getAttribute("data-width-mm") === "210");
+  await designPage.getByLabel("Template editorial").selectOption("classic-horror");
+  await designPage.locator(".publication-controls .primary-button").click();
+  await designPage.getByRole("status").waitFor();
+  await designPage.reload({ waitUntil: "networkidle" });
+  assert.equal(await designPage.getByLabel("Template editorial").inputValue(), "classic-horror");
+  assert.equal(await designPage.locator("#format-selection").inputValue(), "A4");
+  assert.equal(await preview.getAttribute("data-width-mm"), "210");
+  passed("template e formato persistem apos recarregar; a previa muda de dimensao");
+
   const editorPage = await browser.newPage();
   await editorPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
   assert.equal(await editorPage.locator(".manuscript-nav-item").count(), 3);
@@ -173,14 +234,14 @@ try {
   let partialRestoreSummary = "";
   editorPage.once("dialog", (dialog) => { partialRestoreSummary = dialog.message(); void dialog.accept(); });
   await editorPage.getByRole("button", { name: "Só esta seção" }).first().click();
-  await editorPage.getByText("Versão recuperada e estado anterior preservado no histórico.", { exact: true }).waitFor();
+  await editorPage.getByRole("status").filter({ hasText: /recuperada/ }).waitFor();
   assert.ok(partialRestoreSummary.includes("esta seção"), "confirmação deve resumir a restauração parcial");
   let fullRestoreSummary = "";
   editorPage.once("dialog", (dialog) => { fullRestoreSummary = dialog.message(); void dialog.accept(); });
   const fullRestoreResponse = editorPage.waitForResponse((response) => response.url().includes(`/api/books/${createdBookId}/versions`) && response.request().method() === "POST");
   await editorPage.getByRole("button", { name: "Recuperar" }).first().click();
   assert.equal((await fullRestoreResponse).status(), 200);
-  await editorPage.getByText("Versão recuperada e estado anterior preservado no histórico.", { exact: true }).waitFor();
+  await editorPage.getByRole("status").filter({ hasText: /recuperada/ }).waitFor();
   assert.ok(fullRestoreSummary.startsWith("Restaurar o livro?"), `confirmação deve resumir a restauração do livro; recebido: ${fullRestoreSummary}`);
   await editorPage.getByLabel("Filtrar tipo de versão").selectOption("");
   passed("interface cria, lista e restaura ponto manual com resumo do escopo da mudança");
@@ -262,7 +323,7 @@ try {
   assert.ok(JSON.stringify(noted.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("editorialNote"));
   passed("nota editorial é associada ao trecho selecionado, salva no JSON e aparece na margem");
   await editorPage.setViewportSize({ width: 390, height: 844 });
-  await editorPage.getByRole("button", { name: "☰ Capítulos" }).click();
+  await editorPage.locator(".writing-document-top .mobile-panel-toggle").first().click();
   assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("sidebar-open"));
   // O scrim cobre o documento por desenho; force atravessa o hit target coberto pelo overlay.
   await editorPage.locator(".writing-scrim").click({ force: true });
@@ -289,11 +350,11 @@ try {
     else await route.continue();
   });
   editorPage.once("dialog", (dialog) => void dialog.accept("Capítulo que falhará"));
-  await editorPage.getByRole("button", { name: "+ Novo capítulo" }).click();
+  await editorPage.locator(".add-chapter-button").click();
   await editorPage.getByText("Falha controlada ao criar capítulo.", { exact: true }).waitFor();
   await editorPage.unroute(`**/api/books/${createdBookId}/sections`);
   editorPage.once("dialog", (dialog) => void dialog.accept("Capítulo criado na escrita"));
-  await editorPage.getByRole("button", { name: "+ Novo capítulo" }).click();
+  await editorPage.locator(".add-chapter-button").click();
   await editorPage.waitForFunction(() => (document.querySelector(".document-title") as HTMLInputElement | null)?.value === "Capítulo criado na escrita", null, { timeout: 10_000 });
   assert.equal(await editorPage.locator(".manuscript-nav-item").count(), 4);
   const createdInEditor = await jsonRequest<{ sections: Array<{ id: string; title: string }> }>(`/api/books/${createdBookId}`);

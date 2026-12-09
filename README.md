@@ -82,13 +82,19 @@ O workflow do GitHub Actions executa o mesmo `pnpm check` em Node.js 24, com Pos
 - A lista do histórico não inclui conteúdo e oferece filtro por tipo e paginação. Snapshots continuam armazenando o manuscrito completo para manter simples e compatível a recuperação de estrutura e conteúdo. A migration adiciona `kind` com padrão `AUTO` e `label` opcional; snapshots existentes não são removidos e recebem o tipo padrão.
 - Snapshots `MANUAL`, `PRE_DELETE`, `PRE_RESTORE` e `CONFLICT` são protegidos e não têm retenção automática; cada snapshot copia o livro inteiro. Eles podem crescer sem limite. Ainda não há busca por texto nem comparação entre versões.
 
+### Templates, formatos e prévia
+
+Os manifestos e CSS editoriais ficam em `templates/`; o schema Zod de `packages/book-schema` valida IDs, tipografia, formatos compatíveis e margens. Para adicionar um template, crie uma pasta com ID permitido no schema, `template.json` e `theme.css`, cobrindo os elementos do editor; o catálogo falha claramente se o manifesto não corresponder ao ID da pasta ou se o CSS estiver vazio. As dimensões A4, A5, 14 × 21 cm e 16 × 23 cm têm uma única tabela de referência, usada para validar configurações e gerar CSS de impressão. O seletor da página do projeto persiste template e formato no design do livro; livros legados sem registro recebem o padrão clássico/A5 ao ler e criam o registro ao salvar. Não foi necessária migration.
+
+A prévia compartilha o CSS de impressão e as dimensões físicas, e mostra um trecho em uma página. Ela não pagina o manuscrito, não promete quebras finais e não simula cabeçalhos ou rodapés do Vivliostyle. Isso será validado no motor de publicação e no preview paginado das etapas posteriores.
+
 O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências, execute `pnpm install` e versione o lock atualizado.
 
 `pnpm audit` verifica avisos conhecidos nas dependências. Zod está atualizado para 4.6.7. Prisma ORM 7.10.1 ainda depende de `effect` 3.20.0, então o workspace fixa a versão compatível corrigida 3.22.1 via `pnpm.overrides`; o audit atual não aponta vulnerabilidades. `apps/web/next-env.d.ts` é gerado pelo Next.js e foi removido do Git e ignorado para evitar alterações automáticas no controle de versão.
 
 ## Estado do produto
 
-A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. Templates, formatos e publicação ainda não foram iniciados; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).
+A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. A Etapa 4 entrega catálogo de três templates, seleção persistida de formato e prévia de página sem paginação. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. O motor de publicação e a prévia paginada continuam pendentes; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).
 
 ## Acesso local e segurança antes de uso público
 

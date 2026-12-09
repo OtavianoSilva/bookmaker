@@ -1,0 +1,25 @@
+.book-preview {
+  color: #28231e;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 11pt;
+  line-height: 1.55;
+}
+.book-preview h1, .book-preview h2, .book-preview h3 {
+  color: #29231d;
+  font-family: Georgia, "Times New Roman", serif;
+  text-align: center;
+}
+.book-preview h1 { font-size: 1.65em; font-weight: 400; margin: 2.2em 0 1.8em; }
+.book-preview h2 { font-size: 1.25em; margin: 1.8em 0 1em; }
+.book-preview p { margin: 0 0 .45em; text-align: justify; text-indent: 1.25em; }
+.book-preview p:first-of-type { text-indent: 0; }
+.book-preview p:first-of-type::first-letter { float: left; font-size: 2.8em; line-height: .85; padding: .08em .08em 0 0; }
+.book-preview p.dialogue { text-indent: 0; }
+.book-preview blockquote { border: 0; margin: 1.2em 2em; font-style: italic; text-align: justify; }
+.book-preview ul, .book-preview ol { margin: .8em 0 1em 1.6em; padding: 0; }
+.book-preview li { margin: .25em 0; padding-left: .2em; }
+.book-preview .scene-break { margin: 1.7em 0; text-align: center; text-indent: 0; letter-spacing: .45em; }
+.book-preview img { display: block; height: auto; margin: 1.2em auto; max-width: 100%; }
+.book-preview .footnote { font-size: .72em; vertical-align: super; }
+.book-preview .editorial-note { text-decoration: underline dotted; text-decoration-color: #927c5d; }
+.book-preview pre { white-space: pre-wrap; font-family: "Courier New", monospace; }

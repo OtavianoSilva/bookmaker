@@ -1,0 +1,18 @@
+{
+  "id": "classic-horror",
+  "name": "Clássico de horror",
+  "description": "Serifa de contraste, capítulos dramáticos e detalhes em vinho para suspense e horror.",
+  "supportedFormats": ["A4", "A5", "14x21cm", "16x23cm"],
+  "typography": {
+    "family": "Palatino Linotype, serif",
+    "sizePt": 11,
+    "lineHeight": 1.6,
+    "alignment": "justify"
+  },
+  "defaultMarginsMm": {
+    "A4": { "top": 25, "right": 22, "bottom": 25, "left": 28 },
+    "A5": { "top": 21, "right": 16, "bottom": 21, "left": 23 },
+    "14x21cm": { "top": 20, "right": 15, "bottom": 20, "left": 21 },
+    "16x23cm": { "top": 22, "right": 17, "bottom": 22, "left": 24 }
+  }
+}

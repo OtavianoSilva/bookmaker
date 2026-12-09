@@ -88,3 +88,5 @@ export const BookInputSchema = z.object({ title: z.string().trim().min(1).max(20
 export const BookSectionInputSchema = z.object({ type: z.enum(["TITLE_PAGE", "COPYRIGHT", "DEDICATION", "EPIGRAPH", "TABLE_OF_CONTENTS", "PART", "CHAPTER", "SECTION", "EPILOGUE", "ACKNOWLEDGMENTS", "ABOUT_AUTHOR", "APPENDIX"]), title: z.string().trim().min(1).max(200), position: z.number().int().nonnegative(), content: z.any() });
 export type BookInput = z.infer<typeof BookInputSchema>;
 export type BookSectionInput = z.infer<typeof BookSectionInputSchema>;
+
+export * from "./templates";
