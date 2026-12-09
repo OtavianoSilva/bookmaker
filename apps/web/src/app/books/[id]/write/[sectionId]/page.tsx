@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { requireOwnedBook } from "@/server/books/access";
 import { ManuscriptEditor } from "../../ManuscriptEditor";
 
 export default async function WritingPage({ params }: { params: Promise<{ id: string; sectionId: string }> }) {
   const { id, sectionId } = await params;
-  const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
-  const book = owner && await prisma.book.findFirst({ where: { id, ownerId: owner.id }, include: { sections: { orderBy: { position: "asc" } } } });
+  const access = await requireOwnedBook(id);
+  const book = access && await prisma.book.findFirst({ where: { id, ownerId: access.ownerId }, include: { sections: { orderBy: { position: "asc" } } } });
   if (!book || !book.sections.some(({ id: itemId }) => itemId === sectionId)) notFound();
   return <main className="writing-shell">
     <header className="writing-topbar">

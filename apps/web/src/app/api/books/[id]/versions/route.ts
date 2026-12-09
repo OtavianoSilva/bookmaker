@@ -6,17 +6,12 @@ import { canonicalJson } from "@/server/books/snapshot-policy";
 import { createSnapshot, toInputJsonObject } from "@/server/books/snapshot-store";
 import type { Prisma } from "@/generated/prisma/client";
 import type { SectionType } from "@/generated/prisma/enums";
+import { requireOwnedBook } from "@/server/books/access";
 
 type Context = { params: Promise<{ id: string }> };
 type RestorableSection = { id: string; type: SectionType; title: string; position: number; content: Prisma.InputJsonValue };
 type PlannedSection = RestorableSection & { current: { id: string; type: SectionType; title: string; position: number; revision: number; content: Prisma.JsonValue } | null; fallbackPosition: number };
 const RestoreBodySchema = z.object({ snapshotId: z.string().min(1), sectionId: z.string().min(1).optional() }).strict();
-
-async function ownedBook(id: string) {
-  const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
-  if (!owner) return null;
-  return prisma.book.findFirst({ where: { id, ownerId: owner.id }, select: { id: true } });
-}
 
 function decodeSnapshot(value: Prisma.JsonValue, normalizationChanges: Array<{ sectionId: string; issues: unknown[]; changes: unknown[] }>): RestorableSection[] | null {
   if (!Array.isArray(value)) return null;
@@ -40,7 +35,7 @@ function prismaCode(error: unknown): string | undefined {
 
 export async function GET(request: Request, { params }: Context) {
   const { id } = await params;
-  if (!await ownedBook(id)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  if (!await requireOwnedBook(id)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
   const url = new URL(request.url);
   const kind = url.searchParams.get("kind");
   const validKind = z.enum(["AUTO", "MANUAL", "PRE_DELETE", "PRE_RESTORE", "CONFLICT"]).safeParse(kind);
@@ -60,7 +55,7 @@ export async function GET(request: Request, { params }: Context) {
 
 export async function POST(request: Request, { params }: Context) {
   const { id: bookId } = await params;
-  if (!await ownedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  if (!await requireOwnedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
   const body = RestoreBodySchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Versão ou seção inválida." }, { status: 400 });
 

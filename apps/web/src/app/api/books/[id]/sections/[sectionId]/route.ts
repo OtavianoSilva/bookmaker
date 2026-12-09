@@ -2,18 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { createSnapshot } from "@/server/books/snapshot-store";
+import { requireOwnedBook } from "@/server/books/access";
 
 type Context = { params: Promise<{ id: string; sectionId: string }> };
 const SectionUpdateSchema = z.object({ title: z.string().trim().min(1).max(200) }).strict();
 
-async function isOwned(bookId: string) {
-  const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
-  return owner ? Boolean(await prisma.book.findFirst({ where: { id: bookId, ownerId: owner.id }, select: { id: true } })) : false;
-}
-
 export async function PATCH(request: Request, { params }: Context) {
   const { id, sectionId } = await params;
-  if (!await isOwned(id)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  if (!await requireOwnedBook(id)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
 
   const body = await request.json().catch(() => null);
   const parsed = SectionUpdateSchema.safeParse(body);
@@ -34,7 +30,7 @@ export async function PATCH(request: Request, { params }: Context) {
 
 export async function DELETE(_request: Request, { params }: Context) {
   const { id, sectionId } = await params;
-  if (!await isOwned(id)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  if (!await requireOwnedBook(id)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
 
   let removed: boolean;
   try {

@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { requireOwnedBook } from "@/server/books/access";
 import { BookEditForm } from "./BookEditForm";
 import { BookStructure } from "./structure";
 
 export default async function BookPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
-  const book = owner && await prisma.book.findFirst({
-    where: { id, ownerId: owner.id }, include: { sections: { orderBy: { position: "asc" } } },
+  const access = await requireOwnedBook(id);
+  const book = access && await prisma.book.findFirst({
+    where: { id, ownerId: access.ownerId }, include: { sections: { orderBy: { position: "asc" } } },
   });
   if (!book) notFound();
   return <main className="app-shell">

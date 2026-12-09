@@ -3,15 +3,10 @@ import { z } from "zod";
 import { validateBookDocument } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { createSnapshot, toInputJsonArray, toInputJsonObject } from "@/server/books/snapshot-store";
+import { requireOwnedBook } from "@/server/books/access";
 
 type Context = { params: Promise<{ id: string }> };
 const ArchiveBodySchema = z.object({ sectionId: z.string().min(1), content: z.unknown() });
-
-async function ownedBook(id: string) {
-  const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
-  if (!owner) return null;
-  return prisma.book.findFirst({ where: { id, ownerId: owner.id }, select: { id: true } });
-}
 
 function isRevisionCollision(error: unknown) {
   return error instanceof Error && "code" in error && (error.code === "P2002" || error.code === "P2034");
@@ -19,7 +14,7 @@ function isRevisionCollision(error: unknown) {
 
 export async function POST(request: Request, { params }: Context) {
   const { id: bookId } = await params;
-  if (!await ownedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  if (!await requireOwnedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
   const parsedBody = ArchiveBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsedBody.success) return NextResponse.json({ error: "Conteúdo arquivado inválido." }, { status: 400 });
   const parsedContent = validateBookDocument(parsedBody.data.content);

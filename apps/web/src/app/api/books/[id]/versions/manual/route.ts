@@ -2,19 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { createSnapshot } from "@/server/books/snapshot-store";
+import { requireOwnedBook } from "@/server/books/access";
 
 type Context = { params: Promise<{ id: string }> };
 const BodySchema = z.object({ label: z.string().trim().max(120).optional() }).strict();
 
-async function ownedBook(id: string) {
-  const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
-  if (!owner) return null;
-  return prisma.book.findFirst({ where: { id, ownerId: owner.id }, select: { id: true } });
-}
-
 export async function POST(request: Request, { params }: Context) {
   const { id: bookId } = await params;
-  if (!await ownedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  if (!await requireOwnedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Nome do ponto de restauração inválido." }, { status: 400 });
   try {
