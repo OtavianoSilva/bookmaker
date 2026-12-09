@@ -80,6 +80,7 @@ O workflow do GitHub Actions executa o mesmo `pnpm check` em Node.js 24, com Pos
 - O limite automático remove somente os `AUTO` excedentes. `MANUAL`, `PRE_DELETE`, `PRE_RESTORE` e `CONFLICT` são protegidos da limpeza automática.
 - O editor permite criar pontos manuais nomeados; exclusões e restaurações preservam o estado anterior na mesma transação. Restaurações aceitam snapshots antigos, recuperam seções excluídas e preservam capítulos criados depois.
 - A lista do histórico não inclui conteúdo e oferece filtro por tipo e paginação. Snapshots continuam armazenando o manuscrito completo para manter simples e compatível a recuperação de estrutura e conteúdo. A migration adiciona `kind` com padrão `AUTO` e `label` opcional; snapshots existentes não são removidos e recebem o tipo padrão.
+- Snapshots `MANUAL`, `PRE_DELETE`, `PRE_RESTORE` e `CONFLICT` são protegidos e não têm retenção automática; cada snapshot copia o livro inteiro. Eles podem crescer sem limite. Ainda não há busca por texto nem comparação entre versões.
 
 O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências, execute `pnpm install` e versione o lock atualizado.
 
@@ -87,7 +88,7 @@ O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências,
 
 ## Estado do produto
 
-A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos, incluindo E2 do histórico e E3 da validação estrutural. Templates, formatos e publicação ainda não foram iniciados; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).
+A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. Templates, formatos e publicação ainda não foram iniciados; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).
 
 ## Acesso local e segurança antes de uso público
 

@@ -50,13 +50,15 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 
 **Registro de execução (08/12/2026):** CRUD de livros e elementos editoriais validado contra PostgreSQL usando servidor Next.js de produção. Os 13 fluxos passaram: listar biblioteca, validar e criar livro, recuperar e editar dados, validar/criar/reordenar/renomear/excluir elementos, exibir a página do projeto e excluir o livro. Os testes encontraram e corrigiram colisões de unicidade na reordenação e na compactação de posições. `pnpm test:flows` concluiu também o build de produção sem erros. Próxima etapa: editor Tiptap com autosave e snapshots.
 
-### Etapa 3 — Editor
+### Etapa 3 — Editor (concluída com ressalvas)
 - [x] Editor Tiptap integrado à página de cada livro, com negrito, itálico, sublinhado, títulos, parágrafos, citações, listas com e sem numeração, links, imagens por URL, separadores de cena, notas de rodapé e desfazer/refazer.
 - [x] Autosave com debounce de 1,2 s, estado visível, rascunho local, aviso ao sair com alterações pendentes e recuperação do PostgreSQL ao reabrir.
 - [x] Snapshots automáticos limitados por intervalo e recuperação transacional; snapshots protegidos antes de exclusão, restauração e conflito.
 - [x] Testes integrados no PostgreSQL e Playwright/Edge para debounce, reabertura, queda/retorno de conexão, persistência e recuperação de versão; build de produção aprovado.
 
 **Decisões e limitações da Etapa 3 (08/12/2026):** o conteúdo permanece como JSON do Tiptap na coluna JSON existente de cada seção. O rascunho não sincronizado fica no `localStorage` por seção e é recuperado no mesmo navegador por até sete dias; ele não substitui backup do navegador. Imagens são referenciadas por URL HTTPS; upload/armazenamento local não faz parte desta etapa. Notas de rodapé são marcadores com texto preservado no JSON e tooltip no editor; paginação e composição editorial ficam para etapas posteriores. Não há edição colaborativa ou resolução de conflito entre dispositivos.
+
+**Ressalvas conhecidas:** snapshots protegidos (`MANUAL`, `PRE_DELETE`, `PRE_RESTORE` e `CONFLICT`) não têm limite automático de retenção e cada um copia o livro inteiro; não há autenticação; não há busca por texto nem comparação entre versões.
 
 **Estabilização E2 — histórico e recuperação do editor:** `AUTO` é criado no primeiro salvamento com alteração e no máximo uma vez a cada 10 minutos por livro. `BOOKMAKER_AUTO_SNAPSHOT_RETENTION` define a retenção, padrão de 50 `AUTO` por livro; a limpeza transacional afeta somente esse tipo. `MANUAL`, `PRE_DELETE`, `PRE_RESTORE` e `CONFLICT` nunca são removidos automaticamente. A lista oferece filtro e paginação e não retorna conteúdo. Snapshots continuam completos para ler e restaurar os registros antigos sem mudar o formato do JSON. A migration acrescenta `kind` (padrão `AUTO`) e `label` opcional sem apagar linhas existentes. Restauração permite títulos e posições diferentes, recria seções excluídas com o mesmo ID e preserva as seções adicionadas depois; também permite restaurar uma seção isolada após um resumo da mudança.
 
@@ -83,13 +85,20 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 
 **Registro de execução (08/12/2026):** `pnpm test:flows` passou com build de produção e 24 verificações, incluindo layout móvel, autosave, queda/retorno de conexão, recuperação de snapshots, navegação lateral, criação de capítulo pela sidebar e CRUD persistente de notas editoriais.
 
-### Etapa E3 — Auditoria e validação estrutural
+### Etapa E3 — Auditoria e validação estrutural (concluída)
 - [x] Adicionar `pnpm audit:documents`, somente leitura, sem exibir texto do manuscrito.
 - [x] Validar estritamente os nós, marcas, atributos, URLs, profundidade e tamanho permitidos pelo editor; centralizar limites e comparar o schema com as extensões reais.
 - [x] Aplicar leitura tolerante e restauração com preservação de texto legado e relatório das normalizações; conflitos de posição de seção retornam 409.
-- [ ] Rodar `pnpm test:flows` dez vezes no banco `_test`; bloqueado nesta execução porque `.env` aponta para o banco de desenvolvimento e não há `DATABASE_URL` de teste configurada.
+- [x] Rodar `pnpm test:flows` dez vezes no banco `_test`, incluindo os quatro casos de compatibilidade e rejeição de URLs inseguras.
 
 **Registro da execução E3 (09/12/2026):** commits `5d4d03b`, `af7eda9` e `e88c0ee` enviados ao remoto. `pnpm build` e `test:schema` passaram; `pnpm audit:documents` no banco de desenvolvimento retornou `[]` em leitura. A suíte integrada recusou iniciar porque a conexão configurada não termina em `_test`; não foi redirecionada ao banco de desenvolvimento.
+
+**Registro de retomada E3 + E4 (09/12/2026):** nesta sessão, `pnpm install --frozen-lockfile`, `pnpm db:generate`, `pnpm test:schema`, `pnpm check` (`pnpm test:flows`) e `pnpm audit` foram executados. As migrations de `bookmaker_test` estavam em dia; as dez execuções consecutivas de `pnpm test:flows` passaram, cada uma com typecheck, lint, testes unitários, build, integração e E2E. Os fluxos verificaram documento legado válido, documento legado inválido com caminho do erro e rascunho preservado, snapshot legado com normalização e capítulo de 300 mil caracteres; também rejeitaram links `javascript:`, `JaVaScRiPt:`, `java\nscript:` e `data:`, além de imagens `http:` e `data:`. `pnpm audit` reportou `No known vulnerabilities found`. O ambiente local usou Node.js 26.14.0, não o Node 24 declarado; valide também o workflow no GitHub Actions após o push. O container PostgreSQL já em execução publicou `0.0.0.0:5432`, embora o Compose versionado esteja restrito a `127.0.0.1`; foi recriado para aplicar o binding 127.0.0.1:5432; após uma falha transitória de reserva de porta, iniciou saudável. Os bancos _test_ continuaram presentes e o volume não foi removido.
+
+### Estabilização E4 — qualidade e operação local (concluída)
+- [x] Centralizar identidade/posse, remover `BookStorage` sem uso e preservar `snapshot-store.ts` para política e transações de snapshots.
+- [x] Fixar bindings locais, checagem de migrations antes de `dev`, scripts de qualidade, ESLint e CI em Node.js 24.
+- [x] Documentar setup reproduzível, modelo de usuário local, limites de segurança e ressalvas da Etapa 3.
 
 ### Etapa 4 — Templates e formatos
 - [ ] Catálogo com três templates visualmente distintos via manifestos e CSS.
