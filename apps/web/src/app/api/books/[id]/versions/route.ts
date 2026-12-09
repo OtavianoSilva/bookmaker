@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { BookDocumentSchema, BookSectionInputSchema } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
+import { canonicalJson } from "@/server/books/snapshot-policy";
+import { createSnapshot, toInputJsonObject } from "@/server/books/snapshot-store";
 import type { Prisma } from "@/generated/prisma/client";
+import type { SectionType } from "@/generated/prisma/enums";
 
 type Context = { params: Promise<{ id: string }> };
+type RestorableSection = { id: string; type: SectionType; title: string; position: number; content: Prisma.InputJsonValue };
+type PlannedSection = RestorableSection & { current: { id: string; type: SectionType; title: string; position: number; revision: number; content: Prisma.JsonValue } | null; fallbackPosition: number };
+const RestoreBodySchema = z.object({ snapshotId: z.string().min(1), sectionId: z.string().min(1).optional() }).strict();
 
 async function ownedBook(id: string) {
   const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
@@ -10,37 +18,118 @@ async function ownedBook(id: string) {
   return prisma.book.findFirst({ where: { id, ownerId: owner.id }, select: { id: true } });
 }
 
-export async function GET(_request: Request, { params }: Context) {
+function decodeSnapshot(value: Prisma.JsonValue): RestorableSection[] | null {
+  if (!Array.isArray(value)) return null;
+  const sections: RestorableSection[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
+    const id = item.id;
+    const parsed = BookSectionInputSchema.safeParse({ type: item.type, title: item.title, position: item.position, content: item.content });
+    if (typeof id !== "string" || !parsed.success) return null;
+    const document = BookDocumentSchema.safeParse(parsed.data.content);
+    if (!document.success) return null;
+    sections.push({ id, ...parsed.data, content: toInputJsonObject(document.data) });
+  }
+  return new Set(sections.map(({ id }) => id)).size === sections.length ? sections : null;
+}
+
+function prismaCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+export async function GET(request: Request, { params }: Context) {
   const { id } = await params;
   if (!await ownedBook(id)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
-  const versions = await prisma.manuscriptSnapshot.findMany({ where: { bookId: id }, orderBy: { revision: "desc" }, take: 50, select: { id: true, revision: true, createdAt: true } });
+  const url = new URL(request.url);
+  const kind = url.searchParams.get("kind");
+  const validKind = z.enum(["AUTO", "MANUAL", "PRE_DELETE", "PRE_RESTORE", "CONFLICT"]).safeParse(kind);
+  if (kind !== null && !validKind.success) return NextResponse.json({ error: "Filtro de tipo inválido." }, { status: 400 });
+  const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get("pageSize") ?? 50)));
+  if (!Number.isInteger(page) || !Number.isInteger(pageSize)) return NextResponse.json({ error: "Paginação inválida." }, { status: 400 });
+  const versions = await prisma.manuscriptSnapshot.findMany({
+    where: { bookId: id, ...(kind ? { kind: validKind.data } : {}) },
+    orderBy: [{ revision: "desc" }],
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+    select: { id: true, revision: true, createdAt: true, kind: true, label: true },
+  });
   return NextResponse.json(versions);
 }
 
 export async function POST(request: Request, { params }: Context) {
   const { id: bookId } = await params;
   if (!await ownedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
-  const body = await request.json().catch(() => null) as { snapshotId?: unknown } | null;
-  if (typeof body?.snapshotId !== "string") return NextResponse.json({ error: "Versão inválida." }, { status: 400 });
+  const body = RestoreBodySchema.safeParse(await request.json().catch(() => null));
+  if (!body.success) return NextResponse.json({ error: "Versão ou seção inválida." }, { status: 400 });
+
   try {
-    await prisma.$transaction(async (tx) => {
-      const snapshot = await tx.manuscriptSnapshot.findFirst({ where: { id: body.snapshotId as string, bookId } });
-      if (!snapshot || !Array.isArray(snapshot.content)) throw new Error("VERSION_NOT_FOUND");
-      const previous = snapshot.content as Array<{ id: string; type: string; title: string; position: number; content: Prisma.InputJsonValue }>;
+    const restoredSections = await prisma.$transaction(async (tx) => {
+      const snapshot = await tx.manuscriptSnapshot.findFirst({ where: { id: body.data.snapshotId, bookId } });
+      if (!snapshot) throw new Error("VERSION_NOT_FOUND");
+      const previous = decodeSnapshot(snapshot.content);
+      if (!previous) throw new Error("SNAPSHOT_CONTENT_INVALID");
       const current = await tx.bookSection.findMany({ where: { bookId }, orderBy: { position: "asc" } });
-      if (current.length !== previous.length || current.some((section) => !previous.some((item) => item.id === section.id && item.type === section.type && item.title === section.title && item.position === section.position))) throw new Error("STRUCTURE_CHANGED");
-      const revision = await tx.manuscriptSnapshot.aggregate({ where: { bookId }, _max: { revision: true } });
-      await tx.manuscriptSnapshot.create({ data: { bookId, revision: (revision._max.revision ?? 0) + 1, content: current.map((item) => ({ id: item.id, type: item.type, title: item.title, position: item.position, content: item.content })) as unknown as Prisma.InputJsonValue } });
-      const restored = [];
-      for (const item of previous) {
-        restored.push(await tx.bookSection.update({ where: { id: item.id, bookId }, data: { content: item.content, revision: { increment: 1 } } }));
+      const currentById = new Map(current.map((section) => [section.id, section]));
+      const selected = body.data.sectionId ? previous.filter(({ id }) => id === body.data.sectionId) : previous;
+      if (body.data.sectionId && selected.length === 0) throw new Error("SECTION_NOT_IN_VERSION");
+      const selectedById = new Map(selected.map((section) => [section.id, section]));
+
+      const desired: PlannedSection[] = body.data.sectionId
+          ? [...current.map((section, index) => {
+            const replacement = selectedById.get(section.id);
+            return replacement ? { ...replacement, current: section, fallbackPosition: replacement.position * 2 } : {
+              id: section.id, type: section.type, title: section.title, content: toInputJsonObject(section.content),
+              position: section.position, current: section, fallbackPosition: index * 2 + 1,
+            };
+          }), ...selected.filter(({ id }) => !currentById.has(id)).map((section) => ({ ...section, current: null, fallbackPosition: section.position * 2 }))]
+        : [...previous.map((section) => ({ ...section, current: currentById.get(section.id) ?? null, fallbackPosition: section.position })),
+          ...current.filter(({ id }) => !selectedById.has(id)).map((section) => ({
+            id: section.id, type: section.type, title: section.title, content: toInputJsonObject(section.content),
+            position: section.position, current: section, fallbackPosition: previous.length + section.position,
+          }))];
+
+      desired.sort((left, right) => left.fallbackPosition - right.fallbackPosition || left.id.localeCompare(right.id));
+      await createSnapshot(tx, bookId, "PRE_RESTORE");
+      const maxPosition = Math.max(-1, ...current.map(({ position }) => position));
+      for (const [index, section] of current.entries()) {
+        await tx.bookSection.update({ where: { id: section.id }, data: { position: maxPosition + index + 1 } });
+      }
+
+      for (const [index, target] of desired.entries()) {
+        if (target.current) continue;
+        await tx.bookSection.create({ data: {
+          id: target.id, bookId, type: target.type, title: target.title,
+          position: maxPosition + current.length + index + 1, content: target.content, revision: 1,
+        } });
+      }
+
+      for (const [position, target] of desired.entries()) {
+        const original = target.current;
+        if (!original) {
+          await tx.bookSection.update({ where: { id: target.id }, data: { position } });
+          continue;
+        }
+        const changed = original.type !== target.type || original.title !== target.title || original.position !== position || canonicalJson(original.content) !== canonicalJson(target.content);
+        await tx.bookSection.update({ where: { id: original.id }, data: {
+          type: target.type,
+          title: target.title,
+          position,
+          content: target.content,
+          ...(changed ? { revision: { increment: 1 } } : {}),
+        } });
       }
       await tx.book.update({ where: { id: bookId }, data: { updatedAt: new Date() } });
+      return tx.bookSection.findMany({ where: { bookId }, orderBy: { position: "asc" } });
     }, { isolationLevel: "Serializable" });
-    const sections = await prisma.bookSection.findMany({ where: { bookId }, orderBy: { position: "asc" } });
-    return NextResponse.json({ ok: true, sections });
+    return NextResponse.json({ ok: true, sections: restoredSections });
   } catch (error) {
-    const message = error instanceof Error && error.message === "STRUCTURE_CHANGED" ? "A estrutura do livro mudou desde essa versão. Não foi possível recuperá-la." : "Versão não encontrada ou recuperação indisponível.";
-    return NextResponse.json({ error: message }, { status: error instanceof Error && error.message === "STRUCTURE_CHANGED" ? 409 : 404 });
+    if (error instanceof Error && error.message === "VERSION_NOT_FOUND") return NextResponse.json({ error: "Versão não encontrada." }, { status: 404 });
+    if (error instanceof Error && error.message === "SECTION_NOT_IN_VERSION") return NextResponse.json({ error: "A seção não existe nesta versão." }, { status: 400 });
+    if (error instanceof Error && error.message === "SNAPSHOT_CONTENT_INVALID") return NextResponse.json({ error: "O conteúdo desta versão está inválido e não pode ser restaurado." }, { status: 500 });
+    const collision = prismaCode(error) === "P2034" || prismaCode(error) === "P2002";
+    const message = error instanceof Error ? error.message : "Falha inesperada ao restaurar a versão.";
+    return NextResponse.json({ error: collision ? "A gravação concorrente impediu a restauração. Atualize o histórico e tente novamente." : `Não foi possível restaurar a versão: ${message}` }, { status: 500 });
   }
 }
