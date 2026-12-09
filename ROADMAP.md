@@ -7,7 +7,7 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 ### Módulos e dependências
 
 - Interface e fluxos de livros dependem dos contratos de `book-schema`; páginas e rotas usam Prisma diretamente e centralizam identidade/posse em `server/books/access.ts`.
-- `BookStorage` e sua implementação Prisma foram removidos na estabilização E4: a interface nunca foi usada, e mantê-la criaria uma fronteira fictícia sem regra de negócio. `snapshot-store.ts` permanece porque implementa criação transacional de snapshots e política de retenção.
+- As regras reutilizáveis ficam em `apps/web/src/server/books/access.ts`, `snapshot-policy.ts`, `snapshot-store.ts` e `prisma-errors.ts`; `snapshot-store.ts` concentra as transações e a retenção de snapshots. O CRUD restante usa Prisma diretamente nas rotas e páginas; não existe uma abstração genérica de storage.
 - Editor Tiptap consome e produz documentos JSON; snapshots e autosave aplicam as regras de negócio nas rotas e em `snapshot-store.ts`.
 - Sistema de templates fornece metadados e CSS ao Publication Engine; não conhece o editor nem o banco.
 - Publication Engine recebe livro, seções, design e template já carregados; valida os dados, gera HTML/CSS e invoca Vivliostyle com argumentos separados. O web apenas inicia/consulta exportações e serve os artefatos autorizados.
@@ -28,7 +28,7 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 - [x] Workspace pnpm e aplicação Next.js/TypeScript/Tailwind em português.
 - [x] PostgreSQL local via Compose e configuração de ambiente documentada.
 - [x] Schema Prisma para usuários, livros, seções, assets, design, snapshots e exportações; migration inicial.
-- [x] Contratos Zod e camada `BookStorage` com implementação PostgreSQL.
+- [x] Contratos Zod e persistência PostgreSQL via Prisma (a camada `BookStorage` original foi removida na estabilização E4).
 - [x] Seed idempotente com livro de demonstração, três capítulos, diálogo, citação e separador.
 - [x] README com instalação, banco, comandos e limitações.
 - [x] Node.js 24 LTS configurado em `.node-version` e `engines`; Prisma ORM atualizado para 7.10.1 estável, com `prisma.config.ts`, datasource por configuração e adapter PostgreSQL.
@@ -99,6 +99,8 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 - [x] Centralizar identidade/posse, remover `BookStorage` sem uso e preservar `snapshot-store.ts` para política e transações de snapshots.
 - [x] Fixar bindings locais, checagem de migrations antes de `dev`, scripts de qualidade, ESLint e CI em Node.js 24.
 - [x] Documentar setup reproduzível, modelo de usuário local, limites de segurança e ressalvas da Etapa 3.
+
+**Verificação do CI (09/12/2026):** a API do GitHub confirmou o workflow `CI` concluído com sucesso nos commits `8d1776e` (run `48349376340`) e `8cd7b5e` (run `48355012809`), ambos na branch `main` e configurados para Node.js 24.
 
 ### Etapa 4 — Templates e formatos
 - [ ] Catálogo com três templates visualmente distintos via manifestos e CSS.
