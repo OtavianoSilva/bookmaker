@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { BookDocumentSchema } from "@bookmaker/book-schema";
+import { validateBookDocument } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { createSnapshot, toInputJsonArray, toInputJsonObject } from "@/server/books/snapshot-store";
 
@@ -22,7 +22,7 @@ export async function POST(request: Request, { params }: Context) {
   if (!await ownedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
   const parsedBody = ArchiveBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsedBody.success) return NextResponse.json({ error: "Conteúdo arquivado inválido." }, { status: 400 });
-  const parsedContent = BookDocumentSchema.safeParse(parsedBody.data.content);
+  const parsedContent = validateBookDocument(parsedBody.data.content);
   if (!parsedContent.success) return NextResponse.json({ error: "Documento editorial inválido." }, { status: 400 });
 
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -32,7 +32,7 @@ export async function POST(request: Request, { params }: Context) {
         if (!sections.some(({ id }) => id === parsedBody.data.sectionId)) throw new Error("SECTION_NOT_FOUND");
         const snapshotContent = sections.map((section) => ({
           id: section.id, type: section.type, title: section.title, position: section.position,
-          content: section.id === parsedBody.data.sectionId ? toInputJsonObject(parsedContent.data) : toInputJsonObject(section.content),
+          content: section.id === parsedBody.data.sectionId ? toInputJsonObject(parsedContent.data) : toInputJsonObject(validateBookDocument(section.content, "tolerant").data),
         }));
         return createSnapshot(tx, bookId, "CONFLICT", { content: toInputJsonArray(snapshotContent) }).then(({ id, revision, createdAt }) => ({ id, revision, createdAt }));
       }, { isolationLevel: "Serializable" });

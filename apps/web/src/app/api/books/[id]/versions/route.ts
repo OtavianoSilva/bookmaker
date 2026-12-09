@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { BookDocumentSchema, BookSectionInputSchema } from "@bookmaker/book-schema";
+import { BookSectionInputSchema, validateBookDocument } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { canonicalJson } from "@/server/books/snapshot-policy";
 import { createSnapshot, toInputJsonObject } from "@/server/books/snapshot-store";
@@ -18,7 +18,7 @@ async function ownedBook(id: string) {
   return prisma.book.findFirst({ where: { id, ownerId: owner.id }, select: { id: true } });
 }
 
-function decodeSnapshot(value: Prisma.JsonValue): RestorableSection[] | null {
+function decodeSnapshot(value: Prisma.JsonValue, normalizationChanges: Array<{ sectionId: string; issues: unknown[]; changes: unknown[] }>): RestorableSection[] | null {
   if (!Array.isArray(value)) return null;
   const sections: RestorableSection[] = [];
   for (const item of value) {
@@ -26,8 +26,8 @@ function decodeSnapshot(value: Prisma.JsonValue): RestorableSection[] | null {
     const id = item.id;
     const parsed = BookSectionInputSchema.safeParse({ type: item.type, title: item.title, position: item.position, content: item.content });
     if (typeof id !== "string" || !parsed.success) return null;
-    const document = BookDocumentSchema.safeParse(parsed.data.content);
-    if (!document.success) return null;
+    const document = validateBookDocument(parsed.data.content, "tolerant");
+    normalizationChanges.push({ sectionId: id, issues: document.issues, changes: document.changes ?? [] });
     sections.push({ id, ...parsed.data, content: toInputJsonObject(document.data) });
   }
   return new Set(sections.map(({ id }) => id)).size === sections.length ? sections : null;
@@ -68,7 +68,8 @@ export async function POST(request: Request, { params }: Context) {
     const restoredSections = await prisma.$transaction(async (tx) => {
       const snapshot = await tx.manuscriptSnapshot.findFirst({ where: { id: body.data.snapshotId, bookId } });
       if (!snapshot) throw new Error("VERSION_NOT_FOUND");
-      const previous = decodeSnapshot(snapshot.content);
+      const normalizationChanges: Array<{ sectionId: string; issues: unknown[]; changes: unknown[] }> = [];
+      const previous = decodeSnapshot(snapshot.content, normalizationChanges);
       if (!previous) throw new Error("SNAPSHOT_CONTENT_INVALID");
       const current = await tx.bookSection.findMany({ where: { bookId }, orderBy: { position: "asc" } });
       const currentById = new Map(current.map((section) => [section.id, section]));
@@ -121,9 +122,9 @@ export async function POST(request: Request, { params }: Context) {
         } });
       }
       await tx.book.update({ where: { id: bookId }, data: { updatedAt: new Date() } });
-      return tx.bookSection.findMany({ where: { bookId }, orderBy: { position: "asc" } });
+      return { sections: await tx.bookSection.findMany({ where: { bookId }, orderBy: { position: "asc" } }), normalizationChanges };
     }, { isolationLevel: "Serializable" });
-    return NextResponse.json({ ok: true, sections: restoredSections });
+    return NextResponse.json({ ok: true, sections: restoredSections.sections, normalizationChanges: restoredSections.normalizationChanges });
   } catch (error) {
     if (error instanceof Error && error.message === "VERSION_NOT_FOUND") return NextResponse.json({ error: "Versão não encontrada." }, { status: 404 });
     if (error instanceof Error && error.message === "SECTION_NOT_IN_VERSION") return NextResponse.json({ error: "A seção não existe nesta versão." }, { status: 400 });

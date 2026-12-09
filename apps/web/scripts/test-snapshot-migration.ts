@@ -5,9 +5,11 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
+import dotenv from "dotenv";
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceDirectory = path.resolve(appDirectory, "../..");
+dotenv.config({ path: path.join(workspaceDirectory, ".env") });
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required for the migration compatibility test.");
 const sourceUrl = new URL(databaseUrl);

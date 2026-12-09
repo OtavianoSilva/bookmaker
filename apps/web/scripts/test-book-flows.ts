@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer, type AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,7 @@ import dotenv from "dotenv";
 import { chromium, type Browser } from "playwright";
 import { existsSync } from "node:fs";
 import { autoSnapshotDue, resolveAutoRetention } from "../src/server/books/snapshot-policy";
-import { createAutoSnapshotIfDue, createSnapshot, toInputJsonObject } from "../src/server/books/snapshot-store";
+import { createAutoSnapshotIfDue, createSnapshot, toInputJsonArray, toInputJsonObject } from "../src/server/books/snapshot-store";
 import { prisma } from "../src/lib/prisma";
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -500,6 +500,24 @@ try {
   assert.deepEqual(afterRecovery.data.sections.find(({ id }) => id === sections[2].id)?.content, firstDocument);
   passed("snapshot mantém versão anterior e a recuperação restaura o conteúdo persistido");
 
+  const legacyText = "Texto legado que precisa ser preservado.";
+  const legacySnapshot = await prisma.$transaction((tx) => createSnapshot(tx, createdBookId!, "MANUAL", { content: toInputJsonArray([{
+    id: sections[2].id, type: "CHAPTER", title: "Snapshot legado", position: 0,
+    content: { type: "doc", content: [{ type: "legacyUnknown", content: [{ type: "text", text: legacyText }] }] },
+  }]) }));
+  const audit = spawnSync(process.execPath, [path.join(appDirectory, "node_modules", "tsx", "dist", "cli.mjs"), path.join(appDirectory, "scripts", "audit-documents.ts"), "--test"], { cwd: appDirectory, env: process.env, encoding: "utf8", timeout: 30_000 });
+  assert.equal(audit.status, 0, audit.stderr);
+  assert.ok(audit.stdout.includes(legacySnapshot.id), "auditoria no banco _test deve encontrar snapshot inválido");
+  assert.ok(!audit.stdout.includes(legacyText), "auditoria não deve imprimir texto do manuscrito");
+  const legacyDetail = await jsonRequest<{ content: Array<{ content: unknown }> }>(`${versionsUrl}/${legacySnapshot.id}`);
+  assert.equal(legacyDetail.response.status, 200, "leitura de versão antiga inválida não deve falhar");
+  const restoreLegacy = await jsonRequest<{ normalizationChanges: Array<{ sectionId: string; changes: unknown[] }> }>(versionsUrl, "POST", { snapshotId: legacySnapshot.id });
+  assert.equal(restoreLegacy.response.status, 200, "restauração deve normalizar snapshot antigo inválido");
+  assert.ok(restoreLegacy.data.normalizationChanges.some(({ sectionId, changes }) => sectionId === sections[2].id && changes.length > 0));
+  const legacyReload = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.ok(JSON.stringify(legacyReload.data.sections.find(({ id }) => id === sections[2].id)?.content).includes(legacyText));
+  passed("auditoria _test não expõe manuscrito e restauração tolerante preserva texto e registra normalizações");
+
   const order = [sections[2].id, sections[1].id, sections[0].id];
   const beforeCheckpoint = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
   const deletedText = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto que precisa sobreviver à exclusão." }] }] };
@@ -660,15 +678,15 @@ try {
 
   const legacySections = await prisma.bookSection.findMany({ where: { bookId: snapshotTestBookId }, orderBy: { position: "asc" } });
   const latestRevision = await prisma.manuscriptSnapshot.aggregate({ where: { bookId: snapshotTestBookId }, _max: { revision: true } });
-  const legacySnapshot = await prisma.manuscriptSnapshot.create({ data: {
+  const legacySnapshotRecord = await prisma.manuscriptSnapshot.create({ data: {
     bookId: snapshotTestBookId,
     revision: (latestRevision._max.revision ?? 0) + 1,
     content: legacySections.map(({ id, type, title, position, content }) => ({ id, type, title, position, content: toInputJsonObject(content) })),
   } });
-  assert.equal(legacySnapshot.kind, "AUTO", "registro legado sem kind deve receber o padrão AUTO");
+  assert.equal(legacySnapshotRecord.kind, "AUTO", "registro legado sem kind deve receber o padrão AUTO");
   const visibleLegacy = await jsonRequest<Array<{ id: string; kind: string }>>(`${versionsUrl}?kind=AUTO&page=1&pageSize=100`);
-  assert.ok(visibleLegacy.data.some(({ id }) => id === legacySnapshot.id), "snapshot legado deve continuar listado");
-  const restoredLegacy = await jsonRequest<{ sections: Array<{ id: string }> }>(versionsUrl, "POST", { snapshotId: legacySnapshot.id });
+  assert.ok(visibleLegacy.data.some(({ id }) => id === legacySnapshotRecord.id), "snapshot legado deve continuar listado");
+  const restoredLegacy = await jsonRequest<{ sections: Array<{ id: string }> }>(versionsUrl, "POST", { snapshotId: legacySnapshotRecord.id });
   assert.equal(restoredLegacy.response.status, 200, "snapshot legado deve continuar restaurável");
   passed("snapshot legado sem kind continua listado e restaurável");
 

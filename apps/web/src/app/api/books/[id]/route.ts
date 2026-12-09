@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { BookInputSchema } from "@bookmaker/book-schema";
+import { validateBookDocument } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 
 type Context = { params: Promise<{ id: string }> };
@@ -12,7 +13,7 @@ export async function GET(_request: Request, { params }: Context) {
   const [{ id }, ownerId] = await Promise.all([params, localOwnerId()]);
   if (!ownerId) return NextResponse.json({ error: "Usuário local não encontrado." }, { status: 503 });
   const book = await prisma.book.findFirst({ where: { id, ownerId }, include: { sections: { orderBy: { position: "asc" } }, design: true } });
-  return book ? NextResponse.json(book) : NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  return book ? NextResponse.json({ ...book, sections: book.sections.map((section) => ({ ...section, content: validateBookDocument(section.content, "tolerant").data })) }) : NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
 }
 
 export async function PATCH(request: Request, { params }: Context) {

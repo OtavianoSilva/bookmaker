@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { BookDocumentSchema } from "@bookmaker/book-schema";
+import { validateBookDocument } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { canonicalJson } from "@/server/books/snapshot-policy";
 import { createAutoSnapshotIfDue, toInputJsonObject } from "@/server/books/snapshot-store";
@@ -32,7 +32,7 @@ export async function PATCH(request: Request, { params }: Context) {
   if (!await ownedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
   const body = SaveBodySchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Seção ou revisão inválida." }, { status: 400 });
-  const parsed = BookDocumentSchema.safeParse(body.data.content);
+  const parsed = validateBookDocument(body.data.content);
   if (!parsed.success) return NextResponse.json({ error: "Documento editorial inválido." }, { status: 400 });
 
   for (let attempt = 0; attempt < 3; attempt++) {
