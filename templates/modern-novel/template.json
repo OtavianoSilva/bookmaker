@@ -4,7 +4,7 @@
   "description": "Hierarquia sem serifa, alinhamento à esquerda e respiro generoso entre parágrafos.",
   "supportedFormats": ["A4", "A5", "14x21cm", "16x23cm"],
   "typography": {
-    "family": "Arial, sans-serif",
+    "family": "Montserrat, sans-serif",
     "sizePt": 11,
     "lineHeight": 1.7,
     "alignment": "left"

@@ -4,7 +4,7 @@
   "description": "Serifa de contraste, capítulos dramáticos e detalhes em vinho para suspense e horror.",
   "supportedFormats": ["A4", "A5", "14x21cm", "16x23cm"],
   "typography": {
-    "family": "Palatino Linotype, serif",
+    "family": "Cormorant Garamond, serif",
     "sizePt": 11,
     "lineHeight": 1.6,
     "alignment": "justify"

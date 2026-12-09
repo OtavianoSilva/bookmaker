@@ -33,7 +33,8 @@ export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesi
     if (!css.success) return css;
     const scale = Math.min(1, 400 / (format.widthMm * 96 / 25.4));
     const cssPerScreenOnly = `@media screen { body { margin: 0; padding: 16px 0; background: #eeece5; } .preview-page { margin: 0 auto; transform: scale(${scale}); transform-origin: top center; box-shadow: 0 3px 18px #0002; } }`;
-    const srcDoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css.css}\n${cssPerScreenOnly}</style></head><body data-format-id="${format.id}" data-width-mm="${format.widthMm}" data-height-mm="${format.heightMm}"><article class="book-preview preview-page">${previewHtml}</article></body></html>`;
+    const fontBase = typeof window === "undefined" ? "/templates/" : `${window.location.origin}/templates/`;
+    const srcDoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${fontBase}"><style>${css.css}\n${cssPerScreenOnly}</style></head><body data-format-id="${format.id}" data-width-mm="${format.widthMm}" data-height-mm="${format.heightMm}"><article class="book-preview preview-page">${previewHtml}</article></body></html>`;
     return { success: true as const, srcDoc, scale };
   }, [format, previewHtml, resolvedDesign, template]);
 

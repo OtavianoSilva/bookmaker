@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { readFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { readFile, cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,10 +19,12 @@ const cliRelativePath = typeof cliMetadata.bin === "string" ? cliMetadata.bin : 
 assert.ok(cliRelativePath, "o pacote deve expor o executável vivliostyle");
 const cliPath = path.resolve(cliDirectory, cliRelativePath);
 const templatesDirectory = path.join(rootDirectory, "templates");
+const fontsDirectory = path.join(templatesDirectory, "fonts");
 const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "bookmaker-vivliostyle-spike-"));
 const bodyText = "Esta linha de prova verifica composição tipográfica, órfãs, viúvas e paginação estável no PDF gerado localmente e no CI. ".repeat(12);
 
 try {
+  await cp(fontsDirectory, path.join(outputDirectory, "fonts"), { recursive: true });
   for (const templateId of BOOK_TEMPLATE_IDS) {
     const templateDirectory = path.join(templatesDirectory, templateId);
     const [manifestText, themeCss] = await Promise.all([
@@ -35,6 +37,9 @@ try {
       const generatedCss = generatePublicationCss(design);
       assert.equal(generatedCss.success, true);
       if (!generatedCss.success) throw new Error(generatedCss.error);
+      const expectedFamily = manifest.typography.family.split(",", 1)[0].trim();
+      assert.match(generatedCss.css, new RegExp(`@font-face \\{ font-family: '${expectedFamily}'`), `${templateId} deve declarar a fonte empacotada`);
+      assert.match(generatedCss.css, /url\(\.\/fonts\//, "fontes devem usar caminhos relativos ao pacote");
       const sections = [
         { id: "title", type: "TITLE_PAGE", title: "Folha de rosto", position: 0, content: { type: "doc", content: [] } },
         { id: "toc", type: "TABLE_OF_CONTENTS", title: "Sumário", position: 1, content: { type: "doc", content: [] } },
@@ -43,7 +48,7 @@ try {
           type: "CHAPTER",
           title: `Capítulo ${index + 1}`,
           position: index + 2,
-          content: { type: "doc", content: Array.from({ length: 7 }, () => ({ type: "paragraph", content: [{ type: "text", text: bodyText }] })) },
+          content: { type: "doc", content: Array.from({ length: 7 }, () => ({ type: "paragraph", content: [{ type: "text", text: bodyText, marks: [{ type: "bold" }, { type: "italic" }] }] })) },
         })),
       ];
       const html = compileBookToHtml({ title: "Livro estático do spike", subtitle: "Prova de impressão", author: "Bookmaker", language: "pt-BR", sections });
@@ -76,6 +81,11 @@ try {
       const pdf = await readFile(pdfPath);
       assert.ok(pdf.byteLength > 1_000, `${templateId}/${formatId} precisa gerar um PDF não vazio`);
       assert.equal(pdf.subarray(0, 5).toString("ascii"), "%PDF-", "a saída precisa ser PDF");
+      const pdfSource = pdf.toString("latin1");
+      const pdfFontNames = [...pdfSource.matchAll(/\/BaseFont\s*\/([^\s/<>()]+)/g)].map((match) => match[1]);
+      assert.ok(pdfFontNames.some((name) => name.toLowerCase().includes(expectedFamily.replaceAll(" ", "").toLowerCase())), `${templateId}/${formatId}: PDF precisa listar ${expectedFamily}; fontes encontradas: ${pdfFontNames.join(", ")}`);
+      assert.doesNotMatch(pdfFontNames.join(" "), /Arial|Helvetica|Times|Palatino|Georgia/i, `${templateId}/${formatId}: não deve substituir por fonte de sistema`);
+      assert.match(pdfSource, /\/FontFile[23]?\b/, `${templateId}/${formatId}: o PDF deve conter arquivo de fonte embutido`);
       const mediaBoxes = [...pdf.toString("latin1").matchAll(/\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/g)];
       assert.ok(mediaBoxes.length > 0, `${templateId}/${formatId} precisa expor MediaBox no PDF`);
       const [, x0, y0, x1, y1] = mediaBoxes[0];

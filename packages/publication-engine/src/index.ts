@@ -124,6 +124,7 @@ export function generatePublicationCss(input: unknown): { success: true; css: st
   const base = buildTemplateCss(design);
   if (!base.success) return base;
   const { family, sizePt, lineHeight, alignment } = design.typography;
+  const fontCss = buildBundledFontCss(family);
   const editorialCss = `
 :root { --book-font-family: ${family}; --book-font-size: ${sizePt}pt; --book-line-height: ${lineHeight}; --book-text-alignment: ${alignment}; }
 html { font-family: var(--book-font-family); font-size: var(--book-font-size); }
@@ -142,7 +143,26 @@ body.book-publication { margin: 0; }
 @page title { @bottom-center { content: none; } }
 @page contents { @bottom-center { content: counter(page); } }
 @page chapter { @bottom-center { content: counter(page); } }`;
-  return { success: true, css: `${base.css}\n${editorialCss}` };
+  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}` };
+}
+
+const BUNDLED_FONTS = {
+  "Cormorant Garamond": "cormorant-garamond",
+  Lora: "lora",
+  Montserrat: "montserrat",
+} as const;
+
+function buildBundledFontCss(familyWithFallback: string): string {
+  const family = familyWithFallback.split(",", 1)[0]?.trim() ?? "";
+  const directory = BUNDLED_FONTS[family as keyof typeof BUNDLED_FONTS];
+  if (!directory) return "";
+  const unicodeRanges = {
+    latin: "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
+    "latin-ext": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF",
+  } as const;
+  return Object.entries(unicodeRanges).flatMap(([subset, range]) => [400, 700].flatMap((weight) => ["normal", "italic"].map((style) =>
+    `@font-face { font-family: '${family}'; font-style: ${style}; font-weight: ${weight}; font-display: swap; src: url(./fonts/${directory}/${subset}-${weight}-${style}.woff2) format('woff2'); unicode-range: ${range}; }`,
+  ))).join("\n");
 }
 
 function buildTemplateCss(design: ResolvedDesign): { success: true; css: string } | { success: false; error: string } {

@@ -4,7 +4,7 @@
   "description": "Composição tradicional, serifa confortável e texto justificado para leitura contínua.",
   "supportedFormats": ["A4", "A5", "14x21cm", "16x23cm"],
   "typography": {
-    "family": "Georgia, serif",
+    "family": "Lora, serif",
     "sizePt": 11,
     "lineHeight": 1.55,
     "alignment": "justify"
