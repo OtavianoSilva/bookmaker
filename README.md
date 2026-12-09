@@ -39,7 +39,23 @@ pnpm test:flows
 pnpm audit:documents
 ```
 
-`pnpm test:flows` cria servidores de produção temporários e executa os fluxos HTTP e Playwright contra bancos PostgreSQL isolados. Defina `DATABASE_URL` para um banco cujo nome termine em `_test`; a suíte recusa iniciar com o banco de desenvolvimento. Ela também cria/usa `bookmaker_upgrade_test` para aplicar a migration E2 sobre um snapshot legado e confirmar que a API o lista e restaura. O Edge instalado é usado por padrão. Se ele não estiver disponível, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE` para o caminho de um Chromium instalado.
+Os testes integrados usam `apps/web/.env.test` (crie-o copiando `apps/web/.env.test.example`) ou a variável `DATABASE_URL` do processo, que tem prioridade. Nunca leem o `.env` de desenvolvimento para escolher o banco de teste. Ambos os bancos configurados precisam terminar em `_test`; a suíte recusa nomes diferentes. Crie e prepare os bancos assim:
+
+```powershell
+docker compose exec -T postgres psql -U bookmaker -d postgres -c "CREATE DATABASE bookmaker_test"
+docker compose exec -T postgres psql -U bookmaker -d postgres -c "CREATE DATABASE bookmaker_upgrade_test"
+Copy-Item apps/web/.env.test.example apps/web/.env.test
+```
+
+`pnpm test:flows` cria/usa `bookmaker_upgrade_test` para aplicar a migration E2 sobre um snapshot legado e confirmar que a API o lista e restaura. Aplique as migrations de desenvolvimento ou de teste explicitamente com `DATABASE_URL` apontando ao banco desejado; para o banco de teste:
+
+```powershell
+$env:DATABASE_URL = "postgresql://bookmaker:bookmaker@127.0.0.1:5432/bookmaker_test?schema=public"
+pnpm --filter @bookmaker/web prisma migrate deploy
+Remove-Item Env:DATABASE_URL
+```
+
+O comando não usa nem modifica o banco de desenvolvimento. O Edge instalado é usado por padrão. Se ele não estiver disponível, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE` para o caminho de um Chromium instalado.
 
 `pnpm audit:documents` lê `BookSection` e `ManuscriptSnapshot` e imprime somente identificadores, livro, seção, tipo de problema e caminho estrutural do nó; nunca imprime o texto do manuscrito nem altera dados. A validação estrita é aplicada às gravações. Leituras e restaurações aceitam documentos antigos e normalizam nós desconhecidos preservando seu texto. `pnpm --filter @bookmaker/web test:flows` inclui casos de schema e auditoria que exigem um `DATABASE_URL` terminado em `_test`.
 
@@ -55,3 +71,7 @@ O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências,
 ## Estado do produto
 
 A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos, incluindo E2 do histórico e E3 da validação estrutural. Templates, formatos e publicação ainda não foram iniciados; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).
+
+## Acesso local e segurança antes de uso público
+
+O modelo atual usa um único usuário local, identificado por `BOOKMAKER_LOCAL_USER_EMAIL` (padrão `autora@bookmaker.local`), e não tem autenticação. O aplicativo é para uso local e não é seguro expor na internet. Antes de qualquer uso público, implemente autenticação, isolamento por usuário em todas as consultas, proteção contra CSRF, limite de requisições, limite de armazenamento por usuário, backup e HTTPS.

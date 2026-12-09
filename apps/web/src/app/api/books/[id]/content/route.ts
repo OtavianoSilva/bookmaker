@@ -4,15 +4,10 @@ import { validateBookDocument } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { canonicalJson } from "@/server/books/snapshot-policy";
 import { createAutoSnapshotIfDue, toInputJsonObject } from "@/server/books/snapshot-store";
+import { requireOwnedBook } from "@/server/books/access";
 
 type Context = { params: Promise<{ id: string }> };
 const SaveBodySchema = z.object({ sectionId: z.string().min(1), revision: z.number().int().nonnegative(), content: z.unknown() });
-
-async function ownedBook(id: string) {
-  const owner = await prisma.user.findUnique({ where: { email: "autora@bookmaker.local" }, select: { id: true } });
-  if (!owner) return null;
-  return prisma.book.findFirst({ where: { id, ownerId: owner.id }, select: { id: true } });
-}
 
 function prismaCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
@@ -29,11 +24,14 @@ async function currentSection(bookId: string, sectionId: string) {
 
 export async function PATCH(request: Request, { params }: Context) {
   const { id: bookId } = await params;
-  if (!await ownedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  if (!await requireOwnedBook(bookId)) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
   const body = SaveBodySchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Seção ou revisão inválida." }, { status: 400 });
   const parsed = validateBookDocument(body.data.content);
-  if (!parsed.success) return NextResponse.json({ error: "Documento editorial inválido." }, { status: 400 });
+  if (!parsed.success) {
+    const issue = parsed.issues[0];
+    return NextResponse.json({ error: `Documento editorial inválido em ${issue?.path ?? "$"}: ${issue?.problem ?? "invalid-document"}. O rascunho local foi preservado.` }, { status: 400 });
+  }
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {

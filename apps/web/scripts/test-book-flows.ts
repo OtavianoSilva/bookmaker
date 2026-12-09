@@ -1,9 +1,9 @@
+import "./load-test-env";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer, type AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import dotenv from "dotenv";
 import { chromium, type Browser } from "playwright";
 import { existsSync } from "node:fs";
 import { autoSnapshotDue, resolveAutoRetention } from "../src/server/books/snapshot-policy";
@@ -12,7 +12,6 @@ import { prisma } from "../src/lib/prisma";
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceDirectory = path.resolve(appDirectory, "../..");
-dotenv.config({ path: path.join(workspaceDirectory, ".env") });
 process.env.BOOKMAKER_AUTO_SNAPSHOT_RETENTION = "50";
 
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL não está definida no .env raiz.");
@@ -426,12 +425,58 @@ try {
   const versionBeforeSave = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
   let baseRevision = versionBeforeSave.data.sections.find(({ id }) => id === sections[2].id)?.revision;
   assert.ok(typeof baseRevision === "number");
-  const largeDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x".repeat(200_000) }] }] };
+  const unsafeLinkUrls = ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "data:text/html,hello"];
+  for (const href of unsafeLinkUrls) {
+    const apiResult: { response: Response; data: unknown } = await jsonRequest<unknown>(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "unsafe", marks: [{ type: "link", attrs: { href } }] }] }] } });
+    assert.equal(apiResult.response.status, 400, `API must reject link URL ${JSON.stringify(href)}`);
+  }
+  for (const src of ["http://example.test/image.png", "data:image/png;base64,AAAA"]) {
+    const apiResult: { response: Response; data: unknown } = await jsonRequest<unknown>(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: { type: "doc", content: [{ type: "image", attrs: { src } }] } });
+    assert.equal(apiResult.response.status, 400, `API must reject image URL ${JSON.stringify(src)}`);
+  }
+  passed("API rejects unsafe link and image URLs during persistence");
+  const validLegacyDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Documento legado válido." }] }] };
+  await prisma.bookSection.update({ where: { id: sections[2].id }, data: { content: toInputJsonObject(validLegacyDocument) } });
+  const validLegacyBook = await jsonRequest<{ sections: Array<{ id: string; revision: number; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.deepEqual(validLegacyBook.data.sections.find(({ id }) => id === sections[2].id)?.content, validLegacyDocument);
+  const validLegacyPage = await browser.newPage();
+  await validLegacyPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
+  assert.ok((await validLegacyPage.locator(".tiptap-surface [contenteditable='true']").innerText()).includes("Documento legado válido."));
+  await validLegacyPage.close();
+  const validLegacyRevision = validLegacyBook.data.sections.find(({ id }) => id === sections[2].id)?.revision;
+  const validLegacySave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: validLegacyRevision, content: validLegacyDocument });
+  assert.equal(validLegacySave.response.status, 200, "documento legado válido deve abrir e salvar");
+  passed("documento legado válido abre e salva");
+
+  const invalidLegacyDocument = { type: "doc", content: [{ type: "unknownLegacyNode", content: [{ type: "text", text: "Rascunho legado preservado." }] }] };
+  await prisma.bookSection.update({ where: { id: sections[2].id }, data: { content: toInputJsonObject(invalidLegacyDocument), revision: { increment: 1 } } });
+  const invalidLegacyBook = await jsonRequest<{ sections: Array<{ id: string; revision: number; content: unknown }> }>(`/api/books/${createdBookId}`);
+  const invalidLegacySection = invalidLegacyBook.data.sections.find(({ id }) => id === sections[2].id);
+  assert.ok(JSON.stringify(invalidLegacySection?.content).includes("Rascunho legado preservado."), "leitura tolerante deve manter o texto legado");
+  const invalidLegacyPage = await browser.newPage();
+  const localDraftKey = `bookmaker:draft:${createdBookId}:${sections[2].id}`;
+  const localDraftValue = JSON.stringify({ content: invalidLegacyDocument, revision: invalidLegacySection?.revision, savedAt: new Date().toISOString() });
+  await invalidLegacyPage.addInitScript(({ key, value }) => localStorage.setItem(key, value), { key: localDraftKey, value: localDraftValue });
+  await invalidLegacyPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
+  const invalidLegacyEditor = invalidLegacyPage.locator(".tiptap-surface [contenteditable='true']");
+  assert.ok((await invalidLegacyEditor.innerText()).includes("Rascunho legado preservado."), "editor deve abrir documento legado inválido com seu texto");
+  await invalidLegacyPage.getByRole("button", { name: "Salvar agora" }).click();
+  await invalidLegacyPage.getByRole("alert").filter({ hasText: "$.content[0]" }).waitFor({ timeout: 10_000 });
+  assert.equal(await invalidLegacyPage.evaluate((key) => localStorage.getItem(key), localDraftKey), localDraftValue, "rascunho local inválido deve permanecer intacto após a recusa do servidor");
+  await invalidLegacyPage.evaluate((key) => localStorage.removeItem(key), localDraftKey);
+  await invalidLegacyPage.close();
+  await prisma.bookSection.update({ where: { id: sections[2].id }, data: { content: toInputJsonObject(validLegacyDocument), revision: { increment: 1 } } });
+  passed("documento legado inválido abre, erro de gravação indica caminho e preserva o rascunho local");
+
+  const readyForLargeDocument = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
+  baseRevision = readyForLargeDocument.data.sections.find(({ id }) => id === sections[2].id)?.revision;
+  assert.ok(typeof baseRevision === "number");
+  const largeDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x".repeat(300_000) }] }] };
   const largeSave = await jsonRequest<{ revision: number }>(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: largeDocument });
-  assert.equal(largeSave.response.status, 200, "documento de 200 KB deve ser salvo sem falha de transporte");
+  assert.equal(largeSave.response.status, 200, "documento de 300 mil caracteres deve ser salvo sem falha de transporte");
   const largeReload = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.deepEqual(largeReload.data.sections.find(({ id }) => id === sections[2].id)?.content, largeDocument);
-  passed("PATCH persiste capítulo de 200 KB");
+  passed("PATCH salva e reabre capítulo de 300 mil caracteres");
   baseRevision = largeSave.data.revision;
   const firstSave = await jsonRequest<{ revision: number }>(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: firstDocument });
   assert.equal(firstSave.response.status, 200);
@@ -522,6 +567,7 @@ try {
   const beforeCheckpoint = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
   const deletedText = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto que precisa sobreviver à exclusão." }] }] };
   const deletedSectionRevision = beforeCheckpoint.data.sections.find(({ id }) => id === order[1])?.revision;
+  const checkpointSections = await prisma.bookSection.findMany({ where: { bookId: createdBookId }, orderBy: { position: "asc" }, select: { id: true, title: true } });
   const saveDeletedText = await jsonRequest(contentUrl, "PATCH", { sectionId: order[1], revision: deletedSectionRevision, content: deletedText });
   assert.equal(saveDeletedText.response.status, 200);
   const manualCheckpoint = await jsonRequest<{ id: string; kind: string }>(`${versionsUrl}/manual`, "POST", { label: "Antes de reorganizar" });
@@ -596,9 +642,9 @@ try {
   assert.ok(restorePreDelete.data.sections.some(({ id }) => id === newChapter.data.id), "seção criada depois do snapshot deve continuar presente");
   const restoreBeforeReorder = await jsonRequest<{ sections: Array<{ id: string; title: string; position: number }> }>(versionsUrl, "POST", { snapshotId: manualCheckpoint.data.id });
   assert.equal(restoreBeforeReorder.response.status, 200);
-  assert.deepEqual(restoreBeforeReorder.data.sections.map(({ id }) => id), [...sections.map(({ id }) => id), newChapter.data.id]);
+  assert.deepEqual(restoreBeforeReorder.data.sections.map(({ id }) => id), [...checkpointSections.map(({ id }) => id), newChapter.data.id]);
   assert.deepEqual(restoreBeforeReorder.data.sections.map(({ position }) => position), [0, 1, 2, 3]);
-  assert.equal(restoreBeforeReorder.data.sections[2].title, "Título com falha de rede");
+  assert.equal(restoreBeforeReorder.data.sections.find(({ id }) => id === sections[2].id)?.title, checkpointSections.find(({ id }) => id === sections[2].id)?.title);
   assert.ok(restoreBeforeReorder.data.sections.some(({ id }) => id === newChapter.data.id), "seção adicionada depois continua presente após restaurar livro");
   passed("restauração sobre renomeação, reordenação, exclusão e capítulo novo recupera texto e preserva o novo capítulo");
 
@@ -606,7 +652,7 @@ try {
   assert.equal(renameForSectionRestore.response.status, 200);
   const restoreOneSection = await jsonRequest<{ sections: Array<{ id: string; title: string }> }>(versionsUrl, "POST", { snapshotId: manualCheckpoint.data.id, sectionId: sections[2].id });
   assert.equal(restoreOneSection.response.status, 200);
-  assert.equal(restoreOneSection.data.sections.find(({ id }) => id === sections[2].id)?.title, "Título com falha de rede");
+  assert.equal(restoreOneSection.data.sections.find(({ id }) => id === sections[2].id)?.title, checkpointSections.find(({ id }) => id === sections[2].id)?.title);
   assert.ok(restoreOneSection.data.sections.some(({ id }) => id === newChapter.data.id), "restauração parcial deve preservar as outras seções");
   passed("restauração parcial recupera uma seção e mantém as demais");
 

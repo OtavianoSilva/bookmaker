@@ -2,6 +2,7 @@
 
 import { EditorContent, useEditor } from "@tiptap/react";
 import { editorExtensions as extensions } from "@/editor/extensions";
+import { validateBookDocument } from "@bookmaker/book-schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -231,7 +232,8 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
       try {
         const draft = JSON.parse(raw) as Draft;
         if (JSON.stringify(draft.content) !== JSON.stringify(activeSection.content)) {
-          latestContent.current = draft.content; latestBySection.current[activeSection.id] = draft.content; editor.commands.setContent(draft.content, { emitUpdate: false });
+          const readableDraft = validateBookDocument(draft.content, "tolerant").data ?? emptyDocument;
+          latestContent.current = draft.content; latestBySection.current[activeSection.id] = draft.content; editor.commands.setContent(readableDraft, { emitUpdate: false });
           if (typeof draft.revision === "number" && draft.revision === activeSection.revision) {
             setState("error"); setMessage("Rascunho local recuperado. Tente salvar para sincronizar.");
           } else {

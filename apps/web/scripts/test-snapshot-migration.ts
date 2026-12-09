@@ -1,3 +1,4 @@
+import "./load-test-env";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer, type AddressInfo } from "node:net";
@@ -5,18 +6,16 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
-import dotenv from "dotenv";
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceDirectory = path.resolve(appDirectory, "../..");
-dotenv.config({ path: path.join(workspaceDirectory, ".env") });
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required for the migration compatibility test.");
 const sourceUrl = new URL(databaseUrl);
 if (!sourceUrl.pathname.replace(/^\//, "").endsWith("_test")) throw new Error("Migration compatibility tests require a database ending in _test.");
 
-const upgradeUrl = new URL(sourceUrl);
-upgradeUrl.pathname = "/bookmaker_upgrade_test";
+const upgradeUrl = new URL(process.env.BOOKMAKER_UPGRADE_TEST_DATABASE_URL ?? sourceUrl.toString());
+if (!upgradeUrl.pathname.replace(/^\//, "").endsWith("_test")) throw new Error("Migration compatibility tests require a database ending in _test.");
 async function runMigrationUpgrade() {
 const admin = new Client({ connectionString: sourceUrl.toString() });
 await admin.connect();

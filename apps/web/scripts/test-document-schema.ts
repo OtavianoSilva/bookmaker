@@ -10,6 +10,9 @@ assert.equal(BookDocumentSchema.safeParse({ type: "doc", content: [{ type: "para
 assert.equal(BookDocumentSchema.safeParse(doc({ type: "paragraph", unexpected: true })).success, false, "atributo inesperado deve falhar");
 assert.equal(BookDocumentSchema.safeParse(doc({ type: "heading", attrs: { level: 7 } })).success, false, "nível de heading inválido deve falhar");
 assert.equal(BookDocumentSchema.safeParse(doc({ type: "paragraph", content: [{ ...text(), marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] })).success, false);
+for (const href of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "data:text/html,hello"]) {
+  assert.equal(BookDocumentSchema.safeParse(doc({ type: "paragraph", content: [{ ...text(), marks: [{ type: "link", attrs: { href } }] }] })).success, false, `link URL must be rejected: ${JSON.stringify(href)}`);
+}
 for (const src of ["data:image/png;base64,AAAA", "http://example.test/image.png"]) assert.equal(BookDocumentSchema.safeParse(doc({ type: "image", attrs: { src } })).success, false);
 let nested: unknown = text(); for (let i = 0; i < 200; i++) nested = { type: "blockquote", content: [nested] };
 assert.equal(BookDocumentSchema.safeParse(doc(nested)).success, false, "profundidade 200 deve falhar");

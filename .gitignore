@@ -3,8 +3,10 @@ node_modules/
 dist/
 coverage/
 .env
+.env.test
 .env.*
 !.env.example
+!.env.test.example
 *.tsbuildinfo
 generated/
 storage/
