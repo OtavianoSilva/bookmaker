@@ -6,14 +6,31 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { chromium, type Browser } from "playwright";
 import { existsSync } from "node:fs";
+import { autoSnapshotDue, resolveAutoRetention } from "../src/server/books/snapshot-policy";
+import { createAutoSnapshotIfDue, createSnapshot, toInputJsonObject } from "../src/server/books/snapshot-store";
+import { prisma } from "../src/lib/prisma";
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceDirectory = path.resolve(appDirectory, "../..");
 dotenv.config({ path: path.join(workspaceDirectory, ".env") });
+process.env.BOOKMAKER_AUTO_SNAPSHOT_RETENTION = "50";
 
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL não está definida no .env raiz.");
+const testDatabaseName = new URL(process.env.DATABASE_URL).pathname.replace(/^\//, "");
+if (!testDatabaseName.endsWith("_test")) throw new Error("Os fluxos exigem um banco isolado cujo nome termine em _test; recusando executar contra banco de desenvolvimento.");
 
 async function main() {
+const tenMinutes = 10 * 60 * 1000;
+const sessionStart = new Date("2026-01-01T00:00:00.000Z");
+assert.equal(autoSnapshotDue(null, sessionStart), true, "primeiro salvamento deve criar AUTO");
+for (let save = 1; save < 20; save++) {
+  assert.equal(autoSnapshotDue(sessionStart, new Date(sessionStart.getTime() + save * 20_000)), false, "edições dentro de dez minutos não devem criar AUTO");
+}
+assert.equal(autoSnapshotDue(sessionStart, new Date(sessionStart.getTime() + tenMinutes)), true, "depois de dez minutos deve criar AUTO");
+assert.equal(resolveAutoRetention(undefined), 50);
+assert.equal(resolveAutoRetention("12"), 12);
+passed("política AUTO usa relógio injetado e retenção configurável");
+
 const portProbe = createServer();
 await new Promise<void>((resolve, reject) => {
   portProbe.once("error", reject);
@@ -149,6 +166,26 @@ try {
   const browserSaved = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(browserSaved.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("Autosave verificado no navegador."));
   passed("debounce do editor salva alterações feitas no navegador e o PostgreSQL as recupera");
+  editorPage.once("dialog", (dialog) => void dialog.accept("Ponto manual de teste"));
+  await editorPage.getByRole("button", { name: "Criar ponto de restauração" }).click();
+  await editorPage.getByText("Ponto de restauração criado.", { exact: true }).waitFor();
+  await editorPage.getByLabel("Filtrar tipo de versão").selectOption("MANUAL");
+  await editorPage.locator(".version-history > summary").click();
+  await editorPage.getByText("Ponto manual de teste", { exact: false }).waitFor();
+  let partialRestoreSummary = "";
+  editorPage.once("dialog", (dialog) => { partialRestoreSummary = dialog.message(); void dialog.accept(); });
+  await editorPage.getByRole("button", { name: "Só esta seção" }).first().click();
+  await editorPage.getByText("Versão recuperada e estado anterior preservado no histórico.", { exact: true }).waitFor();
+  assert.ok(partialRestoreSummary.includes("esta seção"), "confirmação deve resumir a restauração parcial");
+  let fullRestoreSummary = "";
+  editorPage.once("dialog", (dialog) => { fullRestoreSummary = dialog.message(); void dialog.accept(); });
+  const fullRestoreResponse = editorPage.waitForResponse((response) => response.url().includes(`/api/books/${createdBookId}/versions`) && response.request().method() === "POST");
+  await editorPage.getByRole("button", { name: "Recuperar" }).first().click();
+  assert.equal((await fullRestoreResponse).status(), 200);
+  await editorPage.getByText("Versão recuperada e estado anterior preservado no histórico.", { exact: true }).waitFor();
+  assert.ok(fullRestoreSummary.startsWith("Restaurar o livro?"), `confirmação deve resumir a restauração do livro; recebido: ${fullRestoreSummary}`);
+  await editorPage.getByLabel("Filtrar tipo de versão").selectOption("");
+  passed("interface cria, lista e restaura ponto manual com resumo do escopo da mudança");
   let largeRequestBodySize = 0;
   let largeRequestStatus = 0;
   let resolveLargeRequest: (() => void) | undefined;
@@ -318,8 +355,9 @@ try {
   await secondTab.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
   const resolvedTabs = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(resolvedTabs.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("TAB VERSION B"));
-  const archivedOtherSide = await jsonRequest<Array<{ id: string; content?: unknown }>>(`/api/books/${createdBookId}/versions`);
+  const archivedOtherSide = await jsonRequest<Array<{ id: string; kind: string; content?: unknown }>>(`/api/books/${createdBookId}/versions`);
   assert.equal(archivedOtherSide.data.some(({ content }) => content !== undefined), false, "lista não deve incluir conteúdo");
+  assert.ok(archivedOtherSide.data.some(({ kind }) => kind === "CONFLICT"), "rascunho rejeitado deve ser um snapshot CONFLICT");
   const archivedText = await jsonRequest<{ content: unknown }>(`/api/books/${createdBookId}/versions/${archivedOtherSide.data[0]?.id}`);
   assert.ok(JSON.stringify(archivedText.data.content).includes("TAB VERSION A"), "texto arquivado deve ser buscável sob demanda");
   await secondTab.close();
@@ -395,7 +433,7 @@ try {
   assert.deepEqual(largeReload.data.sections.find(({ id }) => id === sections[2].id)?.content, largeDocument);
   passed("PATCH persiste capítulo de 200 KB");
   baseRevision = largeSave.data.revision;
-  const firstSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: firstDocument });
+  const firstSave = await jsonRequest<{ revision: number }>(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: firstDocument });
   assert.equal(firstSave.response.status, 200);
   const staleSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: baseRevision, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto antigo" }] }] } });
   assert.equal(staleSave.response.status, 409, "revisão antiga deve gerar conflito sem sobrescrever texto confirmado");
@@ -403,10 +441,35 @@ try {
   assert.deepEqual(persistedDraft.data.sections.find(({ id }) => id === sections[2].id)?.content, firstDocument);
   passed("autosave HTTP persiste conteúdo JSON no PostgreSQL e a reabertura o recupera");
 
+  const restoreCheckpoint = await jsonRequest<{ id: string }>(`${versionsUrl}/manual`, "POST", {});
+  assert.equal(restoreCheckpoint.response.status, 201);
+
+  const sameContentBefore = await jsonRequest<Array<{ id: string; revision: number }>>(versionsUrl);
+  const reorderedKeys = { content: [{ content: [{ text: "Rascunho inicial do capítulo.", type: "text" }], type: "paragraph" }], type: "doc" };
+  const equivalentSave = await jsonRequest<{ revision: number }>(contentUrl, "PATCH", { sectionId: sections[2].id, revision: firstSave.data.revision, content: reorderedKeys });
+  assert.equal(equivalentSave.response.status, 200);
+  assert.equal(equivalentSave.data.revision, firstSave.data.revision, "conteúdo JSON equivalente não deve incrementar a revisão");
+  const sameContentAfter = await jsonRequest<Array<{ id: string; revision: number }>>(versionsUrl);
+  assert.equal(sameContentAfter.data.length, sameContentBefore.data.length, "conteúdo idêntico com chaves reordenadas não deve criar snapshot");
+  passed("conteúdo igual com chaves JSON em outra ordem não cria versão");
+
+  const simultaneous = await Promise.all(Array.from({ length: 6 }, (_, index) => jsonRequest<{ revision?: number }>(contentUrl, "PATCH", {
+    sectionId: sections[2].id, revision: equivalentSave.data.revision,
+    content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Concorrente ${index}` }] }] },
+  })));
+  assert.equal(simultaneous.filter(({ response }) => response.status === 200).length, 1, "uma gravação concorrente deve vencer");
+  assert.equal(simultaneous.filter(({ response }) => response.status === 409).length, 5, "as demais gravações simultâneas devem virar conflito 409");
+  assert.equal(simultaneous.some(({ response }) => response.status === 500 || response.status === 503), false, "colisões não devem aparecer como 500/503");
+  const winnerIndex = simultaneous.findIndex(({ response }) => response.status === 200);
+  const concurrentFinal = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.deepEqual(concurrentFinal.data.sections.find(({ id }) => id === sections[2].id)?.content, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Concorrente ${winnerIndex}` }] }] });
+  passed("seis PATCH na mesma revisão produzem um sucesso e cinco conflitos sem erro de servidor");
+
   const secondDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Versão revisada do capítulo." }] }] };
-  const secondSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: (baseRevision ?? 0) + 1, content: secondDocument });
+  const secondSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: equivalentSave.data.revision + 1, content: secondDocument });
   assert.equal(secondSave.response.status, 200);
   const restoreCandidates = await jsonRequest<Array<{ id: string; revision: number }>>(versionsUrl);
+  assert.ok(restoreCandidates.data.some(({ id }) => id === restoreCheckpoint.data.id));
   const sixtyKbDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "v".repeat(60_000) }] }] };
   const invalidArchive = await jsonRequest(versionsUrl + "/archive", "POST", { sectionId: sections[2].id, content: { type: "paragraph", content: [] } });
   assert.equal(invalidArchive.response.status, 400, "arquivamento deve validar o documento com BookDocumentSchema");
@@ -425,8 +488,10 @@ try {
   assert.ok(Buffer.byteLength(JSON.stringify(versions.data), "utf8") < 10_000, "20 versões de 60 KB devem produzir lista inferior a 10 KB");
   const beforeRestore = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
   const oldTabRevision = beforeRestore.data.sections.find(({ id }) => id === sections[2].id)?.revision;
-  const recovered = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(versionsUrl, "POST", { snapshotId: restoreCandidates.data[0]?.id });
+  const recovered = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(versionsUrl, "POST", { snapshotId: restoreCheckpoint.data.id });
   assert.equal(recovered.response.status, 200);
+  const preRestoreVersions = await jsonRequest<Array<{ kind: string }>>(`${versionsUrl}?kind=PRE_RESTORE`);
+  assert.ok(preRestoreVersions.data.length >= 1, "restore deve registrar o estado anterior como PRE_RESTORE");
   const afterRestoreRevision = recovered.data.sections.find(({ id }) => id === sections[2].id)?.revision;
   assert.equal(afterRestoreRevision, (oldTabRevision ?? -1) + 1, "restore deve incrementar a revisão da seção alterada");
   const oldTabSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: oldTabRevision, content: secondDocument });
@@ -436,6 +501,14 @@ try {
   passed("snapshot mantém versão anterior e a recuperação restaura o conteúdo persistido");
 
   const order = [sections[2].id, sections[1].id, sections[0].id];
+  const beforeCheckpoint = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
+  const deletedText = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto que precisa sobreviver à exclusão." }] }] };
+  const deletedSectionRevision = beforeCheckpoint.data.sections.find(({ id }) => id === order[1])?.revision;
+  const saveDeletedText = await jsonRequest(contentUrl, "PATCH", { sectionId: order[1], revision: deletedSectionRevision, content: deletedText });
+  assert.equal(saveDeletedText.response.status, 200);
+  const manualCheckpoint = await jsonRequest<{ id: string; kind: string }>(`${versionsUrl}/manual`, "POST", { label: "Antes de reorganizar" });
+  assert.equal(manualCheckpoint.response.status, 201);
+  assert.equal(manualCheckpoint.data.kind, "MANUAL");
   const reorder = await jsonRequest(`/api/books/${createdBookId}/sections`, "PATCH", { order });
   assert.equal(reorder.response.status, 200);
   let persisted = await jsonRequest<{ sections: Array<{ id: string; title: string; position: number }> }>(`/api/books/${createdBookId}`);
@@ -457,11 +530,31 @@ try {
   assert.equal(persisted.data.sections[0].title, "Capítulo renomeado");
   passed("renomeação de elemento editorial persiste");
 
+  const newChapter = await jsonRequest<{ id: string }>(`/api/books/${createdBookId}/sections`, "POST", {
+    type: "CHAPTER", title: "Capítulo criado depois", position: 3,
+    content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto novo preservado." }] }] },
+  });
+  assert.equal(newChapter.response.status, 201);
+
+  await prisma.$executeRaw`CREATE OR REPLACE FUNCTION fail_pre_delete_snapshot() RETURNS trigger AS $$ BEGIN IF NEW."kind"::text = 'PRE_DELETE' THEN RAISE EXCEPTION 'simulated PRE_DELETE failure'; END IF; RETURN NEW; END; $$ LANGUAGE plpgsql`;
+  await prisma.$executeRaw`CREATE TRIGGER fail_pre_delete_snapshot BEFORE INSERT ON "ManuscriptSnapshot" FOR EACH ROW EXECUTE FUNCTION fail_pre_delete_snapshot()`;
+  try {
+    const blockedDelete = await jsonRequest(`/api/books/${createdBookId}/sections/${newChapter.data.id}`, "DELETE");
+    assert.equal(blockedDelete.response.status, 500, "falha ao criar PRE_DELETE deve impedir a exclusão");
+    assert.ok((await prisma.bookSection.findUnique({ where: { id: newChapter.data.id } })), "seção deve permanecer após falha do snapshot");
+  } finally {
+    await prisma.$executeRaw`DROP TRIGGER IF EXISTS fail_pre_delete_snapshot ON "ManuscriptSnapshot"`;
+    await prisma.$executeRaw`DROP FUNCTION IF EXISTS fail_pre_delete_snapshot()`;
+  }
+  passed("falha simulada ao criar PRE_DELETE bloqueia a exclusão da seção");
+
   const removeSection = await jsonRequest(`/api/books/${createdBookId}/sections/${order[1]}`, "DELETE");
   assert.equal(removeSection.response.status, 204);
   persisted = await jsonRequest<{ sections: Array<{ id: string; title: string; position: number }> }>(`/api/books/${createdBookId}`);
-  assert.deepEqual(persisted.data.sections.map(({ id }) => id), [order[0], order[2]]);
-  assert.deepEqual(persisted.data.sections.map(({ position }) => position), [0, 1]);
+  assert.deepEqual(persisted.data.sections.map(({ id }) => id), [order[0], order[2], newChapter.data.id]);
+  assert.deepEqual(persisted.data.sections.map(({ position }) => position), [0, 1, 2]);
+  const preDeleteVersions = await jsonRequest<Array<{ id: string; kind: string }>>(`${versionsUrl}?kind=PRE_DELETE`);
+  assert.ok(preDeleteVersions.data.length > 0, "exclusão deve guardar uma versão PRE_DELETE");
   passed("exclusão de elemento compacta as posições");
 
   const page = await fetch(`${baseUrl}/books/${createdBookId}`, { signal: AbortSignal.timeout(10_000) });
@@ -475,6 +568,109 @@ try {
   assert.ok(writingHtml.includes("Navegação do manuscrito"));
   assert.ok(writingHtml.includes("Notas editoriais"));
   passed("página do livro apresenta metadados e estrutura persistida");
+
+  const restorePreDelete = await jsonRequest<{ sections: Array<{ id: string; title: string; position: number; content: unknown }> }>(versionsUrl, "POST", { snapshotId: preDeleteVersions.data[0]?.id });
+  assert.equal(restorePreDelete.response.status, 200);
+  const restoredDeleted = restorePreDelete.data.sections.find(({ id }) => id === order[1]);
+  assert.ok(restoredDeleted, "restaurar PRE_DELETE deve recriar a seção excluída com o mesmo ID");
+  assert.equal(restoredDeleted.position, 1);
+  assert.deepEqual(restoredDeleted.content, deletedText);
+  assert.ok(restorePreDelete.data.sections.some(({ id }) => id === newChapter.data.id), "seção criada depois do snapshot deve continuar presente");
+  const restoreBeforeReorder = await jsonRequest<{ sections: Array<{ id: string; title: string; position: number }> }>(versionsUrl, "POST", { snapshotId: manualCheckpoint.data.id });
+  assert.equal(restoreBeforeReorder.response.status, 200);
+  assert.deepEqual(restoreBeforeReorder.data.sections.map(({ id }) => id), [...sections.map(({ id }) => id), newChapter.data.id]);
+  assert.deepEqual(restoreBeforeReorder.data.sections.map(({ position }) => position), [0, 1, 2, 3]);
+  assert.equal(restoreBeforeReorder.data.sections[2].title, "Título com falha de rede");
+  assert.ok(restoreBeforeReorder.data.sections.some(({ id }) => id === newChapter.data.id), "seção adicionada depois continua presente após restaurar livro");
+  passed("restauração sobre renomeação, reordenação, exclusão e capítulo novo recupera texto e preserva o novo capítulo");
+
+  const renameForSectionRestore = await jsonRequest(`/api/books/${createdBookId}/sections/${sections[2].id}`, "PATCH", { title: "Título somente nesta revisão" });
+  assert.equal(renameForSectionRestore.response.status, 200);
+  const restoreOneSection = await jsonRequest<{ sections: Array<{ id: string; title: string }> }>(versionsUrl, "POST", { snapshotId: manualCheckpoint.data.id, sectionId: sections[2].id });
+  assert.equal(restoreOneSection.response.status, 200);
+  assert.equal(restoreOneSection.data.sections.find(({ id }) => id === sections[2].id)?.title, "Título com falha de rede");
+  assert.ok(restoreOneSection.data.sections.some(({ id }) => id === newChapter.data.id), "restauração parcial deve preservar as outras seções");
+  passed("restauração parcial recupera uma seção e mantém as demais");
+
+  const missingVersion = await jsonRequest(`${versionsUrl}`, "POST", { snapshotId: "snapshot-que-nao-existe" });
+  assert.equal(missingVersion.response.status, 404);
+  await prisma.$executeRaw`CREATE OR REPLACE FUNCTION fail_pre_restore_snapshot() RETURNS trigger AS $$ BEGIN IF NEW."kind"::text = 'PRE_RESTORE' THEN RAISE EXCEPTION 'simulated PRE_RESTORE failure'; END IF; RETURN NEW; END; $$ LANGUAGE plpgsql`;
+  await prisma.$executeRaw`CREATE TRIGGER fail_pre_restore_snapshot BEFORE INSERT ON "ManuscriptSnapshot" FOR EACH ROW EXECUTE FUNCTION fail_pre_restore_snapshot()`;
+  try {
+    const failedRestore = await jsonRequest(versionsUrl, "POST", { snapshotId: manualCheckpoint.data.id });
+    assert.equal(failedRestore.response.status, 500, "erro real ao preservar o estado anterior não deve virar 404");
+  } finally {
+    await prisma.$executeRaw`DROP TRIGGER IF EXISTS fail_pre_restore_snapshot ON "ManuscriptSnapshot"`;
+    await prisma.$executeRaw`DROP FUNCTION IF EXISTS fail_pre_restore_snapshot()`;
+  }
+  passed("versão ausente retorna 404 e erro inesperado na restauração retorna 500");
+
+  const parallelSections: Array<{ id: string }> = [];
+  for (let index = 0; index < 10; index++) {
+    const added: { response: Response; data: { id: string } } = await jsonRequest<{ id: string }>(`/api/books/${createdBookId}/sections`, "POST", {
+      type: "CHAPTER", title: `Concorrência ${index}`, position: index, content: { type: "doc", content: [{ type: "paragraph" }] },
+    });
+    assert.equal(added.response.status, 201);
+    parallelSections.push(added.data);
+  }
+  const parallelSectionSaves = await Promise.all(parallelSections.map(({ id }, index) => jsonRequest<{ revision: number }>(contentUrl, "PATCH", {
+    sectionId: id, revision: 0, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Seção paralela ${index}` }] }] },
+  })));
+  assert.ok(parallelSectionSaves.every(({ response }) => response.status === 200), "dez seções diferentes devem salvar em paralelo");
+  const parallelVersionList = await jsonRequest<Array<{ revision: number }>>(`${versionsUrl}?page=1&pageSize=100`);
+  assert.equal(new Set(parallelVersionList.data.map(({ revision }) => revision)).size, parallelVersionList.data.length, "revisões de snapshot devem ser únicas");
+  passed("dez gravações simultâneas em seções diferentes concluem sem colisões de revisão");
+
+  const snapshotTestBookId = createdBookId;
+  if (!snapshotTestBookId) throw new Error("Test book was not created.");
+  const autoBefore = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
+  const latestAuto = await prisma.manuscriptSnapshot.findFirst({ where: { bookId: snapshotTestBookId, kind: "AUTO" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const sessionStart = new Date((latestAuto?.createdAt.getTime() ?? Date.now()) + 10 * 60 * 1000);
+  for (let index = 0; index < 20; index++) {
+    const now = new Date(sessionStart.getTime() + index * 20_000);
+    await prisma.$transaction((tx) => createAutoSnapshotIfDue(tx, snapshotTestBookId, now), { isolationLevel: "ReadCommitted" });
+  }
+  const autoDuringSession = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
+  assert.equal(autoDuringSession, autoBefore + 1, "vinte salvamentos em menos de dez minutos devem criar só um AUTO");
+  await prisma.$transaction((tx) => createAutoSnapshotIfDue(tx, snapshotTestBookId, new Date(sessionStart.getTime() + 10 * 60 * 1000)), { isolationLevel: "ReadCommitted" });
+  const autoAfterInterval = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
+  assert.equal(autoAfterInterval, autoBefore + 2, "após dez minutos deve ser criado outro AUTO");
+  passed("AUTO respeita vinte salvamentos por sessão e cria novo snapshot após dez minutos simulados");
+
+  const protectedKinds = ["MANUAL", "PRE_DELETE", "PRE_RESTORE", "CONFLICT"] as const;
+  const protectedBefore = new Map<(typeof protectedKinds)[number], number>();
+  for (const kind of protectedKinds) protectedBefore.set(kind, await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind } }));
+  for (let index = 0; index < 60; index++) {
+    const now = new Date(sessionStart.getTime() + 24 * 60 * 60 * 1000 + index * 10 * 60 * 1000);
+    await prisma.$transaction((tx) => createSnapshot(tx, snapshotTestBookId, "AUTO", { now }), { isolationLevel: "ReadCommitted" });
+  }
+  assert.equal(await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } }), 50);
+  for (const kind of protectedKinds) {
+    assert.ok((protectedBefore.get(kind) ?? 0) > 0, `o teste precisa ter uma versão ${kind}`);
+    assert.equal(await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind } }), protectedBefore.get(kind));
+  }
+  const firstVersionPage = await jsonRequest<Array<{ id: string; content?: unknown }>>(`${versionsUrl}?page=1&pageSize=50`);
+  const secondVersionPage = await jsonRequest<Array<{ id: string; content?: unknown }>>(`${versionsUrl}?page=2&pageSize=50`);
+  assert.equal(firstVersionPage.data.length, 50);
+  assert.ok(secondVersionPage.data.length > 0, "histórico deve permitir abrir páginas seguintes");
+  assert.equal(firstVersionPage.data.some(({ content }) => content !== undefined), false);
+  assert.equal(secondVersionPage.data.some(({ content }) => content !== undefined), false);
+  assert.equal(new Set([...firstVersionPage.data, ...secondVersionPage.data].map(({ id }) => id)).size, firstVersionPage.data.length + secondVersionPage.data.length);
+  passed("retenção deixa 50 AUTO e não remove MANUAL, PRE_DELETE, PRE_RESTORE ou CONFLICT");
+
+  const legacySections = await prisma.bookSection.findMany({ where: { bookId: snapshotTestBookId }, orderBy: { position: "asc" } });
+  const latestRevision = await prisma.manuscriptSnapshot.aggregate({ where: { bookId: snapshotTestBookId }, _max: { revision: true } });
+  const legacySnapshot = await prisma.manuscriptSnapshot.create({ data: {
+    bookId: snapshotTestBookId,
+    revision: (latestRevision._max.revision ?? 0) + 1,
+    content: legacySections.map(({ id, type, title, position, content }) => ({ id, type, title, position, content: toInputJsonObject(content) })),
+  } });
+  assert.equal(legacySnapshot.kind, "AUTO", "registro legado sem kind deve receber o padrão AUTO");
+  const visibleLegacy = await jsonRequest<Array<{ id: string; kind: string }>>(`${versionsUrl}?kind=AUTO&page=1&pageSize=100`);
+  assert.ok(visibleLegacy.data.some(({ id }) => id === legacySnapshot.id), "snapshot legado deve continuar listado");
+  const restoredLegacy = await jsonRequest<{ sections: Array<{ id: string }> }>(versionsUrl, "POST", { snapshotId: legacySnapshot.id });
+  assert.equal(restoredLegacy.response.status, 200, "snapshot legado deve continuar restaurável");
+  passed("snapshot legado sem kind continua listado e restaurável");
 
   const removeBook = await jsonRequest(`/api/books/${createdBookId}`, "DELETE");
   assert.equal(removeBook.response.status, 204);

@@ -7,7 +7,7 @@
     "start": "next start",
     "prisma": "prisma",
     "db:seed": "prisma db seed",
-    "test:flows": "tsx scripts/test-book-flows.ts"
+    "test:flows": "tsx scripts/test-snapshot-migration.ts && tsx scripts/test-book-flows.ts"
   },
   "dependencies": {
     "@bookmaker/book-schema": "workspace:*",
