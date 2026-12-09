@@ -1,5 +1,7 @@
 # Bookmaker — roteiro de desenvolvimento
 
+As regras permanentes estão em [AGENTS.md](AGENTS.md), as decisões de arquitetura em [docs/decisions.md](docs/decisions.md) e o escopo em [SPEC.md](SPEC.md).
+
 ## Arquitetura proposta
 
 Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, endpoints locais e persistência Prisma; `packages/book-schema` mantém tipos e validação Zod independentes da UI e do banco; `packages/publication-engine` receberá modelos portáveis e coordenará validação, HTML semântico e execução isolada do Vivliostyle; `templates/` manterá manifestos e CSS editoriais sem código executável do usuário. O schema e as migrations ficam em `apps/web/prisma`.
@@ -28,7 +30,7 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 - [x] Workspace pnpm e aplicação Next.js/TypeScript/Tailwind em português.
 - [x] PostgreSQL local via Compose e configuração de ambiente documentada.
 - [x] Schema Prisma para usuários, livros, seções, assets, design, snapshots e exportações; migration inicial.
-- [x] Contratos Zod e persistência PostgreSQL via Prisma (a camada `BookStorage` original foi removida na estabilização E4).
+- [x] Contratos Zod e persistência PostgreSQL via Prisma; as rotas e páginas usam Prisma diretamente, sem abstração genérica de storage.
 - [x] Seed idempotente com livro de demonstração, três capítulos, diálogo, citação e separador.
 - [x] README com instalação, banco, comandos e limitações.
 - [x] Node.js 24 LTS configurado em `.node-version` e `engines`; Prisma ORM atualizado para 7.10.1 estável, com `prisma.config.ts`, datasource por configuração e adapter PostgreSQL.
@@ -96,7 +98,7 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 **Registro de retomada E3 + E4 (09/12/2026):** nesta sessão, `pnpm install --frozen-lockfile`, `pnpm db:generate`, `pnpm test:schema`, `pnpm check` (`pnpm test:flows`) e `pnpm audit` foram executados. As migrations de `bookmaker_test` estavam em dia; as dez execuções consecutivas de `pnpm test:flows` passaram, cada uma com typecheck, lint, testes unitários, build, integração e E2E. Os fluxos verificaram documento legado válido, documento legado inválido com caminho do erro e rascunho preservado, snapshot legado com normalização e capítulo de 300 mil caracteres; também rejeitaram links `javascript:`, `JaVaScRiPt:`, `java\nscript:` e `data:`, além de imagens `http:` e `data:`. `pnpm audit` reportou `No known vulnerabilities found`. O ambiente local usou Node.js 26.14.0, não o Node 24 declarado; valide também o workflow no GitHub Actions após o push. O container PostgreSQL já em execução publicou `0.0.0.0:5432`, embora o Compose versionado esteja restrito a `127.0.0.1`; foi recriado para aplicar o binding 127.0.0.1:5432; após uma falha transitória de reserva de porta, iniciou saudável. Os bancos _test_ continuaram presentes e o volume não foi removido.
 
 ### Estabilização E4 — qualidade e operação local (concluída)
-- [x] Centralizar identidade/posse, remover `BookStorage` sem uso e preservar `snapshot-store.ts` para política e transações de snapshots.
+- [x] Centralizar identidade/posse e preservar `snapshot-store.ts` para política e transações de snapshots; CRUD restante usa Prisma diretamente.
 - [x] Fixar bindings locais, checagem de migrations antes de `dev`, scripts de qualidade, ESLint e CI em Node.js 24.
 - [x] Documentar setup reproduzível, modelo de usuário local, limites de segurança e ressalvas da Etapa 3.
 
@@ -111,19 +113,59 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js, en
 
 **Registro da Etapa 4 (09/12/2026):** implementados `classic-novel`, `modern-novel` e `classic-horror` em `templates/`; configuração salva pela API autorizada e exibida no projeto. Sem migration: defaults são aplicados na leitura e o primeiro salvamento cria `BookDesign`. A prévia usa o CSS de impressão e as dimensões da fonte única, mas mostra somente um trecho em uma página; não simula paginação, quebras finais nem cabeçalhos/rodapés do Vivliostyle. `pnpm check` passou em Node.js 24.23.0 e `pnpm test:flows` passou em dez execuções consecutivas (RUN 1/10 a 10/10), nos bancos `_test`. O catálogo informa formatos compatíveis. Nenhuma integração Vivliostyle foi iniciada.
 
-**Revisão de arquitetura e limpeza Fase 0 (09/12/2026):** o código usa serviços de regra de negócio e `snapshot-store.ts`; não há abstração genérica `BookStorage`. O workflow `CI` Node 24 foi confirmado verde em `8d1776e` e `8cd7b5e`. `.codex-write-check.tmp` foi removido do índice e ignorado.
+**Revisão de arquitetura e limpeza Fase 0 (09/12/2026):** o código usa serviços de regra de negócio e `snapshot-store.ts`, sem uma camada genérica de armazenamento. O workflow `CI` Node 24 foi confirmado verde em `8d1776e` e `8cd7b5e`. `.codex-write-check.tmp` foi removido do índice e ignorado.
+
+### Etapa 3.1 — Correção do layout do editor
+
+Defeito: em `/books/[id]/write/[sectionId]` não se rola o texto com roda/toque (só pela barra lateral) e a barra de ferramentas e a navegação de capítulos sobem junto.
+
+- [ ] A casca do editor ocupa 100dvh; barra de ferramentas e navegação de capítulos fixas; SOMENTE a coluna do documento rola (notas da margem acompanham o texto; painéis móveis preservados).
+- [ ] Cursor visível ao digitar; ao trocar de capítulo a rolagem volta ao topo; autosave, snapshots e notas inalterados.
+- [ ] Causa raiz registrada. E2E (desktop e móvel): rolar com a roda altera o scrollTop da coluna do documento e a barra/navegação mantêm a posição.
+
+### Pré-requisitos da Etapa 5 (higiene)
+
+- [ ] CI verde no último commit (autor confirma na aba Actions).
+- [ ] Varredura de mojibake; `.editorconfig` e `.gitattributes` fixando UTF-8 e finais de linha.
+- [ ] Sem caminhos absolutos locais nos docs; E2E de template/formato com `data-testid` e app reconstruído antes de rodar.
 
 ### Etapa 5 — Motor de publicação
-- [ ] Compilar JSON em HTML semântico seguro.
-- [ ] Aplicar template, dimensões, margens e regras editoriais.
-- [ ] Integrar Vivliostyle CLI real com execução controlada, estados e histórico.
-- [ ] Gerar e validar PDF real com o livro de demonstração.
 
-### Etapa 6 — Preview e refinamento
+- [ ] Spike: Vivliostyle CLI (versão estável atual, FIXADA e documentada) gera PDF local e no CI a partir de HTML estático nos 4 formatos (A4, A5, 14×21, 16×23); MediaBox confere com o formato; sumário com `target-counter` testado (ou alternativa documentada); navegador instalado no CI; scripts do documento desativados.
+- [ ] 5A Compilador (`packages/publication-engine`, função pura): JSON Tiptap -> HTML semântico seguro por allowlist; escape; esquemas de link seguros; `editorialNote` fora da saída; notas de rodapé dentro; imagens só https com política de imagens remotas documentada; folha de rosto e sumário GERADOS; no editor, seções geradas mostram painel "Gerado automaticamente" (se a UI for grande, registrar como pendência). Testes: cada nó/marca, injeção, documentos legados, seções geradas.
+- [ ] 5B Montagem: `resolveDesign(template, ajustesDoLivro, ajustesDaSeção)` puro, tipado, com `schemaVersion` (por ora só template+formato; precedência seção > livro > template testada); motor e preview recebem o design resolvido; o livro guarda cópia do design resolvido; CSS gerado só de valores validados (custom properties + `@page`/páginas nomeadas); regras editoriais mínimas (capítulo em página nova, órfãs/viúvas, numeração); fontes empacotadas com licença livre, sem depender do sistema; preview e pacote usam o MESMO gerador; snapshot estável do HTML/CSS nos 3 templates.
+- [ ] 5C Execução controlada: estados persistidos no modelo de exportação, uma exportação por vez, timeout, diretório temporário/saída controlados, recuperação de RUNNING órfão, histórico, download autorizado com nome de arquivo seguro, logs sem texto do manuscrito.
+- [ ] 5D Validação do PDF real: páginas > 0, tamanho = formato escolhido, texto dos capítulos presente, fontes embutidas, sumário com páginas corretas, matriz 4 formatos × 3 templates; E2E de exportar e baixar.
+
+### Etapa 6 — Preview e refinamento (sem mudanças)
+
 - [ ] Preview paginado usando o pipeline de publicação.
 - [ ] Conferência visual e correção de paginação/elementos editoriais.
 - [ ] Testes de ponta a ponta, acessibilidade básica e revisão de documentação.
 
+### Etapa 7 — Diagramação do livro (configurações e ajustes por capítulo)
+
+- [ ] Na página do projeto fica só um botão "Diagramação", que abre tela/painel próprio de configuração.
+- [ ] Configurações gerais: fonte principal (lista curada de fontes empacotadas), tamanho, entrelinha, margens, espaçamento e recuo de parágrafo, capitular (liga/desliga, em quais elementos, altura), numeração de página (posição, alinhamento, página inicial, omitir em aberturas), cabeçalhos/rodapés correntes (conteúdo: título do livro/capítulo; posição; alternância par/ímpar), estilo de abertura de capítulo, glifo do separador de cena.
+- [ ] Ajustes por seção/capítulo (herdam do livro e permitem sobrescrever, ex.: cabeçalho diferente em um capítulo), com indicação visual do herdado vs. sobrescrito e botão de restaurar o padrão.
+- [ ] Tudo é dado estruturado (schema Zod versionado) com limites; o CSS é gerado, nunca digitado; preview atualiza com as mudanças.
+- [ ] Testes: precedência, limites, persistência, PDF real refletindo capitular/numeração/cabeçalho.
+
+### Etapa 8 — Importação de conteúdo
+
+- [ ] Texto colado/Markdown: separar em capítulos por títulos ou marcadores ("Capítulo N"), parágrafos e diálogos; tela de revisão antes de criar/aplicar.
+- [ ] Word (`.docx`): converter preservando títulos, ênfases, listas, citações e notas de rodapé quando possível; relatório do que foi normalizado ou descartado.
+- [ ] PDF: melhor esforço (estrutura por heurística; PDF escaneado fora do escopo ou OCR opcional), sempre com tela de revisão e limitação declarada na UI.
+- [ ] Segurança: limites de tamanho, validação do tipo real do arquivo, proteção contra arquivos compactados maliciosos, nenhum macro executado, timeout; snapshot automático antes de importar para livro existente; resultado passa pela validação estrita da E3.
+- [ ] Pipeline em camadas: leitor de formato -> representação intermediária -> detecção de estrutura -> revisão -> persistência.
+
+### Etapa 9 — Templates do usuário
+
+- [ ] Biblioteca: templates nativos (somente leitura) e do usuário (editáveis); duplicar e ajustar pelo painel da Etapa 7; salvar o design de um livro como novo template.
+- [ ] Armazenamento: manifesto JSON estruturado (Zod) + fontes empacotadas; CSS gerado e exportável; importar/exportar como pacote (manifesto + CSS + fontes).
+- [ ] Versionamento: o livro referencia template + versão e guarda o design resolvido; atualizar para nova versão é ação explícita.
+- [ ] CSS escrito à mão: modo avançado FUTURO, atrás de sanitizador (proibir `@import`, `url()` remoto, expressões, seletores fora do escopo do livro), com testes de segurança; não implementar sem decisão do autor.
+
 ## Critério de avanço
 
-Ao final de cada etapa: executar apenas os testes e verificações pertinentes, corrigir o que falhar, marcar os itens concluídos e registrar no roteiro o resultado e o próximo passo. Nenhuma ação visual sem comportamento real será considerada concluída.
+Ao final de cada etapa: executar as verificações pertinentes, corrigir o que falhar, marcar somente itens verificados e registrar data, resultado e próximo passo. Nenhuma ação visual sem comportamento real será considerada concluída.
