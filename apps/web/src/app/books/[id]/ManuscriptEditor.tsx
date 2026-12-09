@@ -1,11 +1,7 @@
 "use client";
 
 import { EditorContent, useEditor } from "@tiptap/react";
-import { Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
-import Underline from "@tiptap/extension-underline";
-import Link from "@tiptap/extension-link";
-import Image from "@tiptap/extension-image";
+import { editorExtensions as extensions } from "@/editor/extensions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -24,11 +20,6 @@ function writeLocal(key: string, value: string) { try { localStorage.setItem(key
 function removeLocal(key: string) { try { localStorage.removeItem(key); } catch { /* keep server save independent of local storage */ } }
 const labels: Record<string, string> = { TITLE_PAGE: "Pré-textual", COPYRIGHT: "Pré-textual", DEDICATION: "Pré-textual", EPIGRAPH: "Pré-textual", TABLE_OF_CONTENTS: "Pré-textual", PART: "Corpo", CHAPTER: "Capítulo", SECTION: "Seção", EPILOGUE: "Pós-textual", ACKNOWLEDGMENTS: "Pós-textual", ABOUT_AUTHOR: "Pós-textual", APPENDIX: "Pós-textual" };
 
-const SceneBreak = Node.create({ name: "sceneBreak", group: "block", atom: true, selectable: true, parseHTML() { return [{ tag: "hr[data-scene-break]" }]; }, renderHTML({ HTMLAttributes }) { return ["hr", mergeAttributes(HTMLAttributes, { "data-scene-break": "true", class: "scene-break" })]; } });
-const Footnote = Node.create({ name: "footnote", group: "inline", inline: true, atom: true, selectable: true, addAttributes() { return { text: { default: "" } }; }, parseHTML() { return [{ tag: "span[data-footnote]" }]; }, renderHTML({ node, HTMLAttributes }) { return ["span", mergeAttributes(HTMLAttributes, { "data-footnote": "true", title: node.attrs.text, class: "footnote-marker" }), "[nota]"]; } });
-const EditorialNote = Mark.create({ name: "editorialNote", inclusive: false, addAttributes() { return { id: { default: null }, text: { default: "" } }; }, parseHTML() { return [{ tag: "mark[data-editorial-note]" }]; }, renderHTML({ mark, HTMLAttributes }) { return ["mark", mergeAttributes(HTMLAttributes, { "data-editorial-note": mark.attrs.id, class: "editorial-note-anchor" }), 0]; } });
-const EditorialNodes = Extension.create({ name: "editorialNodes", addExtensions() { return [SceneBreak, Footnote, EditorialNote]; } });
-const extensions = [StarterKit.configure({ link: false, underline: false }), Underline, Link.configure({ openOnClick: false, protocols: ["http", "https", "mailto"] }), Image.configure({ inline: false, allowBase64: false }), EditorialNodes];
 
 function collectNotes(document: Document): Note[] {
   const notes = new Map<string, Note>();

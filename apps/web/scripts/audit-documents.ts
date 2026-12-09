@@ -15,14 +15,14 @@ try {
   const report: Array<{ id: string; book: string; section: string; problem: string; path: string }> = [];
   for (const section of sections) {
     const result = BookDocumentSchema.safeParse(section.content);
-    if (!result.success) for (const issue of result.error.issues) report.push({ id: section.id, book: section.book.title, section: section.type, problem: issue.code, path: issue.path.join(".") });
+    if (!result.success) for (const issue of result.error.issues) report.push({ id: section.id, book: section.book.title, section: section.type, problem: issue.problem, path: issue.path });
   }
   for (const snapshot of snapshots) {
     if (!Array.isArray(snapshot.content)) { report.push({ id: snapshot.id, book: snapshot.book.title, section: "snapshot", problem: "invalid-snapshot", path: "$" }); continue; }
     snapshot.content.forEach((item, i) => {
       const data = item && typeof item === "object" ? item as Record<string, unknown> : {};
       const result = BookDocumentSchema.safeParse(data.content);
-      if (!result.success) for (const issue of result.error.issues) report.push({ id: snapshot.id, book: snapshot.book.title, section: String(data.type ?? `section[${i}]`), problem: issue.code, path: `$.content[${i}].${issue.path.join(".")}` });
+      if (!result.success) for (const issue of result.error.issues) report.push({ id: snapshot.id, book: snapshot.book.title, section: String(data.type ?? `section[${i}]`), problem: issue.problem, path: `$.content[${i}].${issue.path}` });
     });
   }
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
