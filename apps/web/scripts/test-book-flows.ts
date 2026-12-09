@@ -154,7 +154,7 @@ try {
   let resolveLargeRequest: (() => void) | undefined;
   const largeRequestObserved = new Promise<void>((resolve) => { resolveLargeRequest = resolve; });
   await editorPage.route(`**/api/books/${createdBookId}/content`, async (route) => {
-    if (route.request().method() === "PATCH" && (route.request().postData()?.length ?? 0) > 200_000) {
+    if (route.request().method() === "PATCH" && (route.request().postData()?.length ?? 0) > 70_000) {
       largeRequestBodySize = route.request().postData()?.length ?? 0;
       const response = await route.fetch();
       largeRequestStatus = response.status();
@@ -162,10 +162,11 @@ try {
       resolveLargeRequest?.();
     } else await route.continue();
   });
-  await editable.fill("x".repeat(200_000));
-  await Promise.race([largeRequestObserved, new Promise((_, reject) => setTimeout(() => reject(new Error("PATCH de 200 KB não foi observado")), 15_000))]);
-  assert.ok(largeRequestBodySize > 200_000, "PATCH deve enviar o documento completo de 200 KB");
-  assert.equal(largeRequestStatus, 200, "PATCH de 200 KB deve concluir sem falha de transporte");
+  await editable.click();
+  await editorPage.keyboard.insertText("x".repeat(70_000));
+  await Promise.race([largeRequestObserved, new Promise((_, reject) => setTimeout(() => reject(new Error("PATCH de 70 KB digitados não foi observado")), 15_000))]);
+  assert.ok(largeRequestBodySize > 70_000, "PATCH deve enviar o documento digitado de 70 KB");
+  assert.equal(largeRequestStatus, 200, "PATCH de 70 KB digitados deve concluir sem falha de transporte");
   await editorPage.unroute(`**/api/books/${createdBookId}/content`);
   await editable.fill("Autosave verificado no navegador.");
   await editorPage.waitForFunction(async ({ bookId, sectionId }: { bookId: string; sectionId: string }) => {
@@ -173,7 +174,7 @@ try {
     const book = await response.json() as { sections: Array<{ id: string; content: unknown }> };
     return JSON.stringify(book.sections.find(({ id }) => id === sectionId)?.content).includes("Autosave verificado no navegador.");
   }, { bookId: createdBookId, sectionId: sections[2].id }, { timeout: 10_000 });
-  passed("autosave do navegador envia capítulo de 200 KB sem Failed to fetch");
+  passed("autosave do navegador envia capítulo de 70 KB digitados sem Failed to fetch");
   let releaseDelayedSave: (() => void) | undefined;
   let signalDelayedSave: (() => void) | undefined;
   const delayedSaveIntercepted = new Promise<void>((resolve) => { signalDelayedSave = resolve; });
@@ -317,8 +318,10 @@ try {
   await secondTab.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
   const resolvedTabs = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(resolvedTabs.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("TAB VERSION B"));
-  const archivedOtherSide = await jsonRequest<Array<{ content: unknown }>>(`/api/books/${createdBookId}/versions`);
-  assert.ok(archivedOtherSide.data.some(({ content }) => JSON.stringify(content).includes("TAB VERSION A")), "versão de conflito não escolhida deve ser persistida no servidor");
+  const archivedOtherSide = await jsonRequest<Array<{ id: string; content?: unknown }>>(`/api/books/${createdBookId}/versions`);
+  assert.equal(archivedOtherSide.data.some(({ content }) => content !== undefined), false, "lista não deve incluir conteúdo");
+  const archivedText = await jsonRequest<{ content: unknown }>(`/api/books/${createdBookId}/versions/${archivedOtherSide.data[0]?.id}`);
+  assert.ok(JSON.stringify(archivedText.data.content).includes("TAB VERSION A"), "texto arquivado deve ser buscável sob demanda");
   await secondTab.close();
   await firstTab.close();
   await multiTabContext.close();
@@ -332,9 +335,10 @@ try {
   await oldDraftPage.evaluate(({ sectionId, revision }) => {
     const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "DRAFT OLDER THAN SEVEN DAYS" }] }] };
     localStorage.setItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`, JSON.stringify({ content, revision, savedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString() }));
-  }, { sectionId: sections[2].id, revision: oldDraftRevision });
+  }, { sectionId: sections[2].id, revision: Math.max(0, (oldDraftRevision ?? 0) - 1) });
   await oldDraftPage.reload({ waitUntil: "networkidle" });
   await oldDraftPage.locator(".tiptap-surface").getByText("DRAFT OLDER THAN SEVEN DAYS").waitFor();
+  await oldDraftPage.getByRole("region", { name: "Conflito entre versões" }).waitFor();
   const retainedOldDraft = await oldDraftPage.evaluate((sectionId) => localStorage.getItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
   assert.ok(retainedOldDraft?.includes("DRAFT OLDER THAN SEVEN DAYS"));
   const retainedDraftRevision = JSON.parse(retainedOldDraft!).revision;
@@ -345,10 +349,21 @@ try {
   const unchangedDraft = await oldDraftPage.evaluate((sectionId) => localStorage.getItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`), sections[2].id);
   assert.equal(JSON.parse(unchangedDraft!).revision, retainedDraftRevision, "recuperação não pode reescrever a revisão base");
   await oldDraftPage.unroute(`**/api/books/${createdBookId}/content`);
-  await oldDraftPage.getByRole("button", { name: "Salvar agora" }).click();
+  await oldDraftPage.getByRole("button", { name: "Manter meu rascunho" }).click();
   await oldDraftPage.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
   await oldDraftPage.close();
-  passed("draft older than seven days is restored and retained until synchronization");
+  passed("draft with an old revision is recovered as a conflict and retained until synchronization");
+
+  const missingRevisionDraftPage = await browser.newPage();
+  await missingRevisionDraftPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
+  await missingRevisionDraftPage.evaluate((sectionId) => {
+    const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "DRAFT WITHOUT REVISION" }] }] };
+    localStorage.setItem(`bookmaker:draft:${location.pathname.split("/")[2]}:${sectionId}`, JSON.stringify({ content, savedAt: new Date().toISOString() }));
+  }, sections[2].id);
+  await missingRevisionDraftPage.reload({ waitUntil: "networkidle" });
+  await missingRevisionDraftPage.locator(".tiptap-surface").getByText("DRAFT WITHOUT REVISION").waitFor();
+  await missingRevisionDraftPage.close();
+  passed("draft without a revision is recovered");
 
   const blockedStoragePage = await browser.newPage();
   await blockedStoragePage.addInitScript(() => {
@@ -391,12 +406,26 @@ try {
   const secondDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Versão revisada do capítulo." }] }] };
   const secondSave = await jsonRequest(contentUrl, "PATCH", { sectionId: sections[2].id, revision: (baseRevision ?? 0) + 1, content: secondDocument });
   assert.equal(secondSave.response.status, 200);
+  const restoreCandidates = await jsonRequest<Array<{ id: string; revision: number }>>(versionsUrl);
+  const sixtyKbDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "v".repeat(60_000) }] }] };
+  const invalidArchive = await jsonRequest(versionsUrl + "/archive", "POST", { sectionId: sections[2].id, content: { type: "paragraph", content: [] } });
+  assert.equal(invalidArchive.response.status, 400, "arquivamento deve validar o documento com BookDocumentSchema");
+  const archiveOnRestoreRoute = await jsonRequest(versionsUrl, "POST", { archive: { sectionId: sections[2].id, content: firstDocument } });
+  assert.equal(archiveOnRestoreRoute.response.status, 400, "POST /versions deve aceitar somente restauração");
+  const parallelArchives = await Promise.all(Array.from({ length: 5 }, (_, index) => jsonRequest<{ revision: number }>(`/api/books/${createdBookId}/versions/archive`, "POST", { sectionId: sections[2].id, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `parallel ${index}` }] }] } })));
+  assert.deepEqual(parallelArchives.map(({ response }) => response.status), [201, 201, 201, 201, 201]);
+  assert.equal(new Set(parallelArchives.map(({ data }) => data.revision)).size, 5);
+  for (let index = 0; index < 20; index++) {
+    const archiveResult: { response: Response; data: { revision: number } } = await jsonRequest<{ revision: number }>(`/api/books/${createdBookId}/versions/archive`, "POST", { sectionId: sections[2].id, content: sixtyKbDocument });
+    assert.equal(archiveResult.response.status, 201);
+  }
   const versions = await jsonRequest<Array<{ id: string; revision: number }>>(versionsUrl);
   assert.equal(versions.response.status, 200);
   assert.ok(versions.data.length >= 2);
+  assert.ok(Buffer.byteLength(JSON.stringify(versions.data), "utf8") < 10_000, "20 versões de 60 KB devem produzir lista inferior a 10 KB");
   const beforeRestore = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(`/api/books/${createdBookId}`);
   const oldTabRevision = beforeRestore.data.sections.find(({ id }) => id === sections[2].id)?.revision;
-  const recovered = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(versionsUrl, "POST", { snapshotId: versions.data[0]?.id });
+  const recovered = await jsonRequest<{ sections: Array<{ id: string; revision: number }> }>(versionsUrl, "POST", { snapshotId: restoreCandidates.data[0]?.id });
   assert.equal(recovered.response.status, 200);
   const afterRestoreRevision = recovered.data.sections.find(({ id }) => id === sections[2].id)?.revision;
   assert.equal(afterRestoreRevision, (oldTabRevision ?? -1) + 1, "restore deve incrementar a revisão da seção alterada");

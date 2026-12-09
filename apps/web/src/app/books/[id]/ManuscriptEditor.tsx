@@ -14,7 +14,7 @@ type Section = { id: string; type: string; title: string; position: number; revi
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
 type Draft = { content: Document; revision?: number; savedAt: string };
 type Note = { id: string; text: string; from: number; to: number; quote: string };
-type Version = { id: string; revision: number; createdAt: string; content: unknown };
+type Version = { id: string; revision: number; createdAt: string };
 const emptyDocument: Document = { type: "doc", content: [{ type: "paragraph" }] };
 function readLocal(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
 function writeLocal(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* local storage is a recovery aid; server save continues */ } }
@@ -77,6 +77,7 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   const [state, setState] = useState<SaveState>("saved");
   const [message, setMessage] = useState("");
   const [versions, setVersions] = useState<Version[]>([]);
+  const [versionTexts, setVersionTexts] = useState<Record<string, string>>({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -145,7 +146,7 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
     if (!conflict) return;
     const selected = keep === "local" ? conflict.local : conflict.remote;
     const archived = keep === "local" ? conflict.remote : conflict.local;
-    const archiveResponse = await fetch(`/api/books/${bookId}/versions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archive: { sectionId: conflict.sectionId, content: archived } }) });
+    const archiveResponse = await fetch(`/api/books/${bookId}/versions/archive`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sectionId: conflict.sectionId, content: archived }) });
     if (!archiveResponse.ok) { setMessage("Não foi possível guardar a versão não escolhida no histórico do livro."); return; }
     await loadVersions();
     revisions.current[conflict.sectionId] = conflict.revision;
@@ -216,7 +217,7 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
         const draft = JSON.parse(raw) as Draft;
         if (JSON.stringify(draft.content) !== JSON.stringify(activeSection.content)) {
           latestContent.current = draft.content; latestBySection.current[activeSection.id] = draft.content; editor.commands.setContent(draft.content, { emitUpdate: false });
-          if (typeof draft.revision === "number") {
+          if (typeof draft.revision === "number" && draft.revision === activeSection.revision) {
             setState("error"); setMessage("Rascunho local recuperado. Tente salvar para sincronizar.");
           } else {
             setConflict({ sectionId: activeSection.id, local: draft.content, remote: activeSection.content, revision: activeSection.revision });
@@ -291,6 +292,13 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
     const range = noteRange(note.id); if (!range || !editor || !window.confirm("Excluir esta nota editorial?")) return;
     editor.chain().focus().setTextSelection(range).unsetMark("editorialNote").run();
   }
+  async function loadVersionText(snapshotId: string) {
+    if (versionTexts[snapshotId]) return;
+    const response = await fetch(`/api/books/${bookId}/versions/${snapshotId}`, { cache: "no-store" });
+    if (!response.ok) { setVersionTexts((current) => ({ ...current, [snapshotId]: "Não foi possível carregar esta versão." })); return; }
+    const result = await response.json() as { content: unknown };
+    setVersionTexts((current) => ({ ...current, [snapshotId]: readableVersion(result.content) }));
+  }
   async function recoverVersion(snapshotId: string) {
     if (conflict) { setMessage("Resolva o conflito antes de recuperar uma versão."); return; }
     if (state === "dirty" || state === "saving" || state === "error") { setMessage("Sincronize ou resolva o rascunho local antes de recuperar uma versão."); return; }
@@ -329,7 +337,7 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
       <div className="editor-footer"><p className={state === "error" || state === "conflict" ? "save-error" : "form-message"} role={state === "error" || state === "conflict" ? "alert" : "status"}>{message || "O conteúdo é salvo automaticamente após uma pausa na escrita."}</p><button type="button" className="secondary-button" disabled={state === "saving" || state === "saved" || state === "conflict"} onClick={() => void save(activeId, latestContent.current)}>Salvar agora</button></div>
       {conflict?.sectionId === activeId && <section className="save-conflict" aria-label="Conflito entre versões"><h2>Escolha o texto que será mantido</h2><p><strong>Seu rascunho:</strong> {readableDocument(conflict.local)}</p><p><strong>Versão salva no servidor:</strong> {readableDocument(conflict.remote)}</p><button type="button" onClick={() => void resolveConflict("local")}>Manter meu rascunho</button><button type="button" onClick={() => void resolveConflict("remote")}>Manter versão do servidor</button></section>}
       <details className="version-history"><summary>Versões anteriores ({versions.length})</summary>{versions.length === 0 ? <p className="muted">As versões aparecem após o primeiro salvamento de conteúdo.</p> : <ol>{versions.map((version) => <li key={version.id}><span>Versão {version.revision} · {new Date(version.createdAt).toLocaleString("pt-BR")}</span><button type="button" onClick={() => void recoverVersion(version.id)}>Recuperar</button></li>)}</ol>}</details>
-      <section aria-label="Textos do histórico">{versions.map((version) => <details key={`text-${version.id}`}><summary>Texto da versão {version.revision}</summary><pre>{readableVersion(version.content)}</pre></details>)}</section>
+      <section aria-label="Textos do histórico">{versions.map((version) => <details key={`text-${version.id}`} onToggle={(event) => { if (event.currentTarget.open) void loadVersionText(version.id); }}><summary>Texto da versão {version.revision}</summary><pre>{versionTexts[version.id] ?? "Abra para carregar o texto desta versão."}</pre></details>)}</section>
     </section>
     <aside className="notes-margin" aria-label="Notas editoriais">
       <div className="writing-panel-heading"><span className="eyebrow">NOTAS</span><span className="nav-count">{notes.length}</span></div>
