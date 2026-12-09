@@ -41,7 +41,8 @@ export async function PATCH(request: Request, { params }: Context) {
       await tx.bookSection.update({ where: { id: sectionId }, data: { position: temporaryStart + index } });
     }
     for (const [position, sectionId] of body.order.entries()) {
-      await tx.bookSection.update({ where: { id: sectionId }, data: { position } });
+      const previous = sections.find(({ id: currentId }) => currentId === sectionId);
+      await tx.bookSection.update({ where: { id: sectionId }, data: { position, ...(previous?.position !== position ? { revision: { increment: 1 } } : {}) } });
     }
     await tx.book.update({ where: { id }, data: { updatedAt: new Date() } });
   });
