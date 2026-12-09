@@ -83,6 +83,14 @@ Monólito modular em monorepo pnpm. `apps/web` concentra a interface Next.js e o
 
 **Registro de execução (08/12/2026):** `pnpm test:flows` passou com build de produção e 24 verificações, incluindo layout móvel, autosave, queda/retorno de conexão, recuperação de snapshots, navegação lateral, criação de capítulo pela sidebar e CRUD persistente de notas editoriais.
 
+### Etapa E3 — Auditoria e validação estrutural
+- [x] Adicionar `pnpm audit:documents`, somente leitura, sem exibir texto do manuscrito.
+- [x] Validar estritamente os nós, marcas, atributos, URLs, profundidade e tamanho permitidos pelo editor; centralizar limites e comparar o schema com as extensões reais.
+- [x] Aplicar leitura tolerante e restauração com preservação de texto legado e relatório das normalizações; conflitos de posição de seção retornam 409.
+- [ ] Rodar `pnpm test:flows` dez vezes no banco `_test`; bloqueado nesta execução porque `.env` aponta para o banco de desenvolvimento e não há `DATABASE_URL` de teste configurada.
+
+**Registro da execução E3 (09/12/2026):** commits `5d4d03b`, `af7eda9` e `e88c0ee` enviados ao remoto. `pnpm build` e `test:schema` passaram; `pnpm audit:documents` no banco de desenvolvimento retornou `[]` em leitura. A suíte integrada recusou iniciar porque a conexão configurada não termina em `_test`; não foi redirecionada ao banco de desenvolvimento.
+
 ### Etapa 4 — Templates e formatos
 - [ ] Catálogo com três templates visualmente distintos via manifestos e CSS.
 - [ ] Seleção persistida de template e formato A4, A5, 14×21 e 16×23.

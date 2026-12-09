@@ -36,9 +36,12 @@ pnpm db:migrate
 pnpm db:seed
 pnpm build
 pnpm test:flows
+pnpm audit:documents
 ```
 
 `pnpm test:flows` cria servidores de produção temporários e executa os fluxos HTTP e Playwright contra bancos PostgreSQL isolados. Defina `DATABASE_URL` para um banco cujo nome termine em `_test`; a suíte recusa iniciar com o banco de desenvolvimento. Ela também cria/usa `bookmaker_upgrade_test` para aplicar a migration E2 sobre um snapshot legado e confirmar que a API o lista e restaura. O Edge instalado é usado por padrão. Se ele não estiver disponível, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE` para o caminho de um Chromium instalado.
+
+`pnpm audit:documents` lê `BookSection` e `ManuscriptSnapshot` e imprime somente identificadores, livro, seção, tipo de problema e caminho estrutural do nó; nunca imprime o texto do manuscrito nem altera dados. A validação estrita é aplicada às gravações. Leituras e restaurações aceitam documentos antigos e normalizam nós desconhecidos preservando seu texto. `pnpm --filter @bookmaker/web test:flows` inclui casos de schema e auditoria que exigem um `DATABASE_URL` terminado em `_test`.
 
 ### Histórico e recuperação do manuscrito
 
@@ -51,4 +54,4 @@ O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências,
 
 ## Estado do produto
 
-A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos, incluindo a estabilização E2 do histórico e recuperação. Templates, formatos e publicação ainda não foram iniciados; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).
+A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos, incluindo E2 do histórico e E3 da validação estrutural. Templates, formatos e publicação ainda não foram iniciados; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).
