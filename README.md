@@ -86,11 +86,11 @@ O workflow do GitHub Actions executa o mesmo `pnpm check` em Node.js 24, com Pos
 
 Os manifestos e CSS editoriais ficam em `templates/`; o schema Zod de `packages/book-schema` valida IDs, tipografia, formatos compatíveis e margens. Para adicionar um template, crie uma pasta com ID permitido no schema, `template.json` e `theme.css`, cobrindo os elementos do editor; o catálogo falha claramente se o manifesto não corresponder ao ID da pasta ou se o CSS estiver vazio. As dimensões A4, A5, 14 × 21 cm e 16 × 23 cm têm uma única tabela de referência, usada para validar configurações e gerar CSS de impressão. O seletor da página do projeto persiste template e formato no design do livro; livros legados sem registro recebem o padrão clássico/A5 ao ler e criam o registro ao salvar. Não foi necessária migration.
 
-Os três templates empacotam fontes WOFF2 OFL 1.1 em `templates/fonts/`; pesos 400 e 700 incluem regular e itálico, nos subconjuntos latin e latin-ext. `templates/fonts/LICENSES.md` registra as famílias e licenças. O gerador compartilhado de CSS referencia os arquivos por caminhos relativos ao pacote; o preview resolve esses mesmos caminhos pelo endpoint local de fontes.
+Os três templates empacotam fontes WOFF2 OFL 1.1 em `templates/fonts/`; pesos 400 e 700 incluem regular e itálico, nos subconjuntos latin e latin-ext. `templates/fonts/LICENSES.md` registra as famílias e licenças. O Publication Engine compartilha a renderização de seção entre prévia e livro; o pacote de publicação inclui o CSS e somente as fontes do design resolvido.
 
 O runner Vivliostyle aceita `BOOKMAKER_BROWSER_PATH` para selecionar o executável Chromium/Chrome instalado. Sem essa variável, o Vivliostyle usa o navegador disponível em seu ambiente/cache. A CLI é invocada como processo externo com versão fixada em 11.6.0.
 
-A prévia compartilha o CSS de impressão e as dimensões físicas, e mostra um trecho em uma página. Ela não pagina o manuscrito, não promete quebras finais e não simula cabeçalhos ou rodapés do Vivliostyle. Isso será validado no motor de publicação e no preview paginado das etapas posteriores.
+A prévia usa a mesma raiz e HTML de seção do compilador, mas não pagina o manuscrito. Ela mostra notas de rodapé junto ao texto como alternativa legível; na publicação paginada, elas ficam no pé da página. A prévia não promete quebras finais nem simula cabeçalhos ou rodapés do Vivliostyle.
 
 O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências, execute `pnpm install` e versione o lock atualizado.
 
@@ -98,7 +98,7 @@ O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências,
 
 ## Estado do produto
 
-A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. A Etapa 4 entrega catálogo de três templates, seleção persistida de formato e prévia de página sem paginação. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. O motor de publicação e a prévia paginada continuam pendentes; acompanhe as etapas seguintes no [ROADMAP](ROADMAP.md).
+A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. As Etapas 4 e 5B entregam três templates, design resolvido versionado, renderização compartilhada e montagem de pacote PDF validada localmente. A exportação pelo fluxo da aplicação e a prévia paginada permanecem pendentes para etapas posteriores. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. Consulte o [ROADMAP](ROADMAP.md).
 
 ## Acesso local e segurança antes de uso público
 

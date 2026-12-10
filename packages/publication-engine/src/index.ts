@@ -29,7 +29,7 @@ export const DesignAdjustmentSchema = z.object({
 export type DesignAdjustment = z.infer<typeof DesignAdjustmentSchema>;
 
 export const ResolvedDesignSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   templateId: TemplateIdSchema,
   formatId: BookFormatIdSchema,
   widthMm: z.number().finite().positive(),
@@ -71,6 +71,16 @@ export type TemplateDesign = {
   formatId?: unknown;
 };
 
+export type PublicationSection = {
+  id: string;
+  type: z.infer<typeof BookSectionInputSchema>["type"];
+  title: string;
+  position: number;
+  content: unknown;
+};
+
+export type DocumentValidationMode = "strict" | "tolerant";
+
 function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
   const result = schema.safeParse(value);
   if (!result.success) {
@@ -103,9 +113,10 @@ export function resolveDesign(templateInput: TemplateDesign, bookAdjustmentsInpu
     ...(book.typography ?? {}),
     ...(section.typography ?? {}),
   }, "Tipografia");
+  if (!Object.hasOwn(BUNDLED_FONTS, typography.family.split(",", 1)[0]?.trim() ?? "")) throw new Error("A família tipográfica não tem fontes empacotadas para publicação.");
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     templateId: manifest.id,
     formatId,
     widthMm: format.widthMm,
@@ -125,25 +136,38 @@ export function generatePublicationCss(input: unknown): { success: true; css: st
   if (!base.success) return base;
   const { family, sizePt, lineHeight, alignment } = design.typography;
   const fontCss = buildBundledFontCss(family);
+  const dropCapCss = design.templateId === "classic-novel"
+    ? ".book-publication .chapter-opening-paragraph::first-letter { float: left; font-size: 2.8em; line-height: .85; padding: .08em .08em 0 0; }"
+    : "";
   const editorialCss = `
 :root { --book-font-family: ${family}; --book-font-size: ${sizePt}pt; --book-line-height: ${lineHeight}; --book-text-alignment: ${alignment}; }
 html { font-family: var(--book-font-family); font-size: var(--book-font-size); }
 body.book-publication { margin: 0; }
-.book-publication p { line-height: var(--book-line-height); text-align: var(--book-text-alignment); widows: 2; orphans: 2; }
+.book-publication { font-family: var(--book-font-family); font-size: var(--book-font-size); line-height: var(--book-line-height); text-align: var(--book-text-alignment); }
+.book-publication p { widows: 2; orphans: 2; }
+.book-publication pre, .book-publication code { font-family: inherit; font-size: inherit; }
+.book-publication .scene-break { text-align: center; }
 .title-page { page: title; break-after: page; min-height: 70vh; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .table-of-contents { page: contents; break-before: page; break-after: page; }
 .table-of-contents a { display: block; }
 .table-of-contents a::after { content: leader('.') target-counter(attr(href), page); }
-.book-section.chapter { page: chapter; break-before: page; }
+.book-section.chapter { page: chapter; break-before: page; counter-reset: footnote; }
 .book-section.part { break-before: page; }
-.footnotes { margin-top: 2em; border-top: 1px solid currentColor; font-size: .85em; }
-.footnote-ref { font-size: .75em; vertical-align: super; }
-@page { @bottom-center { content: counter(page); font-size: 9pt; } }
+ .book-publication .footnote { float: footnote; footnote-policy: keep; font-family: ${family}; font-size: .85em; line-height: var(--book-line-height); }
+.book-publication .footnote::footnote-call { content: counter(footnote); font-family: ${family}; font-size: .75em; vertical-align: super; }
+.book-publication .footnote::footnote-marker { content: counter(footnote) ". "; font-family: ${family}; list-style-position: outside; }
+@page { @footnote { border-top: 1px solid currentColor; padding-top: .4em; font-family: ${family}; font-size: .85em; line-height: var(--book-line-height); } }
+@media screen {
+  .book-publication .footnote { float: none; font-size: .85em; vertical-align: baseline; }
+  .book-publication .footnote::before { content: " [nota: "; font-size: .85em; }
+  .book-publication .footnote::after { content: "] "; font-size: .85em; }
+}
+@page { @bottom-center { content: counter(page); font-family: ${family}; font-size: 9pt; } }
 @page:first { @bottom-center { content: none; } }
 @page title { @bottom-center { content: none; } }
 @page contents { @bottom-center { content: counter(page); } }
 @page chapter { @bottom-center { content: counter(page); } }`;
-  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}` };
+  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}\n${dropCapCss}` };
 }
 
 const BUNDLED_FONTS = {
@@ -165,6 +189,17 @@ function buildBundledFontCss(familyWithFallback: string): string {
   ))).join("\n");
 }
 
+export function listPublicationFontAssets(input: unknown): string[] {
+  const parsed = ResolvedDesignSchema.safeParse(input);
+  if (!parsed.success) throw new Error("O design resolvido é inválido.");
+  const family = parsed.data.typography.family.split(",", 1)[0]?.trim() ?? "";
+  const directory = BUNDLED_FONTS[family as keyof typeof BUNDLED_FONTS];
+  if (!directory) throw new Error("A família tipográfica não tem fontes empacotadas para publicação.");
+  return ["latin", "latin-ext"].flatMap((subset) => [400, 700].flatMap((weight) => ["normal", "italic"].map((style) =>
+    `${directory}/${subset}-${weight}-${style}.woff2`,
+  )));
+}
+
 function buildTemplateCss(design: ResolvedDesign): { success: true; css: string } | { success: false; error: string } {
   return buildPrintCss({ templateId: design.templateId, formatId: design.formatId, marginsMm: design.marginsMm }, design.manifest, design.themeCss);
 }
@@ -178,19 +213,21 @@ export function compileBookToHtml(input: unknown): string {
     if (section.type === "TITLE_PAGE") return renderTitlePage(book);
     if (section.type === "TABLE_OF_CONTENTS") return renderTableOfContents(chapters, chapterIds);
     const chapterId = chapterIds.get(section.id);
-    const className = section.type.toLowerCase().replaceAll("_", "-");
-    const footnotes: string[] = [];
-    const result = validateBookDocument(section.content, "strict");
-    if (!result.success) throw new Error(`Documento inválido na seção ${section.position}: ${result.issues.map(({ path, problem }) => `${path} (${problem})`).join(", ")}`);
-    const body = renderChildren(result.data.content, footnotes, section.position + 1);
-    const notesHtml = footnotes.length
-      ? `<section class="footnotes" role="doc-endnotes" aria-label="Notas de rodapé"><ol>${footnotes.join("")}</ol></section>`
-      : "";
-    const headingTag = section.type === "SECTION" ? "h2" : "h1";
-    return `<section class="book-section ${className}"${chapterId ? ` id="${chapterId}"` : ""} role="doc-${section.type === "CHAPTER" ? "chapter" : "section"}"><header><${headingTag}>${escapeHtml(section.title)}</${headingTag}></header>${body}${notesHtml}</section>`;
+    return renderPublicationSection({ ...section, id: chapterId ?? `section-${section.position}` }, "strict");
   }).join("");
   const title = escapeHtml(book.title);
   return `<!doctype html><html lang="${escapeAttribute(book.language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body><main class="book-publication">${htmlSections}</main></body></html>`;
+}
+
+export function renderPublicationSection(input: PublicationSection, mode: DocumentValidationMode = "strict"): string {
+  const section = parseOrThrow(SectionSchema, input, "Seção");
+  const result = validateBookDocument(section.content, mode);
+  if (!result.success) throw new Error(`Documento inválido na seção ${section.position}: ${result.issues.map(({ path, problem }) => `${path} (${problem})`).join(", ")}`);
+  const chapter = section.type === "CHAPTER";
+  const className = section.type.toLowerCase().replaceAll("_", "-");
+  const headingTag = section.type === "SECTION" ? "h2" : "h1";
+  const body = renderChildren(result.data.content, chapter);
+  return `<section class="book-section ${className}" id="${escapeAttribute(section.id)}" role="doc-${chapter ? "chapter" : "section"}"><header><${headingTag}>${escapeHtml(section.title)}</${headingTag}></header>${body}</section>`;
 }
 
 function renderTitlePage(book: z.infer<typeof BookInputSchema>): string {
@@ -202,17 +239,21 @@ function renderTableOfContents(chapters: z.infer<typeof SectionSchema>[], chapte
   return `<nav id="table-of-contents" class="table-of-contents" aria-label="Sumário" role="doc-toc"><h1>Sumário</h1><ol>${entries}</ol></nav>`;
 }
 
-function renderChildren(children: Record<string, unknown>[], footnotes: string[], sectionNumber: number): string {
-  return children.map((node) => renderNode(node, footnotes, sectionNumber)).join("");
+function renderChildren(children: Record<string, unknown>[], chapter: boolean): string {
+  const openingIndex = chapter ? children.findIndex((node) => node.type === "paragraph" && !paragraphStartsWithDialogue(node)) : -1;
+  return children.map((node, index) => renderNode(node, index === openingIndex)).join("");
 }
 
-function renderNode(node: Record<string, unknown>, footnotes: string[], sectionNumber: number): string {
+function renderNode(node: Record<string, unknown>, openingParagraph = false): string {
   const attrs = node.attrs && typeof node.attrs === "object" ? node.attrs as Record<string, unknown> : {};
-  const children = Array.isArray(node.content) ? renderChildren(node.content as Record<string, unknown>[], footnotes, sectionNumber) : "";
+  const children = Array.isArray(node.content) ? node.content.map((child) => renderNode(child as Record<string, unknown>)).join("") : "";
   switch (node.type) {
     case "doc": return children;
     case "text": return renderText(node);
-    case "paragraph": return `<p>${children}</p>`;
+    case "paragraph": {
+      const classes = [openingParagraph ? "chapter-opening-paragraph" : "", paragraphStartsWithDialogue(node) ? "dialogue" : ""].filter(Boolean).join(" ");
+      return `<p${classes ? ` class="${classes}"` : ""}>${children}</p>`;
+    }
     case "heading": {
       const level = Number(attrs.level ?? 1);
       return `<h${level}>${children}</h${level}>`;
@@ -227,16 +268,22 @@ function renderNode(node: Record<string, unknown>, footnotes: string[], sectionN
     case "codeBlock": return `<pre><code>${children}</code></pre>`;
     case "hardBreak": return "<br>";
     case "horizontalRule": return "<hr>";
-    case "sceneBreak": return `<hr class="scene-break" role="separator" aria-label="Separador de cena">`;
+    case "sceneBreak": return `<p class="scene-break" role="separator" aria-label="Separador de cena">* * *</p>`;
     case "image": return renderImage(attrs);
     case "footnote": {
-      const number = footnotes.length + 1;
-      const noteId = `footnote-${sectionNumber}-${number}`;
-      footnotes.push(`<li id="${noteId}" role="doc-endnote">${escapeHtml(typeof attrs.text === "string" ? attrs.text : "")}</li>`);
-      return `<sup class="footnote-ref" role="doc-noteref"><a href="#${noteId}" aria-label="Nota de rodapé ${number}">${number}</a></sup>`;
+      const note = typeof attrs.text === "string" ? attrs.text : "";
+      return `<span class="footnote" role="doc-footnote">${escapeHtml(note)}</span>`;
     }
     default: throw new Error("Documento contém um nó que não é permitido pelo compilador.");
   }
+}
+
+function paragraphStartsWithDialogue(node: Record<string, unknown>): boolean {
+  return node.type === "paragraph" && textContent(node).trimStart().startsWith("—");
+}
+
+function textContent(node: Record<string, unknown>): string {
+  return `${typeof node.text === "string" ? node.text : ""}${Array.isArray(node.content) ? node.content.map((child) => textContent(child as Record<string, unknown>)).join("") : ""}`;
 }
 
 function renderText(node: Record<string, unknown>): string {

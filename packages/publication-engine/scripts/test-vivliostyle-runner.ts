@@ -21,6 +21,7 @@ assert.deepEqual(spawnCalls[0]?.args, [
   "--viewer-param", "allowScripts=false", "--executable-browser", path.join(cwd, "browser.exe"),
 ]);
 assert.equal(spawnCalls[0]?.options.shell, false);
+assert.equal((spawnCalls[0]?.options.env as NodeJS.ProcessEnv).NODE_ENV, "production");
 child.emit("close", 0, null);
 await run;
 

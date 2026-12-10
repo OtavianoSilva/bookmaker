@@ -124,12 +124,12 @@ try {
   assert.deepEqual(savedDesign.data, { templateId: "modern-novel", formatId: "14x21cm" });
   const storedResolvedDesign = await prisma.bookDesign.findUnique({ where: { bookId: createdBookId }, select: { customOptions: true } });
   const storedDesignOptions = storedResolvedDesign?.customOptions as { schemaVersion?: number; resolvedDesign?: { templateId?: string; formatId?: string; schemaVersion?: number; widthMm?: number; themeCss?: string } } | undefined;
-  assert.equal(storedDesignOptions?.schemaVersion, 1);
-  assert.equal(storedDesignOptions?.resolvedDesign?.schemaVersion, 1);
+  assert.equal(storedDesignOptions?.schemaVersion, 2);
+  assert.equal(storedDesignOptions?.resolvedDesign?.schemaVersion, 2);
   assert.equal(storedDesignOptions?.resolvedDesign?.templateId, "modern-novel");
   assert.equal(storedDesignOptions?.resolvedDesign?.formatId, "14x21cm");
   assert.equal(storedDesignOptions?.resolvedDesign?.widthMm, 140);
-  assert.ok(storedDesignOptions?.resolvedDesign?.themeCss?.includes(".book-preview"), "o livro deve guardar uma cópia do CSS e das definições do template");
+  assert.ok(storedDesignOptions?.resolvedDesign?.themeCss?.includes(".book-publication"), "o livro deve guardar uma cópia do CSS e das definições do template");
   const rereadDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
   assert.deepEqual(rereadDesign.data, savedDesign.data, "template e formato escolhidos devem persistir na API");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { templateId: "unknown-template", formatId: "A5" })).response.status, 400);

@@ -1,26 +1,20 @@
-.book-preview {
+.book-publication {
   color: #2c2224;
-  font-family: "Palatino Linotype", "Book Antiqua", serif;
-  font-size: 11pt;
-  line-height: 1.6;
 }
-.book-preview h1, .book-preview h2, .book-preview h3 {
+.book-publication h1, .book-publication h2, .book-publication h3 {
   color: #542d38;
-  font-family: "Palatino Linotype", "Book Antiqua", serif;
   font-weight: 600;
-  text-align: center;
   letter-spacing: .035em;
 }
-.book-preview h1 { font-size: 1.7em; margin: 2.4em 0 1.7em; text-transform: uppercase; }
-.book-preview h2 { font-size: 1.25em; margin: 1.8em 0 1em; }
-.book-preview p { margin: 0 0 .5em; text-align: justify; text-indent: 1.15em; }
-.book-preview p:first-of-type { text-indent: 0; }
-.book-preview p.dialogue { text-indent: 0; }
-.book-preview blockquote { border-left: 2px solid #7b4a56; margin: 1.3em 1.8em; padding-left: 1em; font-style: italic; }
-.book-preview ul, .book-preview ol { margin: .9em 0 1.1em 1.7em; padding: 0; }
-.book-preview li { margin: .3em 0; padding-left: .2em; }
-.book-preview .scene-break { margin: 1.8em 0; text-align: center; text-indent: 0; color: #7b4a56; letter-spacing: .55em; }
-.book-preview img { display: block; height: auto; margin: 1.3em auto; max-width: 100%; filter: grayscale(1); }
-.book-preview .footnote { color: #68414a; font-size: .72em; vertical-align: super; }
-.book-preview .editorial-note { text-decoration: underline dotted; text-decoration-color: #7b4a56; }
-.book-preview pre { white-space: pre-wrap; font-family: "Courier New", monospace; }
+.book-publication h1 { margin: 2.4em 0 1.7em; text-transform: uppercase; }
+.book-publication h2 { margin: 1.8em 0 1em; }
+.book-publication p { margin: 0 0 .5em; text-indent: 1.15em; }
+.book-publication .chapter-opening-paragraph { text-indent: 0; }
+.book-publication p.dialogue { text-indent: 0; }
+.book-publication blockquote { border-left: 2px solid #7b4a56; margin: 1.3em 1.8em; padding-left: 1em; font-style: italic; }
+.book-publication ul, .book-publication ol { margin: .9em 0 1.1em 1.7em; padding: 0; }
+.book-publication li { margin: .3em 0; padding-left: .2em; }
+.book-publication .scene-break { margin: 1.8em 0; text-indent: 0; color: #7b4a56; letter-spacing: .55em; }
+.book-publication img { display: block; height: auto; margin: 1.3em auto; max-width: 100%; filter: grayscale(1); }
+.book-publication .footnote { color: #68414a; }
+.book-publication pre { white-space: pre-wrap; }

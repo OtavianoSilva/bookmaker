@@ -11,4 +11,5 @@ apps/web/next-env.d.ts
 *.tsbuildinfo
 generated/
 storage/
+/artifacts/
 .codex-write-check.tmp

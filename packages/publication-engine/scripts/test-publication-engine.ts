@@ -3,15 +3,21 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseTemplateManifest } from "@bookmaker/book-schema";
-import { compileBookToHtml, generatePublicationCss, resolveDesign } from "../src/index";
+import { compileBookToHtml, generatePublicationCss, renderPublicationSection, resolveDesign } from "../src/index";
 
 const packageDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const templateDirectory = path.resolve(packageDirectory, "../../templates/classic-novel");
+const engineEntry = await readFile(path.join(packageDirectory, "src/index.ts"), "utf8");
+const enginePackage = JSON.parse(await readFile(path.join(packageDirectory, "package.json"), "utf8")) as { exports?: Record<string, string> };
+assert.doesNotMatch(engineEntry, /from\s+["']node:/, "entrypoint do cliente não pode importar APIs Node");
+assert.equal(enginePackage.exports?.["."], "./src/index.ts");
+assert.equal(enginePackage.exports?.["./package"], "./src/publication-package.ts");
+assert.equal(enginePackage.exports?.["./runner"], "./src/vivliostyle-runner.ts");
 const manifest = parseTemplateManifest(JSON.parse(await readFile(path.join(templateDirectory, "template.json"), "utf8")) as unknown);
 const themeCss = await readFile(path.join(templateDirectory, "theme.css"), "utf8");
 const template = { manifest, themeCss, formatId: "A5" };
 const design = resolveDesign(template, { formatId: "A4", marginsMm: { top: 25, right: 25, bottom: 25, left: 25 }, typography: { sizePt: 12 } }, { formatId: "14x21cm", marginsMm: { left: 20 }, typography: { lineHeight: 1.8 } });
-assert.equal(design.schemaVersion, 1);
+assert.equal(design.schemaVersion, 2);
 assert.equal(design.templateId, "classic-novel");
 assert.equal(design.formatId, "14x21cm", "ajuste da seção deve prevalecer sobre o do livro");
 assert.equal(design.widthMm, 140);
@@ -24,6 +30,26 @@ assert.throws(() => resolveDesign(template, { marginsMm: { left: 2 } }), /invál
 assert.throws(() => resolveDesign(template, { typography: { family: "Georgia; body { color: red }" } }), /inválido/);
 const a5OnlyTemplate = { ...template, manifest: { ...manifest, supportedFormats: manifest.supportedFormats.filter((formatId) => formatId === "A5") } };
 assert.throws(() => resolveDesign(a5OnlyTemplate, {}, { formatId: "A4" }), /não oferece suporte/);
+
+const capPolicyHtml = renderPublicationSection({
+  id: "cap-policy",
+  type: "CHAPTER",
+  title: "Política da capitular",
+  position: 0,
+  content: { type: "doc", content: [
+    { type: "paragraph", content: [{ type: "text", text: "— Diálogo sem capitular" }] },
+    { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "Citação sem capitular" }] }] },
+    { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Lista sem capitular" }] }] }] },
+    { type: "paragraph", content: [{ type: "text", text: "Narrativa com a primeira capitular" }] },
+    { type: "paragraph", content: [{ type: "footnote", attrs: { text: "Nota escapada <script>alert(1)</script>" } }] },
+  ] },
+});
+assert.equal((capPolicyHtml.match(/class="chapter-opening-paragraph"/g) ?? []).length, 1);
+assert.match(capPolicyHtml, /class="dialogue">— Diálogo sem capitular/);
+assert.match(capPolicyHtml, /<blockquote><p>Citação sem capitular<\/p><\/blockquote>/);
+assert.match(capPolicyHtml, /<ul><li><p>Lista sem capitular<\/p><\/li><\/ul>/);
+assert.match(capPolicyHtml, /Nota escapada &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+assert.doesNotMatch(capPolicyHtml, /<script>/);
 
 const document = {
   type: "doc",
@@ -58,15 +84,17 @@ assert.match(html, /Autora &#39;Teste&#39;/);
 assert.match(html, /<nav id="table-of-contents" class="table-of-contents"/);
 assert.match(html, /href="#chapter-1">Capítulo &amp; Um<\/a>/);
 assert.match(html, /<section class="book-section chapter" id="chapter-1"/);
+assert.match(html, /class="chapter-opening-paragraph"/);
 assert.match(html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
 assert.match(html, /<a href="https:\/\/example\.test\/path\?a=1&amp;b=2" rel="noopener noreferrer"><u><code><s><em><strong>/);
 assert.doesNotMatch(html, /Comentário editorial privado/);
-assert.match(html, /role="doc-endnotes"/);
-assert.match(html, /Nota de rodapé incluída\./);
+assert.doesNotMatch(html, /doc-endnotes|footnotes/);
+assert.match(html, /<span class="footnote" role="doc-footnote">Nota de rodapé incluída\.<\/span>/);
 assert.match(html, /<ol start="3">/);
 assert.match(html, /<br>/);
 assert.match(html, /<hr>/);
 assert.match(html, /class="scene-break"/);
+assert.match(html, /class="scene-break"[^>]*>\* \* \*<\/p>/);
 assert.match(html, /<img src="https:\/\/images\.example\.test\/capa\.png" alt="Capa &amp; imagem" referrerpolicy="no-referrer">/);
 assert.doesNotMatch(html, /<script\b/i);
 const legacyHtml = compileBookToHtml({
@@ -95,6 +123,10 @@ if (css.success) {
   assert.match(css.css, /target-counter\(attr\(href\), page\)/);
   assert.match(css.css, /widows: 2; orphans: 2/);
   assert.match(css.css, /@page chapter/);
+  assert.match(css.css, /float: footnote/);
+  assert.match(css.css, /::footnote-call/);
+  assert.match(css.css, /::footnote-marker/);
+  assert.match(css.css, /@media screen[\s\S]*\[nota:/);
 }
 
 process.stdout.write("✓ compilador seguro, seções geradas e resolução de design em camadas\n");

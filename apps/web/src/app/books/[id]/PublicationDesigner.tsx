@@ -10,10 +10,10 @@ type Props = {
   initialDesign: BookDesignSelection;
   initialResolvedDesign: ResolvedDesign;
   templates: TemplateAsset[];
-  previewHtml: string;
+  previewSectionHtml: string;
 };
 
-export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesign, templates, previewHtml }: Props) {
+export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesign, templates, previewSectionHtml }: Props) {
   const [templateId, setTemplateId] = useState<string>(initialDesign.templateId);
   const [formatId, setFormatId] = useState<string>(initialDesign.formatId);
   const [saving, setSaving] = useState(false);
@@ -34,9 +34,9 @@ export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesi
     const scale = Math.min(1, 400 / (format.widthMm * 96 / 25.4));
     const cssPerScreenOnly = `@media screen { body { margin: 0; padding: 16px 0; background: #eeece5; } .preview-page { margin: 0 auto; transform: scale(${scale}); transform-origin: top center; box-shadow: 0 3px 18px #0002; } }`;
     const fontBase = typeof window === "undefined" ? "/templates/" : `${window.location.origin}/templates/`;
-    const srcDoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${fontBase}"><style>${css.css}\n${cssPerScreenOnly}</style></head><body data-format-id="${format.id}" data-width-mm="${format.widthMm}" data-height-mm="${format.heightMm}"><article class="book-preview preview-page">${previewHtml}</article></body></html>`;
+    const srcDoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${fontBase}"><style>${css.css}\n${cssPerScreenOnly}</style></head><body data-format-id="${format.id}" data-width-mm="${format.widthMm}" data-height-mm="${format.heightMm}"><main class="book-publication preview-page">${previewSectionHtml}</main></body></html>`;
     return { success: true as const, srcDoc, scale };
-  }, [format, previewHtml, resolvedDesign, template]);
+  }, [format, previewSectionHtml, resolvedDesign, template]);
 
   async function saveDesign() {
     setSaving(true);
@@ -89,7 +89,7 @@ export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesi
         {format && <div className="publication-preview" data-testid="publication-preview" data-template-id={template?.manifest.id} data-format-id={format.id} data-width-mm={format.widthMm} data-height-mm={format.heightMm}>
           {preview.success ? <iframe title={`Prévia ${template?.manifest.name} em ${format.label}`} sandbox="" srcDoc={preview.srcDoc} style={{ height: `${Math.round(format.heightMm * 96 / 25.4 * preview.scale + 32)}px` }} /> : <p role="alert">{preview.error}</p>}
         </div>}
-        <p className="preview-limitation">Prévia de um trecho em página única. Não simula paginação, quebras finais, cabeçalhos ou rodapés do Vivliostyle.</p>
+        <p className="preview-limitation">Prévia de um trecho em página única. Não simula paginação, quebras finais, cabeçalhos ou rodapés do Vivliostyle; notas de rodapé aparecem junto ao texto e no PDF serão movidas para o pé da página.</p>
       </div>
     </div>
   </section>;

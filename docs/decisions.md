@@ -47,3 +47,11 @@
 **Decisão:** toda importação passa por um pipeline com tela de revisão antes de aplicar o conteúdo. PDF é tratado como conversão de melhor esforço.
 
 **Motivo:** permitir que o autor confira e corrija a estrutura inferida antes de persistir o resultado.
+
+## 7. Snapshot de design e compatibilidade de versão
+
+**Contexto:** o design salvo no livro passou a incluir o CSS do tema resolvido, e essa representação evoluiu para `schemaVersion` 2.
+
+**Decisão:** snapshots `schemaVersion` 1 são re-resolvidos do catálogo atual durante a leitura, sem migration e sem escrita no banco. A exportação e a prévia usam o mesmo design resolvido.
+
+**Motivo:** atualizar a forma do design sem alterar dados de desenvolvimento nem manter CSS antigo concorrendo com o tema atual. Nenhum PDF de usuário foi gerado com `schemaVersion` 1.

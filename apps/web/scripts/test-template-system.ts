@@ -7,8 +7,8 @@ import {
   parseTemplateManifest,
 } from "@bookmaker/book-schema";
 import { loadTemplateCatalog } from "../src/server/templates/catalog";
-import { renderManuscriptPreview } from "../src/server/books/preview-renderer";
-import { compileBookToHtml } from "@bookmaker/publication-engine";
+import { readResolvedBookDesign } from "../src/server/books/resolved-design";
+import { compileBookToHtml, renderPublicationSection } from "@bookmaker/publication-engine";
 
 const manifest = {
   id: "classic-novel",
@@ -35,7 +35,7 @@ assert.deepEqual(BOOK_FORMATS.map(({ id, widthMm, heightMm }) => [id, widthMm, h
 ]);
 assert.deepEqual(BOOK_TEMPLATE_IDS, ["classic-novel", "modern-novel", "classic-horror"]);
 
-const generated = buildPrintCss({ templateId: "classic-novel", formatId: "A5", marginsMm: manifest.defaultMarginsMm.A5 }, manifest, ".book-preview p { text-align: justify; }");
+const generated = buildPrintCss({ templateId: "classic-novel", formatId: "A5", marginsMm: manifest.defaultMarginsMm.A5 }, manifest, ".book-publication p { text-align: justify; }");
 assert.equal(generated.success, true);
 if (generated.success) {
   assert.match(generated.css, /size:\s*148mm\s+210mm/);
@@ -48,7 +48,7 @@ assert.equal(buildPrintCss({ templateId: "classic-novel;body{color:red}", format
 assert.equal(buildPrintCss({ templateId: "classic-novel", formatId: "A5", marginsMm: { ...manifest.defaultMarginsMm.A5, left: 3 } }, manifest, "").success, false);
 assert.equal(buildPrintCss({ templateId: "classic-novel", formatId: "A5", marginsMm: { ...manifest.defaultMarginsMm.A5, left: "3mm;body{color:red}" } }, manifest, "").success, false);
 assert.equal(buildPrintCss({ templateId: "classic-novel", formatId: "A5;body{color:red}", marginsMm: manifest.defaultMarginsMm.A5 }, manifest, "").success, false);
-const safePreview = renderManuscriptPreview({ type: "doc", content: [
+const safePreview = renderPublicationSection({ id: "preview-chapter", type: "CHAPTER", title: "Prévia", position: 0, content: { type: "doc", content: [
   { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Capítulo" }] },
   { type: "paragraph", content: [{ type: "text", text: "— Olá <script>" }] },
   { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "Citação" }] }] },
@@ -57,7 +57,8 @@ const safePreview = renderManuscriptPreview({ type: "doc", content: [
   { type: "image", attrs: { src: "https://example.test/capa.png", alt: "Capa" } },
   { type: "footnote", attrs: { text: "Nota" } },
   { type: "paragraph", content: [{ type: "text", text: "perigoso", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] },
-] });
+] } }, "tolerant");
+assert.match(safePreview, /class="book-section chapter"/);
 assert.match(safePreview, /<h2>Capítulo<\/h2>/);
 assert.match(safePreview, /class="dialogue"/);
 assert.match(safePreview, /&lt;script&gt;/);
@@ -68,20 +69,30 @@ assert.match(safePreview, /class="scene-break"/);
 assert.match(safePreview, /<img src="https:\/\/example\.test\/capa\.png"/);
 assert.match(safePreview, /class="footnote"/);
 assert.doesNotMatch(safePreview, /href="javascript:/);
+assert.doesNotMatch(safePreview, /nota editorial privada|editorial-note/i);
 
 async function testCatalog() {
   const catalog = await loadTemplateCatalog();
+  const staleV1 = await readResolvedBookDesign({ templateId: "classic-novel", formatId: "A5" }, {
+    schemaVersion: 1,
+    resolvedDesign: { schemaVersion: 1, templateId: "classic-novel", formatId: "A5", themeCss: ".book-preview { color: red; }" },
+  });
+  assert.equal(staleV1.schemaVersion, 2);
+  assert.ok(staleV1.themeCss.includes(".book-publication"));
+  assert.doesNotMatch(staleV1.themeCss, /\.book-preview/);
   assert.equal(catalog.length, 3);
   assert.deepEqual(catalog.map(({ manifest: item }) => item.id), BOOK_TEMPLATE_IDS);
   for (const { themeCss } of catalog) {
-    for (const selector of [".book-preview p", ".book-preview h1", "blockquote", "ul", "ol", ".dialogue", ".scene-break", "img", ".footnote"]) {
+    for (const selector of [".book-publication p", ".book-publication h1", "blockquote", "ul", "ol", ".dialogue", ".scene-break", "img", ".footnote"]) {
       assert.ok(themeCss.includes(selector), `CSS deve tratar ${selector}`);
     }
+    assert.doesNotMatch(themeCss, /font-family\s*:|font-size\s*:|line-height\s*:|text-align\s*:/, "tipografia deve vir do design resolvido");
+    assert.doesNotMatch(themeCss, /Georgia|Arial|Helvetica|Palatino|Courier|Times|serif|monospace/i, "temas não podem depender de fontes do sistema");
   }
   assert.equal(new Set(catalog.map(({ themeCss }) => themeCss)).size, 3, "os três templates devem ter estilos diferentes");
 
   const parityDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "— Diálogo de prova" }] }] };
-  const previewHtml = renderManuscriptPreview(parityDocument);
+  const previewHtml = renderPublicationSection({ id: "chapter-1", type: "CHAPTER", title: "Capítulo", position: 0, content: parityDocument }, "tolerant");
   const compiledHtml = compileBookToHtml({
     title: "Prova de paridade", author: "Autora", language: "pt-BR",
     sections: [{ id: "chapter", type: "CHAPTER", title: "Capítulo", position: 0, content: parityDocument }],
