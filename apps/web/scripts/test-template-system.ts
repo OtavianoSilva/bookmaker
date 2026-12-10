@@ -8,6 +8,7 @@ import {
 } from "@bookmaker/book-schema";
 import { loadTemplateCatalog } from "../src/server/templates/catalog";
 import { renderManuscriptPreview } from "../src/server/books/preview-renderer";
+import { compileBookToHtml } from "@bookmaker/publication-engine";
 
 const manifest = {
   id: "classic-novel",
@@ -78,6 +79,19 @@ async function testCatalog() {
     }
   }
   assert.equal(new Set(catalog.map(({ themeCss }) => themeCss)).size, 3, "os três templates devem ter estilos diferentes");
+
+  const parityDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "— Diálogo de prova" }] }] };
+  const previewHtml = renderManuscriptPreview(parityDocument);
+  const compiledHtml = compileBookToHtml({
+    title: "Prova de paridade", author: "Autora", language: "pt-BR",
+    sections: [{ id: "chapter", type: "CHAPTER", title: "Capítulo", position: 0, content: parityDocument }],
+  });
+  const regressions: string[] = [];
+  for (const { manifest: item, themeCss } of catalog) {
+    if (!themeCss.includes(".book-publication")) regressions.push(`${item.id}: tema não seleciona a raiz do HTML compilado`);
+  }
+  if (!compiledHtml.includes(previewHtml)) regressions.push("prévia e compilador geram HTML diferente para o mesmo documento");
+  assert.deepEqual(regressions, [], regressions.join("; "));
   process.stdout.write("✓ manifestos, formatos físicos e geração segura de CSS\n");
 }
 
