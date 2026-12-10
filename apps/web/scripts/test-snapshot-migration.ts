@@ -38,13 +38,15 @@ try {
     const sectionRevision = await readFile(path.join(workspaceDirectory, "apps/web/prisma/migrations/20261208000000_section_revision/migration.sql"), "utf8");
     await database.query(initial);
     await database.query(sectionRevision);
-    await database.query('INSERT INTO "User" ("id", "email", "displayName") VALUES ($1, $2, $3)', ["migration-test-user", "autora@bookmaker.local", "Autora"]);
-    await database.query('INSERT INTO "Book" ("id", "ownerId", "title", "author", "updatedAt") VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)', ["migration-test-book", "migration-test-user", "Livro de migração", "Autora"]);
-    const oldSnapshot = [{ id: "migration-test-section", type: "CHAPTER", title: "Capítulo legado", position: 0, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto legado" }] }] } }];
-    await database.query('INSERT INTO "ManuscriptSnapshot" ("id", "bookId", "revision", "content") VALUES ($1, $2, $3, $4::jsonb)', ["migration-test-snapshot", "migration-test-book", 1, JSON.stringify(oldSnapshot)]);
-    await database.query('INSERT INTO "ExportJob" ("id", "bookId", "themeId", "trimSize") VALUES ($1, $2, $3, $4)', ["migration-test-export", "migration-test-book", "classic-novel", "A5"]);
     process.stdout.write("Seeded a pre-migration snapshot in the isolated upgrade database.\n");
   }
+
+  // Keep the persistent _test database usable after interrupted or older test runs.
+  await database.query('INSERT INTO "User" ("id", "email", "displayName") VALUES ($1, $2, $3) ON CONFLICT ("id") DO NOTHING', ["migration-test-user", "autora@bookmaker.local", "Autora"]);
+  await database.query('INSERT INTO "Book" ("id", "ownerId", "title", "author", "updatedAt") VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP) ON CONFLICT ("id") DO NOTHING', ["migration-test-book", "migration-test-user", "Livro de migração", "Autora"]);
+  const oldSnapshot = [{ id: "migration-test-section", type: "CHAPTER", title: "Capítulo legado", position: 0, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto legado" }] }] } }];
+  await database.query('INSERT INTO "ManuscriptSnapshot" ("id", "bookId", "revision", "content") VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT ("id") DO NOTHING', ["migration-test-snapshot", "migration-test-book", 1, JSON.stringify(oldSnapshot)]);
+  await database.query('INSERT INTO "ExportJob" ("id", "bookId", "themeId", "trimSize") VALUES ($1, $2, $3, $4) ON CONFLICT ("id") DO NOTHING', ["migration-test-export", "migration-test-book", "classic-novel", "A5"]);
 
   const kindType = await database.query<{ exists: boolean }>("SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'SnapshotKind') AS exists");
   if (!kindType.rows[0]?.exists) {

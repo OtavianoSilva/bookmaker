@@ -1,6 +1,6 @@
-import { spawn, execFile, type ChildProcess } from "node:child_process";
-import { promisify } from "node:util";
+import { execFile, spawn } from "node:child_process";
 import path from "node:path";
+import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 export const VIVLIOSTYLE_VERSION = "11.6.0";
@@ -49,7 +49,7 @@ export function createVivliostyleRunner(options: { cliPath: string; nodePath?: s
       const timer = setTimeout(() => {
         void (options.terminateProcess ?? terminateTree)(child.pid).finally(() => finish(Object.assign(new Error("Vivliostyle timed out."), { code: "TIMEOUT" })));
       }, timeoutMs);
-      child.once("error", (error) => finish(Object.assign(new Error("Vivliostyle could not start."), { code: "RUNNER_START" , cause: error })));
+      child.once("error", (error) => finish(Object.assign(new Error("Vivliostyle could not start."), { code: "RUNNER_START", cause: error })));
       child.once("close", (code, signal) => {
         if (code === 0) finish();
         else finish(Object.assign(new Error("Vivliostyle failed."), { code: "VIVLIOSTYLE_FAILED", exitCode: code, signal }));
@@ -64,7 +64,7 @@ export function isInside(root: string, candidate: string): boolean {
 }
 
 function minimalEnvironment(browserPath?: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH ?? "" };
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH ?? "", NODE_ENV: "production" };
   for (const key of ["SystemRoot", "WINDIR", "COMSPEC", "TEMP", "TMP", "HOME", "LANG", "LC_ALL"]) {
     const value = process.env[key];
     if (value) env[key] = value;
