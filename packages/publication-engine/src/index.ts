@@ -153,6 +153,7 @@ body.book-publication { margin: 0; }
 .table-of-contents a::after { content: leader('.') target-counter(attr(href), page); }
 .book-section.chapter { page: chapter; break-before: page; counter-reset: footnote; }
 .book-section.part { break-before: page; }
+.book-section.copyright, .book-section.dedication, .book-section.epigraph, .book-section.epilogue, .book-section.acknowledgments, .book-section.about-author, .book-section.appendix { break-before: page; }
  .book-publication .footnote { float: footnote; footnote-policy: keep; font-family: ${family}; font-size: .85em; line-height: var(--book-line-height); }
 .book-publication .footnote::footnote-call { content: counter(footnote); font-family: ${family}; font-size: .75em; vertical-align: super; }
 .book-publication .footnote::footnote-marker { content: counter(footnote) ". "; font-family: ${family}; list-style-position: outside; }

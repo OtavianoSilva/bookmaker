@@ -41,11 +41,18 @@ function sampleBook(title: string) {
     sections: [
       { id: "title", type: "TITLE_PAGE", title: "Folha de rosto", position: 0, content: { type: "doc", content: [] } },
       { id: "toc", type: "TABLE_OF_CONTENTS", title: "Sumário", position: 1, content: { type: "doc", content: [] } },
+      ...["COPYRIGHT", "DEDICATION", "EPIGRAPH", "EPILOGUE", "ACKNOWLEDGMENTS", "ABOUT_AUTHOR", "APPENDIX"].map((type, index) => ({
+        id: `extra-${type.toLowerCase()}`, type, title: `Seção de prova ${type}`, position: index + 2,
+        content: { type: "doc", content: [{ type: "paragraph", content: [
+          { type: "text", text: `Texto de prova ${type}.` },
+          ...(type === "EPILOGUE" ? [{ type: "footnote", attrs: { text: "Nota fora de capítulo para verificar reinício." } }] : []),
+        ] }] },
+      })),
       ...Array.from({ length: 4 }, (_, index) => ({
         id: `chapter-${index + 1}`,
         type: "CHAPTER",
         title: `Capítulo ${index + 1}`,
-        position: index + 2,
+        position: index + 9,
         content: {
           type: "doc",
           content: [
@@ -164,6 +171,10 @@ try {
       assert.doesNotMatch(pdfFontNames.join(" "), /Arial|Helvetica|Times|Palatino|Georgia/i, `${templateId}/${formatId}: fonte de sistema detectada; famílias no PDF.js: ${[...renderedFontFamilies].join(", ")}`);
       const normalizedPageTexts = pageTexts.map(normalizePdfText);
       const completeText = normalizedPageTexts.join(" ");
+      const sectionTitles = ["COPYRIGHT", "DEDICATION", "EPIGRAPH", "EPILOGUE", "ACKNOWLEDGMENTS", "ABOUT_AUTHOR", "APPENDIX"];
+      const sectionPages = sectionTitles.map((type) => normalizedPageTexts.findIndex((text) => text.toLocaleLowerCase("pt-BR").includes(`seção de prova ${type.toLocaleLowerCase("pt-BR")}`)));
+      assert.ok(sectionPages.every((page) => page >= 0), `${templateId}/${formatId}: todas as seções de prova devem aparecer`);
+      assert.equal(new Set(sectionPages).size, sectionPages.length, `${templateId}/${formatId}: cada seção não capitular deve começar em página própria; páginas=${sectionPages.join(",")}`);
       assert.ok(/\*\s+\*\s+\*/.test(completeText), `${templateId}/${formatId}: o separador precisa aparecer visualmente no PDF; trechos: ${pageTexts.filter((text) => text.includes("*")).join(" | ")}`);
       assert.ok(!completeText.includes(privateNoteText), `${templateId}/${formatId}: nota editorial privada apareceu no PDF`);
       for (const [callText, noteText] of [["A nota acompanha esta chamada", footnoteText], ["A segunda chamada acompanha esta outra fala", secondFootnoteText]]) {
@@ -178,6 +189,11 @@ try {
         const footnoteMarker = pageItems[notePage]!.find(({ str, y }) => /^1\.?$/.test(str.trim()) && Math.abs(y - noteTextItem.y) < 4);
         assert.ok(footnoteMarker, `${templateId}/${formatId}: a numeração deve reiniciar em 1 no início de cada capítulo`);
       }
+      const outsideCallPage = normalizedPageTexts.findIndex((text) => text.includes("Texto de prova EPILOGUE"));
+      const outsideNotePage = normalizedPageTexts.findIndex((text) => text.includes("Nota fora de capítulo"));
+      assert.equal(outsideNotePage, outsideCallPage, `${templateId}/${formatId}: nota fora de capítulo deve ficar na página da chamada`);
+      const outsideNoteItem = pageItems[outsideNotePage]?.find(({ str }) => str.includes("Nota fora"));
+      assert.ok(pageItems[outsideNotePage]?.some(({ str, y }) => /^1\.?$/.test(str.trim()) && Math.abs(y - (outsideNoteItem?.y ?? 0)) < 4), `${templateId}/${formatId}: nota fora de capítulo deve iniciar em 1`);
 
       const tocPageIndex = pageTexts.findIndex((text) => /sumário/i.test(text));
       assert.ok(tocPageIndex >= 0, `${templateId}/${formatId}: sumário ausente`);
