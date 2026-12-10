@@ -39,9 +39,11 @@ await new Promise<void>((resolve, reject) => portProbe.close((error) => error ? 
 
 const baseUrl = `http://127.0.0.1:${port}`;
 const nextCli = path.join(appDirectory, "node_modules", "next", "dist", "bin", "next");
+const serverEnvironment = { ...process.env };
+delete serverEnvironment.NODE_OPTIONS;
 const server = spawn(process.execPath, [nextCli, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
   cwd: appDirectory,
-  env: process.env,
+  env: serverEnvironment,
   stdio: ["ignore", "pipe", "pipe"],
   windowsHide: true,
 });

@@ -19,7 +19,7 @@
     "test:templates": "tsx scripts/test-template-system.ts",
     "test:prisma-errors": "tsx scripts/test-prisma-errors.ts",
     "test:unit": "pnpm test:schema && pnpm test:snapshot-policy && pnpm test:normalizer && pnpm test:prisma-errors && pnpm test:templates && pnpm test:architecture && pnpm test:authorization && pnpm test:migration-status && pnpm test:local-bindings",
-    "test:integration": "tsx scripts/test-snapshot-migration.ts",
+    "test:integration": "tsx scripts/test-snapshot-migration.ts && tsx scripts/test-export-service.ts",
     "test:e2e": "tsx scripts/test-book-flows.ts",
     "playwright:install": "playwright install --with-deps chromium",
     "audit:documents": "tsx scripts/audit-documents.ts",

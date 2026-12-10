@@ -47,6 +47,7 @@ try {
   const oldSnapshot = [{ id: "migration-test-section", type: "CHAPTER", title: "Capítulo legado", position: 0, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto legado" }] }] } }];
   await database.query('INSERT INTO "ManuscriptSnapshot" ("id", "bookId", "revision", "content") VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT ("id") DO NOTHING', ["migration-test-snapshot", "migration-test-book", 1, JSON.stringify(oldSnapshot)]);
   await database.query('INSERT INTO "ExportJob" ("id", "bookId", "themeId", "trimSize") VALUES ($1, $2, $3, $4) ON CONFLICT ("id") DO NOTHING', ["migration-test-export", "migration-test-book", "classic-novel", "A5"]);
+  await database.query('UPDATE "ExportJob" SET "status" = $2, "format" = $3, "themeId" = $4, "trimSize" = $5, "outputSize" = NULL, "resolvedDesign" = NULL WHERE "id" = $1', ["migration-test-export", "QUEUED", "pdf", "classic-novel", "A5"]);
 
   const kindType = await database.query<{ exists: boolean }>("SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'SnapshotKind') AS exists");
   if (!kindType.rows[0]?.exists) {
@@ -56,6 +57,11 @@ try {
   const exportColumns = await database.query<{ exists: boolean }>("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ExportJob' AND column_name = 'resolvedDesign') AS exists");
   if (!exportColumns.rows[0]?.exists) {
     const migration = await readFile(path.join(workspaceDirectory, "apps/web/prisma/migrations/20261210000000_export_job_execution/migration.sql"), "utf8");
+    await database.query(migration);
+  }
+  const queueGate = await database.query<{ exists: boolean }>("SELECT to_regclass('public.\"ExportQueueGate\"') IS NOT NULL AS exists");
+  if (!queueGate.rows[0]?.exists) {
+    const migration = await readFile(path.join(workspaceDirectory, "apps/web/prisma/migrations/20261210010000_export_queue_package/migration.sql"), "utf8");
     await database.query(migration);
   }
   const preserved = await database.query<{ kind: string; label: string | null; content: unknown }>('SELECT "kind"::text AS kind, "label", "content" FROM "ManuscriptSnapshot" WHERE "id" = $1', ["migration-test-snapshot"]);
@@ -68,6 +74,8 @@ try {
   assert.equal(oldExport.rows[0]?.themeId, "classic-novel");
   assert.equal(oldExport.rows[0]?.outputSize, null);
   assert.equal(oldExport.rows[0]?.resolvedDesign, null);
+  const hashColumn = await database.query<{ exists: boolean }>("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ExportJob' AND column_name = 'contentHash') AS exists");
+  assert.equal(hashColumn.rows[0]?.exists, true);
 } finally {
   await database.end();
 }
@@ -81,9 +89,11 @@ const port = (portProbe.address() as AddressInfo).port;
 await new Promise<void>((resolve, reject) => portProbe.close((error) => error ? reject(error) : resolve()));
 const baseUrl = `http://127.0.0.1:${port}`;
 const nextCli = path.join(appDirectory, "node_modules", "next", "dist", "bin", "next");
+const serverEnvironment: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: upgradeUrl.toString() };
+delete serverEnvironment.NODE_OPTIONS;
 const server = spawn(process.execPath, [nextCli, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
   cwd: appDirectory,
-  env: { ...process.env, DATABASE_URL: upgradeUrl.toString() },
+  env: serverEnvironment,
   stdio: ["ignore", "pipe", "pipe"],
   windowsHide: true,
 });

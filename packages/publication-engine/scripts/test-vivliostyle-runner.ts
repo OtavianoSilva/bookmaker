@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { createVivliostyleRunner } from "../src/vivliostyle-runner";
 
 const cwd = path.resolve("runner-test");
@@ -33,4 +34,16 @@ const timeoutRunner = createVivliostyleRunner({
 });
 await assert.rejects(timeoutRunner({ inputFile: path.join(cwd, "book.html"), outputFile: path.join(cwd, "book.pdf"), cwd, timeoutMs: 1_000 }), (error: Error & { code?: string }) => error.code === "TIMEOUT");
 assert.equal(terminated, true, "timeout must terminate the process tree");
-process.stdout.write("✓ runner arguments are explicit and timeout terminates the process tree\n");
+
+const failedChild = new EventEmitter() as EventEmitter & { pid: number; stderr: PassThrough };
+failedChild.pid = 654;
+failedChild.stderr = new PassThrough();
+const failedRunner = createVivliostyleRunner({
+  cliPath: path.join(cwd, "cli.js"),
+  spawnProcess: (() => failedChild) as never,
+});
+const failedRun = failedRunner({ inputFile: path.join(cwd, "book.html"), outputFile: path.join(cwd, "book.pdf"), cwd, timeoutMs: 2_000 });
+failedChild.stderr.write("diagnóstico curto");
+failedChild.emit("close", 1, null);
+await assert.rejects(failedRun, (error: Error & { code?: string; stderrTail?: string }) => error.code === "VIVLIOSTYLE_FAILED" && error.stderrTail === "diagnóstico curto");
+process.stdout.write("✓ runner usa argumentos separados, limita stderr e cobre timeout/falha do processo\n");
