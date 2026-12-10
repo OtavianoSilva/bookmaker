@@ -47,7 +47,7 @@ try {
   const oldSnapshot = [{ id: "migration-test-section", type: "CHAPTER", title: "Capítulo legado", position: 0, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto legado" }] }] } }];
   await database.query('INSERT INTO "ManuscriptSnapshot" ("id", "bookId", "revision", "content") VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT ("id") DO NOTHING', ["migration-test-snapshot", "migration-test-book", 1, JSON.stringify(oldSnapshot)]);
   await database.query('INSERT INTO "ExportJob" ("id", "bookId", "themeId", "trimSize") VALUES ($1, $2, $3, $4) ON CONFLICT ("id") DO NOTHING', ["migration-test-export", "migration-test-book", "classic-novel", "A5"]);
-  await database.query('UPDATE "ExportJob" SET "status" = $2, "format" = $3, "themeId" = $4, "trimSize" = $5, "outputSize" = NULL, "resolvedDesign" = NULL WHERE "id" = $1', ["migration-test-export", "QUEUED", "pdf", "classic-novel", "A5"]);
+  await database.query('UPDATE "ExportJob" SET "status" = $2, "format" = $3, "themeId" = $4, "trimSize" = $5 WHERE "id" = $1', ["migration-test-export", "QUEUED", "pdf", "classic-novel", "A5"]);
 
   const kindType = await database.query<{ exists: boolean }>("SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'SnapshotKind') AS exists");
   if (!kindType.rows[0]?.exists) {
