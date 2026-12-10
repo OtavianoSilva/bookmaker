@@ -12,6 +12,7 @@ import {
   type TemplateManifest,
 } from "@bookmaker/book-schema";
 import { z } from "zod";
+export { createVivliostyleRunner, VIVLIOSTYLE_VERSION, type VivliostyleRun, type VivliostyleRunner } from "./vivliostyle-runner";
 
 const TypographySchema = z.object({
   family: z.string().min(1).max(100).regex(/^[A-Za-z0-9 ,"'-]+$/),

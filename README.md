@@ -88,6 +88,8 @@ Os manifestos e CSS editoriais ficam em `templates/`; o schema Zod de `packages/
 
 Os três templates empacotam fontes WOFF2 OFL 1.1 em `templates/fonts/`; pesos 400 e 700 incluem regular e itálico, nos subconjuntos latin e latin-ext. `templates/fonts/LICENSES.md` registra as famílias e licenças. O gerador compartilhado de CSS referencia os arquivos por caminhos relativos ao pacote; o preview resolve esses mesmos caminhos pelo endpoint local de fontes.
 
+O runner Vivliostyle aceita `BOOKMAKER_BROWSER_PATH` para selecionar o executável Chromium/Chrome instalado. Sem essa variável, o Vivliostyle usa o navegador disponível em seu ambiente/cache. A CLI é invocada como processo externo com versão fixada em 11.6.0.
+
 A prévia compartilha o CSS de impressão e as dimensões físicas, e mostra um trecho em uma página. Ela não pagina o manuscrito, não promete quebras finais e não simula cabeçalhos ou rodapés do Vivliostyle. Isso será validado no motor de publicação e no preview paginado das etapas posteriores.
 
 O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências, execute `pnpm install` e versione o lock atualizado.
