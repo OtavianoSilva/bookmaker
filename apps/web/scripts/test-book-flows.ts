@@ -200,8 +200,15 @@ try {
   const edgePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
   browser = await chromium.launch({ headless: true, ...(existsSync(edgePath) ? { executablePath: edgePath } : {}) });
   const designPage = await browser.newPage();
-  await designPage.goto(`${baseUrl}/books/${createdBookId}`, { waitUntil: "networkidle" });
+  const exportNetworkEvents: string[] = [];
+  designPage.on("request", (request) => { if (request.url().includes("/exports")) exportNetworkEvents.push(`${request.method()} ${request.url()}`); });
+  designPage.on("response", (response) => { if (response.url().includes("/exports")) exportNetworkEvents.push(`RESPONSE ${response.status()} ${response.url()}`); });
+  designPage.on("requestfailed", (request) => { if (request.url().includes("/exports")) exportNetworkEvents.push(`FAILED ${request.failure()?.errorText ?? "unknown"}`); });
+  designPage.on("pageerror", (error) => exportNetworkEvents.push(`PAGEERROR ${error.message}`));
+  designPage.on("console", (message) => { if (message.type() === "error") exportNetworkEvents.push(`CONSOLE ${message.text()} ${JSON.stringify(message.location())}`); });
+  await designPage.goto(`${baseUrl}/books/${createdBookId}`, { waitUntil: "domcontentloaded" });
   const preview = designPage.getByTestId("publication-preview");
+  await preview.waitFor();
   assert.equal(await designPage.getByLabel("Formato físico").count(), 1, "rótulo do formato deve aparecer corretamente em português");
   const templateSummary = await designPage.locator(".template-summary").innerText();
   assert.equal(templateSummary.includes("Formatos compatíveis:") && templateSummary.includes("A4"), true, templateSummary);
@@ -212,7 +219,7 @@ try {
   await designPage.getByLabel("Template editorial").selectOption("classic-horror");
   await designPage.locator(".publication-controls .primary-button").click();
   await designPage.getByRole("status").waitFor();
-  await designPage.reload({ waitUntil: "networkidle" });
+  await designPage.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await designPage.getByLabel("Template editorial").inputValue(), "classic-horror");
   assert.equal(await designPage.locator("#format-selection").inputValue(), "A4");
   assert.equal(await preview.getAttribute("data-width-mm"), "210");
@@ -239,6 +246,43 @@ try {
   const browserSaved = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(browserSaved.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("Autosave verificado no navegador."));
   passed("debounce do editor salva alterações feitas no navegador e o PostgreSQL as recupera");
+  const directExportHistory = await jsonRequest<{ error?: string }>(`/api/books/${createdBookId}/exports`);
+  assert.equal(directExportHistory.response.status, 200, `history API: ${JSON.stringify(directExportHistory.data)}`);
+  await designPage.getByTestId("export-empty").waitFor({ timeout: 10_000 });
+  await designPage.waitForFunction(() => {
+    const button = document.querySelector<HTMLButtonElement>('[data-testid="export-request"]');
+    return button !== null && !button.disabled;
+  }, undefined, { timeout: 10_000 });
+  await designPage.bringToFront();
+  const exportButton = designPage.getByTestId("export-request");
+  await exportButton.scrollIntoViewIfNeeded();
+  const hitTarget = await exportButton.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return target?.closest('[data-testid="export-request"]') ? "export-request" : target?.outerHTML.slice(0, 180) ?? "none";
+  });
+  assert.equal(hitTarget, "export-request", `alvo no centro do botão: ${hitTarget}`);
+  const exportRequestResponse = designPage.waitForResponse((response) => response.url().includes(`/api/books/${createdBookId}/exports`) && response.request().method() === "POST");
+  await exportButton.click();
+  const exportResponse = await exportRequestResponse.catch(async (error: unknown) => {
+    const buttonState = await designPage.getByTestId("export-request").evaluate((element) => ({
+      text: element.textContent, disabled: (element as HTMLButtonElement).disabled,
+    }));
+    const panelText = await designPage.getByTestId("export-panel").innerText();
+    throw new Error(`${String(error)}\nBotão: ${JSON.stringify(buttonState)}\nPainel: ${panelText}\nExportação no navegador: ${exportNetworkEvents.join(" | ")}`);
+  });
+  assert.equal(exportResponse.status(), 202);
+  await designPage.getByTestId("export-status").filter({ hasText: "Concluída" }).waitFor({ timeout: 180_000 });
+  const downloadWait = designPage.waitForEvent("download");
+  await designPage.getByTestId("export-download").first().click();
+  const download = await downloadWait;
+  assert.equal(download.suggestedFilename(), "Fluxo-revisado.pdf");
+  const downloadStream = await download.createReadStream();
+  assert.ok(downloadStream);
+  const downloadChunks: Buffer[] = [];
+  for await (const chunk of downloadStream) downloadChunks.push(Buffer.from(chunk));
+  assert.equal(Buffer.concat(downloadChunks).subarray(0, 5).toString("ascii"), "%PDF-");
+  passed("interface acompanha a exportação real e baixa o PDF pelo navegador");
   editorPage.once("dialog", (dialog) => void dialog.accept("Ponto manual de teste"));
   await editorPage.getByRole("button", { name: "Criar ponto de restauração" }).click();
   await editorPage.getByText("Ponto de restauração criado.", { exact: true }).waitFor();

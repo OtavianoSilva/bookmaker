@@ -9,6 +9,7 @@ import { loadTemplateCatalog } from "@/server/templates/catalog";
 import { PublicationDesigner } from "./PublicationDesigner";
 import { renderPublicationSection } from "@bookmaker/publication-engine";
 import { readResolvedBookDesign } from "@/server/books/resolved-design";
+import { ExportPanel } from "./ExportPanel";
 
 export default async function BookPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -34,6 +35,7 @@ export default async function BookPage({ params }: { params: Promise<{ id: strin
     <header className="topbar"><Link href="/" className="brand"><span className="brand-mark">b.</span><span>bookmaker<small>ESCRITA & PUBLICAÇÃO</small></span></Link><Link href="/" className="back-link">← Biblioteca</Link></header>
     <section className="detail-header"><p className="eyebrow">PROJETO DO LIVRO</p><h1>{book.title}</h1><p className="detail-byline">por {book.author}</p>{book.description && <p className="detail-description">{book.description}</p>}<BookEditForm book={book} /></section>
     <PublicationDesigner bookId={book.id} initialDesign={design} initialResolvedDesign={initialResolvedDesign} templates={templates} previewSectionHtml={previewSectionHtml} />
+    <ExportPanel bookId={book.id} />
     <BookStructure bookId={book.id} initialSections={book.sections.map((section) => ({ ...section, content: section.content as { type: "doc"; content: Record<string, unknown>[] } }))} />
     <footer className="site-footer"><span>Bookmaker</span><span>Estrutura editorial</span></footer>
   </main>;

@@ -32,4 +32,12 @@ Os arquivos ficam em BOOKMAKER_EXPORT_STORAGE_DIR, relativo ao diretório de exe
 
 A migration aditiva 20261210010000_export_queue_package acrescenta contentHash, packageKey e ExportQueueGate. A migration 20261210000000_export_job_execution, já versionada antes da 5C-1, fornece os demais metadados de execução. Para aplicar migrations pendentes no banco de desenvolvimento, o autor deve conferir o status e executar pnpm --filter @bookmaker/web prisma migrate deploy. Nenhum comando de migration de desenvolvimento é executado nesta tarefa.
 
-Esta fase não fornece rotas HTTP, UI ou download; esses itens são da 5C-2.
+## API e interface de exportação (Etapa 5C-2)
+
+Na página do livro, o painel de exportação permite solicitar PDF, acompanhar QUEUED/RUNNING/SUCCEEDED/FAILED, consultar o histórico e baixar resultados. A interface atualiza a fila enquanto há um job ativo e não permite solicitações repetidas durante esse período.
+
+As rotas `GET/POST /api/books/[id]/exports`, `GET /api/books/[id]/exports/[exportId]` e `GET /api/books/[id]/exports/[exportId]/download` usam a identidade local central e verificam a posse do livro no servidor. Consultas também vinculam o job ao livro; IDs alheios respondem como não encontrados. Respostas de histórico e estado omitem chaves de armazenamento e stderr.
+
+O download aceita somente job SUCCEEDED associado ao livro autorizado. A chave de saída segue allowlist, é resolvida dentro do armazenamento controlado, e o arquivo precisa existir como arquivo regular, corresponder ao tamanho persistido e começar com a assinatura PDF. O nome do anexo deriva do título normalizado e não contém separadores de caminho ou controles. Arquivo removido pela retenção permanece no histórico, mas o download informa que não está disponível. Respostas de download são privadas e não armazenáveis em cache.
+
+Os testes de integração exercitam as rotas com o serviço e PostgreSQL reais, incluindo autorização cruzada, estados, retenção e PDF real; o E2E solicita a exportação pela interface e baixa o arquivo no navegador. A matriz de qualidade editorial do PDF (páginas, dimensões, fontes, sumário e texto integral) continua no escopo da Etapa 5D.

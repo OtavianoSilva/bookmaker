@@ -58,6 +58,23 @@ h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
 .section-title-link { min-width: 0; }
 .section-title-link:hover { color: var(--accent); }
 .detail-header { padding: 57px 0 37px; border-bottom: 1px solid var(--line); }
+.export-panel { padding: 30px 0 34px; border-bottom: 1px solid var(--line); }
+.export-panel-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 17px; }
+.export-panel-heading h2 { margin: 0; font-size: 28px; }
+.export-panel-heading .eyebrow { margin-bottom: 7px; }
+.export-request-button { width: auto; min-width: 145px; justify-content: center; margin: 0; }
+.export-empty { margin: 0; padding: 20px; color: var(--muted); background: #f0eee8; font-size: 12px; }
+.export-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.export-item { display: flex; min-height: 62px; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.export-item-main { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 11px; }
+.export-state { padding: 5px 8px; background: #eeece5; color: #56564e; font-size: 10px; }
+.export-state-running, .export-state-queued { background: #f1ead8; color: #765e31; }
+.export-state-succeeded { background: #e6ece2; color: #41523c; }
+.export-state-failed { background: #f4e7e2; color: #813f32; }
+.export-message { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.export-error { margin: 0 0 14px; padding: 10px 12px; color: #813f32; background: #f4e7e2; }
+.export-download { color: var(--accent); font-size: 11px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.export-download:hover { color: #303c2b; }
 .detail-header h1 { margin: 0 0 9px; font-size: clamp(38px, 5vw, 58px); letter-spacing: -.04em; }
 .detail-byline { margin: 0; color: var(--muted); font: 16px Georgia, serif; }
 .detail-description { max-width: 580px; margin: 18px 0 0; color: var(--muted); line-height: 1.7; }

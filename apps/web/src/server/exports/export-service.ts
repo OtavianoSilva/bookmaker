@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BookDesignSelectionSchema } from "@bookmaker/book-schema";
 import { ResolvedDesignSchema, listPublicationFontAssets } from "@bookmaker/publication-engine";
@@ -41,6 +41,47 @@ export function resolveStorageKey(base: string, key: string): string {
   const result = path.resolve(base, ...key.split("/")), relative = path.relative(path.resolve(base), result);
   if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) throw new Error("Caminho fora do armazenamento controlado.");
   return result;
+}
+
+export async function readCompletedExportPdf(bookId: string, jobId: string) {
+  const job = await prisma.exportJob.findFirst({
+    where: { id: jobId, bookId },
+    select: { status: true, outputKey: true, outputSize: true },
+  });
+  if (!job) throw new ExportServiceError("EXPORT_NOT_FOUND", "Exportação não encontrada.");
+  if (job.status !== "SUCCEEDED" || !job.outputKey) {
+    throw new ExportServiceError("EXPORT_NOT_READY", "A exportação ainda não está concluída.");
+  }
+  if (!/^pdf\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/i.test(job.outputKey)) {
+    throw new ExportServiceError("EXPORT_FILE_INVALID", "O arquivo PDF não pôde ser validado.");
+  }
+
+  let filePath: string;
+  try {
+    const storageRoot = await realpath(root());
+    filePath = resolveStorageKey(storageRoot, job.outputKey);
+    const resolvedFile = await realpath(filePath);
+    const relative = path.relative(storageRoot, resolvedFile);
+    if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
+      throw new ExportServiceError("EXPORT_FILE_INVALID", "O arquivo PDF não pôde ser validado.");
+    }
+    filePath = resolvedFile;
+    const fileInfo = await stat(filePath);
+    if (!fileInfo.isFile() || fileInfo.size <= 0 || fileInfo.size !== job.outputSize) {
+      throw new ExportServiceError("EXPORT_FILE_INVALID", "O arquivo PDF não pôde ser validado.");
+    }
+    const bytes = await readFile(filePath);
+    if (bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      throw new ExportServiceError("EXPORT_FILE_INVALID", "O arquivo PDF não pôde ser validado.");
+    }
+    return bytes;
+  } catch (error) {
+    if (error instanceof ExportServiceError) throw error;
+    if (error && typeof error === "object" && "code" in error && ["ENOENT", "ENOTDIR"].includes(String(error.code))) {
+      throw new ExportServiceError("EXPORT_FILE_MISSING", "O arquivo PDF não está mais disponível.");
+    }
+    throw new ExportServiceError("EXPORT_FILE_INVALID", "O arquivo PDF não pôde ser validado.");
+  }
 }
 const allowedPrevious: Record<ExportStatus, ExportStatus[]> = { QUEUED: [], RUNNING: ["QUEUED"], SUCCEEDED: ["RUNNING"], FAILED: ["QUEUED", "RUNNING"] };
 export async function transitionExportJob(jobId: string, expected: ExportStatus, next: ExportStatus, data: Record<string, unknown> = {}): Promise<boolean> {
