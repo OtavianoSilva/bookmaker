@@ -131,6 +131,8 @@ model ExportJob {
   themeId     String
   trimSize    String
   resolvedDesign Json?
+  contentHash String?
+  packageKey String?
   revision    Int?
   createdAt   DateTime     @default(now())
   startedAt   DateTime?
@@ -144,6 +146,12 @@ model ExportJob {
   errorLog    String?
 
   @@index([bookId, createdAt])
+}
+
+model ExportQueueGate {
+  id Int @id
+  runningJobId String?
+  updatedAt DateTime @updatedAt
 }
 
 

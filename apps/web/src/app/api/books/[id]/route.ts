@@ -3,6 +3,7 @@ import { BookInputSchema } from "@bookmaker/book-schema";
 import { validateBookDocument } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { requireOwnedBook } from "@/server/books/access";
+import { removeExportFileKeys } from "@/server/exports/export-service";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -29,6 +30,9 @@ export async function DELETE(_request: Request, { params }: Context) {
   const { id } = await params;
   const access = await requireOwnedBook(id);
   if (!access) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  const exports = await prisma.exportJob.findMany({ where: { bookId: id }, select: { packageKey: true, outputKey: true } });
   const result = await prisma.book.deleteMany({ where: { id, ownerId: access.ownerId } });
-  return result.count ? new Response(null, { status: 204 }) : NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  if (!result.count) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  await removeExportFileKeys(exports.flatMap((job) => [job.packageKey, job.outputKey].filter((key): key is string => Boolean(key))));
+  return new Response(null, { status: 204 });
 }

@@ -35,11 +35,17 @@ export function createVivliostyleRunner(options: { cliPath: string; nodePath?: s
       shell: false,
       windowsHide: true,
       detached: process.platform !== "win32",
-      stdio: "ignore",
+      stdio: ["ignore", "ignore", "pipe"],
     });
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
+      let stderrTail = "";
+      child.stderr?.on("data", (chunk: Buffer | string) => {
+        stderrTail = `${stderrTail}${chunk.toString("utf8")}`.slice(-4_096);
+      });
+      const runnerError = (message: string, code: string, details: Record<string, unknown> = {}) =>
+        Object.assign(new Error(message), { code, ...details, stderrTail });
       const finish = (error?: Error) => {
         if (settled) return;
         settled = true;
@@ -47,12 +53,12 @@ export function createVivliostyleRunner(options: { cliPath: string; nodePath?: s
         if (error) reject(error); else resolve();
       };
       const timer = setTimeout(() => {
-        void (options.terminateProcess ?? terminateTree)(child.pid).finally(() => finish(Object.assign(new Error("Vivliostyle timed out."), { code: "TIMEOUT" })));
+        void (options.terminateProcess ?? terminateTree)(child.pid).finally(() => finish(runnerError("Vivliostyle timed out.", "TIMEOUT")));
       }, timeoutMs);
-      child.once("error", (error) => finish(Object.assign(new Error("Vivliostyle could not start."), { code: "RUNNER_START", cause: error })));
+      child.once("error", (error) => finish(runnerError("Vivliostyle could not start.", "RUNNER_START", { cause: error })));
       child.once("close", (code, signal) => {
         if (code === 0) finish();
-        else finish(Object.assign(new Error("Vivliostyle failed."), { code: "VIVLIOSTYLE_FAILED", exitCode: code, signal }));
+        else finish(runnerError("Vivliostyle failed.", "VIVLIOSTYLE_FAILED", { exitCode: code, signal }));
       });
     });
   };
