@@ -9,9 +9,9 @@ import { compileBookToHtml, generatePublicationCss, resolveDesign } from "../src
 const packageDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const templatesDirectory = path.resolve(packageDirectory, "../../templates");
 const expectedSnapshots = {
-  "classic-novel": { html: "dc316c731b43d27688a338fd81290b01a27415c5370da1de17bc974f6f575d9c", css: "874c6877730ef1bb9d257d8b0c52f0391c122bb87a5ad62944a198536f408faa" },
-  "modern-novel": { html: "dc316c731b43d27688a338fd81290b01a27415c5370da1de17bc974f6f575d9c", css: "c19a6cfc8743c3654d74a23f950ad71059c85a21fa6df7f2bb3605b33315da80" },
-  "classic-horror": { html: "dc316c731b43d27688a338fd81290b01a27415c5370da1de17bc974f6f575d9c", css: "9228dcc624de36ae99e211254c0b1fb6bd3b2863f065a55a0d1ef2ae72b51819" },
+  "classic-novel": { html: "dc316c731b43d27688a338fd81290b01a27415c5370da1de17bc974f6f575d9c", css: "4281b94ace5391998e43578771db178f914c78816226d2d52996b0ce1a3b3108" },
+  "modern-novel": { html: "dc316c731b43d27688a338fd81290b01a27415c5370da1de17bc974f6f575d9c", css: "b65796c1cc9e00cbcba0f9c191beb2b8cca589ecd6815d57320258626a4070fd" },
+  "classic-horror": { html: "dc316c731b43d27688a338fd81290b01a27415c5370da1de17bc974f6f575d9c", css: "a327c1ee193d72300b4d30f14563f5575ffd11b237abe451608111d7cfc3b3a6" },
 };
 const snapshots: Record<string, { html: string; css: string }> = {};
 for (const templateId of BOOK_TEMPLATE_IDS) {
