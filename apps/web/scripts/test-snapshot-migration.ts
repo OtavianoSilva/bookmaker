@@ -42,6 +42,7 @@ try {
     await database.query('INSERT INTO "Book" ("id", "ownerId", "title", "author", "updatedAt") VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)', ["migration-test-book", "migration-test-user", "Livro de migração", "Autora"]);
     const oldSnapshot = [{ id: "migration-test-section", type: "CHAPTER", title: "Capítulo legado", position: 0, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto legado" }] }] } }];
     await database.query('INSERT INTO "ManuscriptSnapshot" ("id", "bookId", "revision", "content") VALUES ($1, $2, $3, $4::jsonb)', ["migration-test-snapshot", "migration-test-book", 1, JSON.stringify(oldSnapshot)]);
+    await database.query('INSERT INTO "ExportJob" ("id", "bookId", "themeId", "trimSize") VALUES ($1, $2, $3, $4)', ["migration-test-export", "migration-test-book", "classic-novel", "A5"]);
     process.stdout.write("Seeded a pre-migration snapshot in the isolated upgrade database.\n");
   }
 
@@ -50,10 +51,21 @@ try {
     const migration = await readFile(path.join(workspaceDirectory, "apps/web/prisma/migrations/20261209000000_snapshot_kinds_retention/migration.sql"), "utf8");
     await database.query(migration);
   }
+  const exportColumns = await database.query<{ exists: boolean }>("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ExportJob' AND column_name = 'resolvedDesign') AS exists");
+  if (!exportColumns.rows[0]?.exists) {
+    const migration = await readFile(path.join(workspaceDirectory, "apps/web/prisma/migrations/20261210000000_export_job_execution/migration.sql"), "utf8");
+    await database.query(migration);
+  }
   const preserved = await database.query<{ kind: string; label: string | null; content: unknown }>('SELECT "kind"::text AS kind, "label", "content" FROM "ManuscriptSnapshot" WHERE "id" = $1', ["migration-test-snapshot"]);
   assert.equal(preserved.rows[0]?.kind, "AUTO");
   assert.equal(preserved.rows[0]?.label, null);
   assert.ok(JSON.stringify(preserved.rows[0]?.content).includes("Texto legado"));
+  const oldExport = await database.query<{ status: string; format: string; themeId: string; outputSize: number | null; resolvedDesign: unknown }>('SELECT "status"::text AS status, "format", "themeId", "outputSize", "resolvedDesign" FROM "ExportJob" WHERE "id" = $1', ["migration-test-export"]);
+  assert.equal(oldExport.rows[0]?.status, "QUEUED");
+  assert.equal(oldExport.rows[0]?.format, "pdf");
+  assert.equal(oldExport.rows[0]?.themeId, "classic-novel");
+  assert.equal(oldExport.rows[0]?.outputSize, null);
+  assert.equal(oldExport.rows[0]?.resolvedDesign, null);
 } finally {
   await database.end();
 }

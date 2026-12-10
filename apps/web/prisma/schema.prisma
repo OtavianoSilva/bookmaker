@@ -130,10 +130,17 @@ model ExportJob {
   format      String       @default("pdf")
   themeId     String
   trimSize    String
+  resolvedDesign Json?
   revision    Int?
   createdAt   DateTime     @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
   completedAt DateTime?
   outputPath  String?
+  outputKey   String?
+  outputSize  Int?
+  errorCode   String?
+  errorMessage String?
   errorLog    String?
 
   @@index([bookId, createdAt])
