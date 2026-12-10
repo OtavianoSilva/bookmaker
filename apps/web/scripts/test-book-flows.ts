@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { autoSnapshotDue, resolveAutoRetention } from "../src/server/books/snapshot-policy";
 import { createAutoSnapshotIfDue, createSnapshot, toInputJsonArray, toInputJsonObject } from "../src/server/books/snapshot-store";
 import { prisma } from "../src/lib/prisma";
+import { validatePdfBuffer } from "../../../packages/publication-engine/scripts/pdf-validation";
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.env.BOOKMAKER_AUTO_SNAPSHOT_RETENTION = "50";
@@ -182,20 +183,31 @@ try {
   assert.equal(invalidSection.response.status, 400);
   passed("validação rejeita tipo editorial inválido");
 
+  const exportChapters = [
+    { title: "Capítulo 1 — A luz do farol", marker: "MARCADOR_E2E_5D_CAPITULO_01_FAROL" },
+    { title: "Capítulo 2 — A estação", marker: "MARCADOR_E2E_5D_CAPITULO_02_ESTACAO" },
+  ];
   const sectionSpecs = [
     { type: "TITLE_PAGE", title: "Folha inicial" },
     { type: "TABLE_OF_CONTENTS", title: "Sumário" },
-    { type: "CHAPTER", title: "Primeiro capítulo" },
+    { type: "CHAPTER", title: exportChapters[0]!.title },
   ];
   const sections: Array<{ id: string; title: string; position: number }> = [];
   for (const [position, spec] of sectionSpecs.entries()) {
+    const chapterIndex = position - 2;
+    const content = chapterIndex >= 0
+      ? { type: "doc", content: [
+        { type: "paragraph", content: [{ type: "text", text: `${exportChapters[chapterIndex]!.title} abre nesta página.` }] },
+        { type: "paragraph", content: [{ type: "text", text: exportChapters[chapterIndex]!.marker }] },
+      ] }
+      : { type: "doc", content: [] };
     const result: { response: Response; data: { id: string; title: string; position: number } } = await jsonRequest<{ id: string; title: string; position: number }>(`/api/books/${createdBookId}/sections`, "POST", {
-      ...spec, position, content: { type: "doc", content: [] },
+      ...spec, position, content,
     });
     assert.equal(result.response.status, 201);
     sections.push(result.data);
   }
-  passed("folha de rosto, sumário gerado e capítulo são criados");
+  passed("folha de rosto, sumário gerado e capítulo identificável são criados");
 
   const edgePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
   browser = await chromium.launch({ headless: true, ...(existsSync(edgePath) ? { executablePath: edgePath } : {}) });
@@ -228,7 +240,7 @@ try {
   const editorPage = await browser.newPage();
   await editorPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
   assert.equal(await editorPage.locator(".manuscript-nav-item").count(), 3);
-  assert.equal(await editorPage.locator(".manuscript-nav-item.is-current").innerText().then((value) => value.includes("Primeiro capítulo")), true);
+  assert.equal(await editorPage.locator(".manuscript-nav-item.is-current").innerText().then((value) => value.includes(exportChapters[0]!.title)), true);
   await editorPage.locator(".manuscript-nav-item").first().click();
   await editorPage.waitForURL(`**/books/${createdBookId}/write/${sections[0].id}`);
   assert.equal(await editorPage.getByTestId("generated-content-notice").innerText().then((text) => text.includes("Gerado automaticamente") && text.includes("metadados do livro")), true);
@@ -246,6 +258,16 @@ try {
   const browserSaved = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(browserSaved.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("Autosave verificado no navegador."));
   passed("debounce do editor salva alterações feitas no navegador e o PostgreSQL as recupera");
+  const secondExportChapter = await jsonRequest<{ id: string }>(`/api/books/${createdBookId}/sections`, "POST", {
+    type: "CHAPTER",
+    title: exportChapters[1]!.title,
+    position: 3,
+    content: { type: "doc", content: [
+      { type: "paragraph", content: [{ type: "text", text: `${exportChapters[1]!.title} abre nesta página.` }] },
+      { type: "paragraph", content: [{ type: "text", text: exportChapters[1]!.marker }] },
+    ] },
+  });
+  assert.equal(secondExportChapter.response.status, 201);
   const directExportHistory = await jsonRequest<{ error?: string }>(`/api/books/${createdBookId}/exports`);
   assert.equal(directExportHistory.response.status, 200, `history API: ${JSON.stringify(directExportHistory.data)}`);
   await designPage.getByTestId("export-empty").waitFor({ timeout: 10_000 });
@@ -281,8 +303,17 @@ try {
   assert.ok(downloadStream);
   const downloadChunks: Buffer[] = [];
   for await (const chunk of downloadStream) downloadChunks.push(Buffer.from(chunk));
-  assert.equal(Buffer.concat(downloadChunks).subarray(0, 5).toString("ascii"), "%PDF-");
-  passed("interface acompanha a exportação real e baixa o PDF pelo navegador");
+  const downloadedPdf = Buffer.concat(downloadChunks);
+  const exportPdfReport = await validatePdfBuffer(downloadedPdf, {
+    widthMm: 210,
+    heightMm: 297,
+    expectedFontFamily: "Cormorant Garamond",
+    chapters: exportChapters,
+  });
+  assert.ok(exportPdfReport.pageCount > 0);
+  const removeSecondExportChapter = await jsonRequest(`/api/books/${createdBookId}/sections/${secondExportChapter.data.id}`, "DELETE");
+  assert.equal(removeSecondExportChapter.response.status, 204);
+  passed(`E2E exporta e baixa PDF real A4 íntegro: ${exportPdfReport.pageCount} páginas, fonte ${exportPdfReport.fontFamily} incorporada, texto e sumário conferidos`);
   editorPage.once("dialog", (dialog) => void dialog.accept("Ponto manual de teste"));
   await editorPage.getByRole("button", { name: "Criar ponto de restauração" }).click();
   await editorPage.getByText("Ponto de restauração criado.", { exact: true }).waitFor();

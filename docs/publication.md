@@ -2,11 +2,15 @@
 
 ## Vivliostyle CLI
 
-O spike fixa `@vivliostyle/cli` em `11.6.0` no `package.json` e no lockfile. A versão é executada somente como processo externo: o código local resolve o executável instalado e chama Node com `execFile` e argumentos separados. Não há import da CLI no motor, na aplicação ou no bundle. A licença da ferramenta é AGPL-3.0.
+O Publication Engine fixa `@vivliostyle/cli` em `11.6.0` no `package.json` e no lockfile; a CLI inclui Vivliostyle.js `2.47.0`. A versão é executada somente como processo externo, com Node, argumentos separados, `shell: false` e `allowScripts=false`. Não há import da CLI no motor, na aplicação ou no bundle. A licença da ferramenta é AGPL-3.0.
 
-Execute `pnpm test:publication-spike` para gerar PDFs locais a partir de HTML estático com os três templates e os quatro formatos. O mesmo comando está no workflow de CI. Os arquivos de entrada e saída são temporários e removidos ao terminar. O teste confere que o HTML não contém scripts, verifica a saída PDF e compara o `MediaBox` com as dimensões físicas esperadas, com tolerância inferior a um ponto.
+Execute `pnpm test:publication-spike` para gerar e analisar 12 PDFs reais pela CLI: três templates por quatro formatos. O mesmo comando está no workflow de CI. A fixture fictícia tem folha de rosto, sumário e quatro capítulos com títulos e marcadores exclusivos, além de elementos editoriais e notas já cobertos pelo spike. Pacotes e PDFs ficam em `%TEMP%`/`os.tmpdir()` e são removidos ao terminar.
 
-O sumário usa `target-counter(attr(href), page)` nos links para os capítulos. O spike exige essa regra no CSS e confere no PDF extraído que cada número do sumário corresponde à página real do capítulo. Ele também compara o `MediaBox` em cada uma das 12 combinações de template e formato. O navegador usado pelo Vivliostyle é baixado pelo CLI no cache local quando necessário; o CI executa o mesmo fluxo no runner Linux.
+O validador usa PDF.js (`pdfjs-dist`, já fixado como dependência de desenvolvimento do Publication Engine), sem utilitário externo ou nova dependência. Ele abre cada binário, rejeita arquivos vazios/truncados, verifica todas as páginas e compara as dimensões PDF com o formato esperado. A tolerância geométrica é de 1 ponto PDF (0,353 mm); o PDF gerado não pode definir `CropBox`, garantindo que a área de página interpretada seja o `MediaBox`.
+
+Para cada arquivo, o relatório mostra o caminho temporário, páginas, dimensões, família e recursos de fonte incorporados, conteúdo textual e correspondência do sumário. O parser verifica cada fonte usada (`missingFile=false`, sem fonte substituta do sistema), além da família esperada registrada nos recursos PDF. O texto extraído é normalizado em Unicode e espaços; títulos e marcadores precisam aparecer na ordem correta. Para o sumário, o teste lê o número após os pontos líderes e compara com o fólio impresso no rodapé da página real do capítulo; informa separadamente índice físico e número impresso.
+
+O workflow instala Chromium com `pnpm --filter @bookmaker/web playwright:install` e executa a mesma matriz no runner Linux. Não é necessário instalar Poppler, `pdfinfo`, `pdftotext` ou `pdffonts`.
 
 ## Quebras de página e sumário
 
@@ -16,9 +20,11 @@ A folha de rosto, o sumário, capítulos e partes já usam as quebras previstas 
 
 O compilador aceita imagens somente por URL HTTPS válida, sem usuário ou senha embutidos. A imagem é carregada pelo navegador de composição durante a exportação; o Bookmaker não baixa nem guarda uma cópia. Portanto a saída depende de a origem estar disponível e servir o mesmo conteúdo no momento da composição. O HTML envia `referrerpolicy="no-referrer"`. Para uma edição estável, use uma URL pública versionada. Armazenamento local, allowlist de domínios e captura de imagem no snapshot ficam para uma decisão futura.
 
-## Limites deste spike
+## Validação de PDFs (Etapa 5D)
 
-O spike valida geração local/CI e geometria das páginas. O conteúdo é uma amostra estática e não implementa estados de exportação, concorrência, timeout operacional, histórico ou download; esses itens pertencem à Etapa 5C. Também não valida todos os requisitos do PDF final, como texto integral, fontes embutidas ou matriz de regressão do produto; isso pertence à Etapa 5D.
+`pnpm test:publication-spike` é a matriz de regressão 5D; falhas identificam template, formato e critério. Além da matriz, `pnpm check` executa o E2E da aplicação: cria um livro em banco `_test`, configura template e A4, solicita exportação pela UI, espera `SUCCEEDED`, baixa o PDF real no navegador e analisa os bytes baixados com o mesmo validador. Esse cenário confere integridade, dimensões, fonte, conteúdo, ordem e sumário. O app é reconstruído antes dos fluxos E2E pela etapa `build` de `pnpm check`.
+
+Os testes de API, autorização, propriedade e privacidade continuam nos scripts de integração e E2E da 5C; não são substituídos pela validação editorial do PDF.
 
 ## Serviço de exportação (Etapa 5C-1)
 
@@ -40,4 +46,4 @@ As rotas `GET/POST /api/books/[id]/exports`, `GET /api/books/[id]/exports/[expor
 
 O download aceita somente job SUCCEEDED associado ao livro autorizado. A chave de saída segue allowlist, é resolvida dentro do armazenamento controlado, e o arquivo precisa existir como arquivo regular, corresponder ao tamanho persistido e começar com a assinatura PDF. O nome do anexo deriva do título normalizado e não contém separadores de caminho ou controles. Arquivo removido pela retenção permanece no histórico, mas o download informa que não está disponível. Respostas de download são privadas e não armazenáveis em cache.
 
-Os testes de integração exercitam as rotas com o serviço e PostgreSQL reais, incluindo autorização cruzada, estados, retenção e PDF real; o E2E solicita a exportação pela interface e baixa o arquivo no navegador. A matriz de qualidade editorial do PDF (páginas, dimensões, fontes, sumário e texto integral) continua no escopo da Etapa 5D.
+Os testes de integração exercitam as rotas com o serviço e PostgreSQL reais, incluindo autorização cruzada, estados, retenção e PDF real; o E2E solicita a exportação pela interface, baixa o arquivo no navegador e valida o conteúdo binário com o pipeline 5D.

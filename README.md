@@ -88,7 +88,7 @@ Os manifestos e CSS editoriais ficam em `templates/`; o schema Zod de `packages/
 
 Os três templates empacotam fontes WOFF2 OFL 1.1 em `templates/fonts/`; pesos 400 e 700 incluem regular e itálico, nos subconjuntos latin e latin-ext. `templates/fonts/LICENSES.md` registra as famílias e licenças. O Publication Engine compartilha a renderização de seção entre prévia e livro; o pacote de publicação inclui o CSS e somente as fontes do design resolvido.
 
-O runner Vivliostyle aceita `BOOKMAKER_BROWSER_PATH` para selecionar o executável Chromium/Chrome instalado. Sem essa variável, o Vivliostyle usa o navegador disponível em seu ambiente/cache. A CLI é invocada como processo externo com versão fixada em 11.6.0.
+O runner Vivliostyle aceita `BOOKMAKER_BROWSER_PATH` para selecionar o executável Chromium/Chrome instalado. Sem essa variável, o Vivliostyle usa o navegador disponível em seu ambiente/cache. A CLI é invocada como processo externo com versão fixada em 11.6.0. `pnpm test:publication-spike` gera 12 PDFs reais e valida páginas, MediaBox, fontes incorporadas, texto, ordem dos capítulos e páginas do sumário; não requer ferramentas externas de PDF. O E2E em `pnpm check` também analisa o PDF baixado pela interface. Consulte [docs/publication.md](docs/publication.md) para os detalhes.
 
 A prévia usa a mesma raiz e HTML de seção do compilador, mas não pagina o manuscrito. Ela mostra notas de rodapé junto ao texto como alternativa legível; na publicação paginada, elas ficam no pé da página. A prévia não promete quebras finais nem simula cabeçalhos ou rodapés do Vivliostyle.
 
@@ -98,7 +98,7 @@ O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências,
 
 ## Estado do produto
 
-A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. As Etapas 4 e 5B entregam três templates, design resolvido versionado, renderização compartilhada e montagem de pacote PDF validada localmente. A exportação pelo fluxo da aplicação e a prévia paginada permanecem pendentes para etapas posteriores. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. Consulte o [ROADMAP](ROADMAP.md).
+A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. As Etapas 4 e 5 entregam três templates, design resolvido versionado, exportação real pela aplicação e validação automatizada de PDFs. A prévia paginada continua pendente. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. Consulte o [ROADMAP](ROADMAP.md).
 
 ## Acesso local e segurança antes de uso público
 

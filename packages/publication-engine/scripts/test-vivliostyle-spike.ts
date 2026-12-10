@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { BOOK_TEMPLATE_IDS, parseTemplateManifest } from "@bookmaker/book-schema
 import { generatePublicationCss, listPublicationFontAssets, resolveDesign } from "../src/index";
 import { createPublicationPackage } from "../src/publication-package";
 import { createVivliostyleRunner, VIVLIOSTYLE_VERSION } from "../src/vivliostyle-runner";
+import { validatePdfBuffer } from "./pdf-validation";
 
 const packageDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const rootDirectory = path.resolve(packageDirectory, "../..");
@@ -25,12 +26,17 @@ const cliPath = path.resolve(cliDirectory, cliRelativePath);
 const templatesDirectory = path.join(rootDirectory, "templates");
 const fontsDirectory = path.join(templatesDirectory, "fonts");
 const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "bookmaker-vivliostyle-spike-"));
-const artifactsRoot = path.join(rootDirectory, "artifacts");
 const runVivliostyle = createVivliostyleRunner({ cliPath });
 const bodyText = "A luz atravessou as árvores e revelou o caminho antigo. A narradora guardou o mapa e seguiu em silêncio. ".repeat(10);
 const footnoteText = "Nota de rodapé na mesma página da chamada: registro fictício do arquivo da estação.";
 const secondFootnoteText = "Segunda nota de rodapé no segundo capítulo: também reinicia a numeração.";
 const privateNoteText = "MARCADOR_EDITORIAL_PRIVADO_NAO_PUBLICAR";
+const chapterExpectations = [
+  { title: "Capítulo 1 — O sinal na trilha", marker: "MARCADOR_5D_CAPITULO_01_LUMINAR" },
+  { title: "Capítulo 2 — A estação vazia", marker: "MARCADOR_5D_CAPITULO_02_ESTACAO" },
+  { title: "Capítulo 3 — O mapa antigo", marker: "MARCADOR_5D_CAPITULO_03_MAPA" },
+  { title: "Capítulo 4 — A última plataforma", marker: "MARCADOR_5D_CAPITULO_04_PLATAFORMA" },
+];
 
 function sampleBook(title: string) {
   return {
@@ -51,7 +57,7 @@ function sampleBook(title: string) {
       ...Array.from({ length: 4 }, (_, index) => ({
         id: `chapter-${index + 1}`,
         type: "CHAPTER",
-        title: `Capítulo ${index + 1}`,
+        title: chapterExpectations[index]!.title,
         position: index + 9,
         content: {
           type: "doc",
@@ -61,6 +67,7 @@ function sampleBook(title: string) {
               ...(index === 0 ? [{ type: "text", text: " A nota acompanha esta chamada." }, { type: "footnote", attrs: { text: footnoteText } }] : []),
               ...(index === 1 ? [{ type: "text", text: " A segunda chamada acompanha esta outra fala." }, { type: "footnote", attrs: { text: secondFootnoteText } }] : []),
             ] },
+            { type: "paragraph", content: [{ type: "text", text: chapterExpectations[index]!.marker }] },
             ...(index === 0 ? [
               { type: "sceneBreak" },
               { type: "paragraph", content: [{ type: "text", text: "— A porta ainda está aberta?", marks: [{ type: "editorialNote", attrs: { id: "private-note", text: privateNoteText } }] }] },
@@ -81,6 +88,7 @@ function normalizePdfText(value: string): string {
 
 try {
   const exclusiveFontFamilies = new Map<string, string>();
+  const expectedFormatIds = ["A4", "A5", "14x21cm", "16x23cm"];
   for (const templateId of BOOK_TEMPLATE_IDS) {
     const templateDirectory = path.join(templatesDirectory, templateId);
     const [manifestText, themeCss] = await Promise.all([
@@ -88,6 +96,7 @@ try {
       readFile(path.join(templateDirectory, "theme.css"), "utf8"),
     ]);
     const manifest = parseTemplateManifest(JSON.parse(manifestText) as unknown);
+    assert.deepEqual(manifest.supportedFormats, expectedFormatIds, `${templateId}: matriz da 5D exige os quatro formatos físicos`);
     const book = sampleBook(`A trilha da estação — ${manifest.name}`);
     for (const formatId of manifest.supportedFormats) {
       const design = resolveDesign({ manifest, themeCss, formatId });
@@ -133,21 +142,20 @@ try {
         browserPath: process.env.BOOKMAKER_BROWSER_PATH,
       });
       const pdf = await readFile(pdfPath);
-      assert.ok(pdf.byteLength > 1_000, `${templateId}/${formatId} precisa gerar um PDF não vazio`);
-      assert.equal(pdf.subarray(0, 5).toString("ascii"), "%PDF-");
+      let validation;
+      try {
+        validation = await validatePdfBuffer(pdf, {
+          widthMm: design.widthMm,
+          heightMm: design.heightMm,
+          expectedFontFamily: expectedFamily,
+          chapters: chapterExpectations,
+        });
+      } catch (error) {
+        process.stderr.write(`✗ PDF ${templateId}/${formatId}: ${error instanceof Error ? error.message : String(error)}\n`);
+        throw error;
+      }
       const pdfSource = pdf.toString("latin1");
       const pdfFontNames = [...pdfSource.matchAll(/\/BaseFont\s*\/([^\s/<>()]+)/g)].map((match) => match[1]!);
-      const expectedPdfFamily = expectedFamily.replaceAll(" ", "").toLowerCase();
-      assert.ok(pdfFontNames.some((name) => name.toLowerCase().includes(expectedPdfFamily)), `${templateId}/${formatId}: PDF deve listar ${expectedFamily}; fontes: ${pdfFontNames.join(", ")}`);
-      assert.match(pdfSource, /\/FontFile[23]?\b/, `${templateId}/${formatId}: fonte precisa estar embutida`);
-
-      const mediaBoxes = [...pdfSource.matchAll(/\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/g)];
-      assert.ok(mediaBoxes.length > 0, `${templateId}/${formatId} precisa expor MediaBox`);
-      const [, x0, y0, x1, y1] = mediaBoxes[0]!;
-      const widthPoints = Number(x1) - Number(x0);
-      const heightPoints = Number(y1) - Number(y0);
-      assert.ok(Math.abs(widthPoints - design.widthMm * 72 / 25.4) < 1, `${templateId}/${formatId}: largura MediaBox ${widthPoints} pt`);
-      assert.ok(Math.abs(heightPoints - design.heightMm * 72 / 25.4) < 1, `${templateId}/${formatId}: altura MediaBox ${heightPoints} pt`);
 
       const pdfLoadingTask = getDocument({ data: new Uint8Array(pdf) });
       const parsedPdf = await pdfLoadingTask.promise;
@@ -197,42 +205,23 @@ try {
 
       const tocPageIndex = pageTexts.findIndex((text) => /sumário/i.test(text));
       assert.ok(tocPageIndex >= 0, `${templateId}/${formatId}: sumário ausente`);
-      for (let chapterNumber = 1; chapterNumber <= 4; chapterNumber++) {
-        const chapterTitle = `capítulo ${chapterNumber}`;
-        const tocText = pageTexts[tocPageIndex]!.toLocaleLowerCase("pt-BR");
-        const chapterPageIndex = pageTexts.findIndex((text, index) => index > tocPageIndex && text.toLocaleLowerCase("pt-BR").includes(chapterTitle));
-        assert.ok(chapterPageIndex > tocPageIndex, `${templateId}/${formatId}: ${chapterTitle} ausente após sumário`);
-        const chapterLinkStart = tocText.indexOf(chapterTitle);
-        const nextChapterLinkStart = tocText.indexOf(`capítulo ${chapterNumber + 1}`, chapterLinkStart + chapterTitle.length);
-        const tocEntry = tocText.slice(chapterLinkStart, nextChapterLinkStart < 0 ? undefined : nextChapterLinkStart);
-        assert.ok(tocEntry.includes(String(chapterPageIndex + 1)), `${templateId}/${formatId}: target-counter incorreto para ${chapterTitle}`);
-      }
       if (templateId === "classic-novel" && formatId === "A4") {
-        const firstChapterPage = pageTexts.findIndex((text) => text.includes("começou a descer") || text.includes("LUMINAR começou"));
+        const firstChapterPage = validation.chapterPages[0]!.physicalPage - 1;
         const firstLetter = pageItems[firstChapterPage]?.find(({ str }) => str === "L");
         const bodyLine = pageItems[firstChapterPage]?.find(({ str }) => str.includes("UMINAR começou"));
         assert.ok(firstLetter && bodyLine && firstLetter.height > bodyLine.height * 1.8, `a capitular exclusiva do Romance clássico deve aparecer maior no PDF; itens: ${JSON.stringify(pageItems[firstChapterPage]?.slice(0, 16))}`);
       }
       if (templateId === "classic-horror") assert.ok(completeText.includes("CAPÍTULO 1"), "o tema horror deve preservar caixa alta editorial no PDF");
-      exclusiveFontFamilies.set(templateId, pdfFontNames.find((name) => name.toLowerCase().includes(expectedPdfFamily))!);
-
-      if (formatId === "A5") {
-        const samplePdfPath = path.join(outputDirectory, `${templateId}-A5.pdf`);
-        await copyFile(pdfPath, samplePdfPath);
-      }
+      exclusiveFontFamilies.set(templateId, pdfFontNames.find((name) => name.toLowerCase().includes(expectedFamily.replaceAll(" ", "").toLowerCase()))!);
       await pdfLoadingTask.destroy();
-      process.stdout.write(`✓ Vivliostyle CLI ${cliMetadata.version}: ${templateId}/${formatId}, MediaBox ${widthPoints.toFixed(2)} × ${heightPoints.toFixed(2)} pt; pacote, fonte, nota, separador e sumário conferidos\n`);
+      const tocSummary = validation.chapterPages.map(({ title, physicalPage, printedPage, tocPage }) => `${title}: PDF p.${physicalPage}/impresso ${printedPage}/sumário ${tocPage}`).join("; ");
+      process.stdout.write(`✓ ${templateId}/${formatId} | arquivo temporário: ${pdfPath} | páginas: ${validation.pageCount} | MediaBox: ${validation.widthPt.toFixed(2)} × ${validation.heightPt.toFixed(2)} pt (${validation.widthMm.toFixed(2)} × ${validation.heightMm.toFixed(2)} mm) | fontes: ${validation.embeddedFontCount} recursos incorporados (${validation.fontFamily}) | texto: títulos e marcadores em ordem | sumário: ${tocSummary}\n`);
       await rm(publicationPackage.directory, { recursive: true, force: true });
     }
   }
   assert.equal(new Set(exclusiveFontFamilies.values()).size, 3, "cada template precisa produzir uma família visual exclusiva no PDF");
-  await mkdir(artifactsRoot, { recursive: true });
-  const artifactsDirectory = await mkdtemp(path.join(artifactsRoot, "etapa-5b-amostras-"));
-  for (const templateId of BOOK_TEMPLATE_IDS) {
-    await copyFile(path.join(outputDirectory, `${templateId}-A5.pdf`), path.join(artifactsDirectory, `${templateId}-A5.pdf`));
-  }
   process.stdout.write(`Vivliostyle.js ${viewerVersion}: suporte GCPM conferido (CLI ${cliMetadata.version}).\n`);
-  process.stdout.write(`PDFs de amostra A5: ${path.relative(rootDirectory, artifactsDirectory)}\n`);
+  process.stdout.write("✓ matriz 5D: 12/12 PDFs reais validados; arquivos temporários removidos ao finalizar.\n");
 } finally {
   await rm(outputDirectory, { recursive: true, force: true });
 }
