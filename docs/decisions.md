@@ -48,7 +48,19 @@
 
 **Motivo:** permitir que o autor confira e corrija a estrutura inferida antes de persistir o resultado.
 
-## 7. Snapshot de design e compatibilidade de versão
+## 7. Estado e entrada congelada da exportação
+
+**Contexto:** a composição pode demorar, e o livro pode ser editado enquanto um PDF está sendo produzido.
+
+**Decisão:** o enqueue verifica a posse e lê livro, seções e design na mesma transação; resolve o design e grava um pacote de publicação com HTML, CSS e fontes nesse momento. contentHash é o SHA-256 da representação canônica da entrada e identifica a versão do manuscrito. Não se cria snapshot protegido por exportação. O pacote de fila tem verificação própria de integridade e fica em storage controlado até ser consumido.
+
+Os estados válidos são QUEUED → RUNNING → SUCCEEDED e QUEUED/RUNNING → FAILED; atualizações de estado conferem o estado anterior no banco. Uma única linha ExportQueueGate é reivindicada condicionalmente para limitar RUNNING globalmente e manter a ordem FIFO. A inicialização Next em src/instrumentation.ts recupera jobs antes de iniciar o processamento da fila.
+
+**Campos de execução:** gravar finishedAt, outputKey, errorCode e errorMessage. completedAt, outputPath e errorLog são colunas duplicadas/legadas e não devem ser usadas nem removidas nesta etapa.
+
+**Motivo:** preservar a versão exata que o autor pediu para exportar, manter a concorrência e o histórico sob controle do banco e evitar cópias protegidas completas do manuscrito para cada PDF.
+
+## 8. Snapshot de design e compatibilidade de versão
 
 **Contexto:** o design salvo no livro passou a incluir o CSS do tema resolvido, e essa representação evoluiu para `schemaVersion` 2.
 
