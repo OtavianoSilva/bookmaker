@@ -67,3 +67,110 @@ Os estados válidos são QUEUED → RUNNING → SUCCEEDED e QUEUED/RUNNING → F
 **Decisão:** snapshots `schemaVersion` 1 são re-resolvidos do catálogo atual durante a leitura, sem migration e sem escrita no banco. A exportação e a prévia usam o mesmo design resolvido.
 
 **Motivo:** atualizar a forma do design sem alterar dados de desenvolvimento nem manter CSS antigo concorrendo com o tema atual. Nenhum PDF de usuário foi gerado com `schemaVersion` 1.
+
+## Propostas arquiteturais pendentes de aprovação do autor
+
+As propostas abaixo não são Accepted e não autorizam implementação. Preservam as decisões aceitas anteriores; quando aprovada uma proposta conflitante, registrar a decisão explícita e o plano de compatibilidade antes de alterar código/schema.
+
+### P1. Perfil de publicação separado de template — pendente
+
+**Proposta:** introduzir identidade/versionamento independente para o contrato semântico do documento (Publication Profile) e para sua apresentação (Template). Livro referencia ambos; templates declaram perfis e capacidades sem inferir compatibilidade pelo nome. Presets iniciais podem selecionar um par recomendado sem fundir IDs/dados.
+
+**Conflito/ponto de atenção:** a seleção atual `BookDesignSelection` contém apenas `templateId` e `formatId`; não há profileId. A decisão 1 atual trata templates estruturados, mas não perfis. Ampliar o design resolvido não deve converter o perfil em opção visual.
+
+### P2. Registry extensível de objetos semânticos — pendente
+
+**Proposta:** registry de aplicação allowlisted conecta IDs/versões de objetos a schemas Zod, extensões Tiptap confiáveis, inserção contextual, regras, HTML semântico e capacidades de perfil/template. Novos tipos não devem demandar enum no banco nem condicionais duplicadas no Publication Engine. Manifestos/perfis fornecem dados declarativos e nunca JS/HTML/CSS executável. Avaliar conteúdo tipado em JSON/IR e schema versionado antes de fixar serialização.
+
+**Conflito/ponto de atenção:** `SectionType` Prisma e enums Zod, `EDITOR_NODE_NAMES`, `EDITOR_MARK_NAMES` e switches de renderer são allowlists fixas. A política de segurança atual deve permanecer; extensibilidade é de catálogo de código confiável, não execução de definição do usuário. Decisão 5 distingue nota editorial e nota impressa; manter essa semântica no registry.
+
+### P3. Compatibilidade de templates verificável — pendente
+
+**Proposta:** manifesto versionado declara perfis suportados, objetos/componentes renderizados e capacidades/requisitos; matriz calcula estados verificados/incompatíveis/não verificados. Uma combinação só é oferecida como compatível após fixtures e renderização validarem requisitos do perfil.
+
+**Conflito/ponto de atenção:** manifesto atual só lista formatos, tipografia e margens; não inferir retroativamente suporte acadêmico/técnico dos templates oficiais. A compatibilidade física de formato continua independente da compatibilidade semântica.
+
+### P4. Cascata de customização e exceções locais — pendente
+
+**Proposta:** herança template → livro → seção/capítulo → objeto editorial quando apropriado. Campo override distingue `inherit` de override explícito ativo/inativo/valor; UI permite restaurar padrão. Resolver puro e snapshot versionado. Formato físico permanece propriedade global na primeira versão.
+
+**Conflito/ponto de atenção:** decisão 2 define precedência template < livro < seção, mas hoje só formato/margens/tipografia são aceitos e não há persistência/API/UI de ajuste de seção. A proposta amplia escopos sem invalidar aquela precedência; overrides por objeto são camada opcional a aprovar. Não representar boolean `false` como ausência de override.
+
+### P5. Page Masters e modelo de fólio — pendente
+
+**Proposta:** mestres declarativos para página comum, rosto, abertura de capítulo/parte, referências e anexos definem cabeçalhos/rodapés, visibilidade de fólio, continuidade, reinício permitido, margens/posições e sequência/quebra. Distinguir número impresso, contador lógico, reinício e página física ocupada.
+
+**Conflito/ponto de atenção:** regras CSS atuais incluem numeração e páginas nomeadas estáticas, e notas de decisão não especificam mestres. Confirmar capacidades do Vivliostyle antes de aprovar contrato. Ocultar número não reinicia contador; página em branco física continua contando conforme regra explícita.
+
+### P6. Identidade/versionamento e snapshot de template — pendente
+
+**Proposta:** template oficial read-only; autor duplica, ajusta cópia, salva design como template e exporta pacote validado. Livro fixa templateId/versão e snapshot de design; atualização a nova versão é explícita, apresenta comparação e permite rollback. Perfil também tem versão independente. Pacotes têm schema, recursos/licenças e checksums.
+
+**Conflito/ponto de atenção:** decisões 2 e 8 já evitam reformatação silenciosa usando design resolvido armazenado; a proposta preserva e amplia esse princípio. Definir retenção/migração de CSS/fontes, compatibilidade de snapshot e associação do template customizado ao livro. Não reinterpretar resolução de snapshot v1 como aprovação de atualizações automáticas.
+
+### P7. Migração gradual dos tipos editoriais atuais — pendente
+
+**Proposta:** mapear doze `SectionType` e nós/marcas atuais a IDs estáveis, mantendo leitor tolerante, IDs, posição, texto e snapshots; adicionar conversores idempotentes/versionados, relatório e rollback. Escrita passa a validar perfil/registry somente depois de compatibilidade comprovada. Novos tipos não exigem enum/migration por objeto; migrações de banco continuam possíveis quando justificadas pelo modelo/consulta.
+
+**Conflito/ponto de atenção:** decisão 5 trata notas editoriais fora do PDF e decisão 3 trata rosto/sumário como gerados; preservar essas distinções na representação semântica. O normalizador atual preserva texto desconhecido, mas pode remover atributos desconhecidos; propor retenção recuperável antes de elevar a regra para objetos estruturados. Decisão 7 congela a entrada da exportação: exportações em fila devem guardar versão de perfil, registry/renderers e template necessários para reproduzir o pacote.
+
+### Perguntas para aprovação
+
+1. Aprovar separação de perfil/template e iniciar o primeiro contrato pela ficção, preservando os templates atuais sem declarar capacidades ainda não verificadas?
+2. Aprovar registry extensível apenas para tipos de código confiável do aplicativo como direção inicial, deixando tipos definidos pelo usuário em avaliação?
+3. Aprovar a sequência proposta de Page Masters e herança, incluindo formato físico global e semântica explícita de fólio?
+4. Aprovar versão imutável de template/perfil por livro e pacote de template duplicável como requisito futuro?
+5. Aprovar o relatório/migração idempotente como gate obrigatório antes de novas escritas por perfil?
+
+## Decisões e propostas da Etapa 6B
+
+P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementação incremental 6B.1. P11–P13 continuam propostas pendentes. Isso não altera nem aprova P1–P7 acima. Detalhes e critérios estão em `ROADMAP.md` e `SPEC.md`.
+
+### P8. Implantação do serviço de preview — aprovada (2026-12-11)
+
+**Decisão:** implantação inicial em instância única local, dentro do Next.js, PostgreSQL atual e filesystem temporário local. Separar os contratos de armazenamento e registro de sessão das implementações concretas. Não implementar infraestrutura distribuída nesta etapa; deployment compartilhado/serverless permanece bloqueado até autenticação real, armazenamento compartilhado e controle centralizado de sessões. Não adicionar Redis, S3 ou serviço pago sem necessidade comprovada. Preview não cria `ExportJob`.
+
+**Implementação:** armazenamento de pacote em filesystem local e registry de sessão em memória, ambos atrás de interfaces. Reinício invalida as sessões; limpeza de órfãos e lifecycle expandido permanecem em 6B.2.
+
+### P9. Pacote editorial único e identidade imutável — aprovada (2026-12-11)
+
+**Decisão:** preview e PDF consomem o Publication Engine, resolvedor de design e builder de pacote existentes; preview não participa da fila de exportação. Cada sessão fixa livro, revisão persistida, template, formato, design resolvido, versão do engine e digest dos arquivos. Mudança posterior cria outro pacote; conteúdo de interface ainda não salvo não integra a 6B.1.
+
+**Implementação:** captura em transação `RepeatableRead`; hashes canônicos separam revisão de conteúdo e design e os combinam com a versão do Publication Engine para `revisionIdentity`. Hash SHA-256 separado cobre arquivos em ordem determinística. POC 6A permanece inalterada.
+
+### P10. Sessão bearer e limites operacionais — aprovada (2026-12-11)
+
+**Decisão:** TTL padrão configurável de 15 minutos; máximo configurável de três sessões simultâneas por livro; pacote máximo inicial configurável de 100 MB (100.000.000 bytes); geração limitada a 60 segundos; sweep periódico padrão de cinco minutos; renovação explícita exige autorização. Expiração é conferida no servidor a cada acesso, independente da limpeza. Tokens bearer opacos usam 256 bits aleatórios e o registry guarda apenas SHA-256.
+
+**Implementação 6B.1:** criação e leitura validam expiração, reservam no máximo três sessões por livro e limpam a geração parcial. Renovação autenticada, revogação explícita e recuperação completa pós-restart ficam para 6B.2. A limpeza periódica não é mecanismo de autorização.
+
+**Verificação complementar:** teste de serviço confirma máximo de três sessões; testes e smoke de runtime confirmam expiração no servidor mesmo com o arquivo ainda presente. Sweep configurado em cinco minutos está implementado. A soma global de armazenamento temporário não tem quota nesta entrega e permanece para 6B.2; o máximo de 100 MB é aplicado individualmente a cada pacote.
+
+**Limite:** sessions in-memory não sobrevivem restart e não atendem múltiplas instâncias. Ausência de arquivo invalida o acesso; não há busca alternativa fora do diretório da sessão.
+
+### P11. Autorização e estado de identidade — pendente
+
+**Proposta:** usar guard central de propriedade atual e, quando autenticação existir, integrá-la ao mesmo módulo; não criar identidade paralela. Responder 404 igual para livro inexistente/não autorizado. Testar IDOR, revogação, traversal, symlink, assets e logs/redaction.
+
+**Limite verificado no código:** `getCurrentUser()` seleciona conta por e-mail configurável/fallback local; `requireOwnedBook()` consulta livro com `ownerId`. Isso protege o escopo da conta local configurada, mas não autentica pessoa nem prova isolamento entre usuários distintos. Não declarar multiusuário até auth real e teste com identidades independentes.
+
+**Política proposta:** CORS não é autorização; Origin é defesa adicional e Referer não é prova. Token bearer não deve aparecer em logs/analytics; usar no-store, nosniff, no-referrer e CSP que permita somente o iframe/recursos locais esperados. Rejeitar URLs externas e caminhos fora do pacote, validar realpath/arquivo e conter symlinks.
+
+### P12. Gate de fidelidade e licença — pendente
+
+**Proposta:** comparar Viewer/PDF da mesma identidade de pacote com infraestrutura 5D; medir dimensões físicas, páginas, conteúdo/ordem, fontes, imagens, sumário, folios e quebras. Executar progressivamente 3 templates × 4 formatos, sem afirmar cobertura que não foi executada. Tolerância física inicial proposta de 0,5 mm; igualdade de paginação/ordem/folios quando engines recebem mesmos recursos; diff visual com limiar documentado, sem pixel-identidade. Registrar e investigar divergências.
+
+**Licenciamento:** inventariar AGPL-3.0 e avisos/alterações; separação em processo, URL e iframe não garantem conformidade. Revisão jurídica antes de comercialização/distribuição aplicável e disponibilização do código correspondente quando exigida.
+
+### P13. Dependências matemáticas locais — pendente
+
+**Proposta:** matemática fica fora da 6B. Antes de adoção, avaliar MathJax empacotado localmente versus MathML nativo em Viewer e CLI, incluindo arquivos/fontes/licenças e teste com rede bloqueada. Nenhum dado privado pode ser enviado a serviço externo.
+
+### Aprovação específica de 6B — registrada
+
+1. Serviço local single-process com invalidação em restart: aprovado.
+2. TTL 15 min, 3 sessões/livro, 100 MB/pacote, timeout 60 s, limpeza 5 min e renovação explícita autorizada: aprovados.
+3. Revisão persistida imutável e exclusão de conteúdo não salvo até integração posterior: aprovado.
+4. Deployment compartilhado bloqueado até autenticação real, storage compartilhado e sessões centralizadas: aprovado.
+
+**Registro:** o autor aprovou A–C em 11/12/2026 e autorizou iniciar 6B.1. P11 (autenticação/isolation multiusuário), P12 (fidelidade/tolerâncias) e P13 (dependências matemáticas) continuam pendentes. As propostas P1–P7 também continuam pendentes.

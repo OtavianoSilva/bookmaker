@@ -13,6 +13,8 @@ import {
 } from "@bookmaker/book-schema";
 import { z } from "zod";
 
+export const PUBLICATION_ENGINE_VERSION = "0.1.0";
+
 const TypographySchema = z.object({
   family: z.string().min(1).max(100).regex(/^[A-Za-z0-9 ,"'-]+$/),
   sizePt: z.number().finite().min(9).max(16),

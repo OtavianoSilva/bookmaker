@@ -192,3 +192,191 @@ Commit: `Document editor notes anchoring task`.
 ## Critério de avanço
 
 Ao final de cada etapa: executar as verificações pertinentes, corrigir o que falhar, marcar somente itens verificados e registrar data, resultado e próximo passo. Nenhuma ação visual sem comportamento real será considerada concluída.
+
+## Revisão estratégica — plano proposto (11/12/2026)
+
+Esta seção preserva os registros anteriores acima. A sequência abaixo substitui a ordem antiga das etapas 6–9 para trabalho futuro; não marca nenhuma delas como iniciada ou concluída. O catálogo atual, o schema Prisma e o editor continuam sendo a linha de base. Decisões arquiteturais pendentes estão em `docs/decisions.md`.
+
+### Diagnóstico verificado da implementação atual
+
+| Capacidade | Estado | Evidência e limite |
+|---|---|---|
+| Catálogo de templates | IMPLEMENTADO E VERIFICADO | Três pastas oficiais; `template.json` e `theme.css`; loader server-side confere ID de pasta, parse JSON e CSS não vazio. |
+| Contrato do manifesto | IMPLEMENTADO PARCIALMENTE | Zod estrito valida ID allowlisted, nome, descrição, formatos, tipografia e margens. Não declara perfil, objetos/capacidades, componentes ou versão própria do template. |
+| CSS e segurança do template | IMPLEMENTADO E VERIFICADO | CSS oficial lido como dado; dimensões e variáveis validadas geram regras de impressão. Não há editor/upload de CSS pelo usuário; CSS avançado é só futuro. |
+| Design salvo no livro | IMPLEMENTADO PARCIALMENTE | `BookDesign.themeId`, `trimSize` e `customOptions`; seleção salva; snapshot resolvido `schemaVersion: 2`. Sem profileId, versão imutável de template ou snapshot da entrada canônica completa do design original. |
+| Isolamento de templates | IMPLEMENTADO PARCIALMENTE | Templates oficiais são arquivos do catálogo e o livro salva design resolvido, evitando mudança silenciosa via catálogo no design armazenado; cópia editável, atualização explícita/versionada não existe. |
+| Resolver template → livro → seção | IMPLEMENTADO PARCIALMENTE | `resolveDesign` aplica formato, margens e tipografia; não persiste ou representa herdar/ativar/desativar e seção não tem override salvo. |
+| Interface de diagramação | IMPLEMENTADO PARCIALMENTE | Página do projeto mostra seleção de template/formato e preview de trecho numa página; não expõe os demais campos do resolver, estados de herança ou ajustes locais. |
+| Estrutura BookSection | IMPLEMENTADO PARCIALMENTE | `SectionType` em Prisma e enum no Zod listam doze tipos fixos; BookSection guarda JSON de conteúdo e posição. Novos tipos exigem mudança central e provável migration. |
+| Nós/marcas Tiptap | IMPLEMENTADO PARCIALMENTE | `extensions.ts` registra StarterKit e SceneBreak/Footnote/EditorialNote; allowlist/schema e renderer enumeram nós/atributos/marcas centrais. Nó novo atravessa código central e validação. |
+| Migração de conteúdo legado | IMPLEMENTADO PARCIALMENTE | Validação estrita em gravação e normalização tolerante de nó desconhecido preservando texto; não há catálogo semântico nem conversor versionado por perfil. |
+| HTML semântico/exportação | IMPLEMENTADO PARCIALMENTE | Renderer allowlisted, escape de texto/atributos, perfil de validação strict/tolerant e Vivliostyle externo 11.6.0; switch do renderer conhece lista fixa de nós/tipos. |
+| Preview paginado | PLANEJADO, MAS NÃO IMPLEMENTADO | Preview atual é iframe de página única/trecho; não tem navegação real paginada Vivliostyle. |
+| Objetos acadêmicos/técnicos | NÃO CONTEMPLADO | Sem referências estruturadas, tabelas científicas, equações, teoremas, algoritmos, avisos ou procedimentos como objetos de perfil. Código genérico não os implementa. |
+| Perfis de publicação e compatibilidade | NÃO CONTEMPLADO | Sem entidade/perfil, matriz de capacidades, validação de adequação ou metadados independentes do template. |
+| Page Masters e fólio independente | PLANEJADO, MAS NÃO IMPLEMENTADO | Há regras CSS gerais/páginas nomeadas; sem modelo de mestre ou distinção de domínio entre contador, visibilidade, reinício e página física. |
+| Importação | PLANEJADO, MAS NÃO IMPLEMENTADO | Pipeline de revisão está em decisão/roadmap, sem experiência e conversores de texto/Markdown/DOCX/PDF inspecionados nesta auditoria. |
+| Templates do usuário | PLANEJADO, MAS NÃO IMPLEMENTADO | Duplicar, editar, empacotar, versionar/distribuir e atualização explícita ainda não existem. |
+| Organização da página do projeto | IMPLEMENTADO PARCIALMENTE | Editor separado em rota própria. Página do projeto ainda combina metadados, diagramação/preview, exportações, estrutura e formulário de criação; estrutura e ações editoriais dividem uma página longa. |
+| Bibliografia, mídia gerenciada e preflight | NÃO CONTEMPLADO | `Asset` existe no Prisma, mas fluxo de upload/biblioteca/processamento local não foi identificado; bibliografia e preflight sem implementação. |
+
+#### Personalização disponível hoje
+
+O resolver permite formato, margens e tipografia (família, tamanho, entrelinha, alinhamento) no nível do livro/seção em chamada pura. Aplicação real da interface/API salva só template e formato. Capitular é CSS condicional do template `classic-novel`, não escolha por seção. Numeração, cabeçalho/rodapé e aberturas são regras CSS estáticas; não há controle de autor, alinhamento geral não está no seletor atual, e exceção de quebra/abertura por seção ou objeto não é exposta. Não confundir regra estática do CSS com configuração editável.
+
+#### Auditoria de interface
+
+Atuais: projeto mostra formulário de metadados, seletor e preview, histórico de PDF e estrutura com formulário de inclusão; editor fica em `/write/[sectionId]`. A página mistura gestão de metadados, diagramação, manuscrito e publicação; ações frequentes de abrir/continuar manuscrito ficam na lista estrutural, enquanto a prévia é só de um trecho. Recomendação: Visão geral, Manuscrito, Diagramação, Prévia e publicação (mesma área com navegação para ambas) e Detalhes do projeto. Histórico/validação agrupam-se com Prévia e publicação; não criar uma seção de navegação para cada botão. Editor permanece dedicado à escrita.
+
+### Priorização por entrega
+
+Escala: P0 bloqueia fundação/fluxo central; P1 alto valor próximo; P2 valor após dependências; P3 exploratório. Complexidade refere-se à entrega mínima descrita.
+
+#### Etapa 6 — Preview paginado fiel
+
+- **Prioridade/valor:** P0; conferir o livro com composição real antes de exportar.
+- **Dependências:** Etapa 5 existente; mesmo HTML/CSS/pacote congelado que a exportação; ambiente seguro para Viewer.
+- **Complexidade:** média/alta. **Riscos:** compatibilidade Viewer/CLI, processo/browser, isolamento, ciclo de atualização e diferenças entre viewport e PDF.
+- **MVP e aceite:** viewer paginado real do pipeline; navegação, zoom/fit e recarga depois de salvar design/manuscrito; conteúdo/páginas correspondem ao PDF da mesma entrada; scripts externos desativados; teste E2E e PDF real em formatos/tipos de seção de regressão; tratar erro/tempo de geração.
+- **Fora:** anotação/revisão colaborativa, viewer mobile avançado, pré-impressão industrial.
+
+#### Etapa 7 — Estúdio de diagramação e experiência do projeto
+
+**7A Navegação do projeto.** P1; reduz carga cognitiva e caminhos. Depende do mapa atual e rotas. Complexidade média; risco de regressão em E2E/URLs. MVP: Visão geral/Manuscrito/Diagramação/Prévia e publicação/Detalhes; manter edição dedicada; acesso a fluxo frequente em até dois passos desde overview; sem duplicar painel. Fora: redesign global do dashboard.
+
+**7B Configuração geral e overrides locais tipados.** P1; controle do resultado por autor. Depende do resolver/schema v2 e Etapa 6 para revisão visual. Complexidade alta; risco de explosão de opções e outputs não suportados. MVP: propriedades curadas, herança template→livro→seção, estados inherit/override-enabled/override-disabled e restaurar padrão; iniciar por capitular, cabeçalho/folio, alinhamento/espaçamento de título e quebra/abertura. Testar resolver, persistência API, UI e PDF real. Fora: tamanho físico local, CSS livre, override por qualquer nó.
+
+**7C Page Masters e numeração.** P1 após 7B; melhora paginação editorial. Complexidade alta; risco de semântica ímpar/par e divergência de engine. MVP: mestre comum, abertura de capítulo e página de rosto; separar fólio visível, contador lógico, reinício permitido e página física; testes de sequência PDF, páginas ocultas e páginas em branco. Expandir parte/referências/anexos depois. Fora: impressão com sangria/lombada.
+
+#### Etapa 8 — Perfis de publicação e objetos semânticos
+
+Dividir em gates para não entregar “extensibilidade” em bloco:
+
+- **8A Modelo versionado e compatibilidade do template — P0.** Valor: separar semântica de aparência. Dependências: Etapas 6 e desenho aprovado. Complexidade alta. Riscos: schema amplo demais, acoplamento e migração destrutiva. MVP: entidades conceituais independentes (profileId/version e templateId/version), capacidades declarativas, matriz com estados verificados e relatório de compatibilidade. Aceite: troca de template mantém conteúdo/IDs/hash semântico; combinação incompatível bloqueada antes de preview/export; nenhum código executável no manifesto. Fora: editor de perfil pelo usuário.
+- **8B Registry e legado — P0.** Valor: adicionar tipos sem enum/migration por tipo e preservar documentos. Depende de 8A. Complexidade alta. MVP: registry confiável da aplicação, schemas Zod versionados, registry de renderers semânticos/extensions Tiptap, mecanismo de capability por profile; adaptadores dos doze `SectionType` e nós legados, conversão idempotente, relatório e snapshots restauráveis. Aceite: round-trip JSON/editor/HTML/PDF e fixtures de legado; renderer desconhecido nunca some silenciosamente; inclusão de tipo de catálogo não exige mudança em enum de banco. Fora: definições JS/HTML do usuário.
+- **8C Perfil ficção — P0.** Complexidade média. Migrar comportamento atual como primeiro perfil sem regressão de três templates, doze formatos-testes aplicáveis e snapshots. Fora: perfis adicionais.
+- **8D Relatório técnico — P1; depois manual técnico P1.** MVP relatório: seções, procedimento/aviso, código, tabela básica; manual adiciona passos/checklist/diagramas. Dependências: 8B, preview, renderer de tabela/código. Complexidade média/alta; riscos de semântica/a11y e paginação. Aceite: preflight/capacidades e PDF sem perda. Fora: normas industriais certificadas.
+- **8E Artigo científico — P1, fatias; livro acadêmico/didático P2; tese/dissertação P2/P3.** Começar por metadados e objetos requeridos após bibliografia/mídia. Complexidade alta. Aceite e MVP específico aprovados em decisão de escopo antes de cada fatia; sem declarar conformidade universal. Fora: catálogo completo de fórmulas/normas no primeiro perfil.
+
+#### Etapa 9 — Importação orientada pelo perfil
+
+- **Prioridade/valor:** P1; aproveitar manuscritos sem perder semântica.
+- **Dependências:** representação intermediária/registry 8B e revisão/confirmar perfil 8A.
+- **Complexidade:** alta, dividida por formato. **Riscos:** parsers hostis, heurística incorreta, perda silenciosa.
+- **MVP em subentregas:** texto/Markdown; DOCX; PDF textual depois de medição de viabilidade. Cada uma valida magic/type, tamanho/zip bomb, timeout, converte para IR e mostra mapeamentos/descartes antes de gravar; snapshot anterior e validação do perfil. Aceite: fixtures adversariais e round-trip/revisão confirmada; nenhuma escrita antes de confirmação.
+- **Fora:** OCR, layout PDF perfeito, macros.
+
+#### Etapa 10 — Templates personalizados e distribuição
+
+- **Prioridade/valor:** P1 após contrato estável de perfil/objetos e ajustes.
+- **Dependências:** 8A/8B, 7B, formatos/preview e pacote portátil.
+- **Complexidade:** alta. **Riscos:** CSS/ativos maliciosos, licenças, atualização que altera livro.
+- **MVP:** duplicar oficial, editar parâmetros permitidos, salvar design corrente, versionar, importar/exportar pacote com manifesto/capacidades/fontes licenciadas/checksum; oficiais read-only; pin de versão e snapshot por livro; atualização explícita com comparação e rollback. Aceite: template importado passa schema/compatibilidade, mudança não altera livro existente, template não executa código.
+- **Fora:** CSS arbitrário, marketplace, sincronização remota.
+
+#### Etapas posteriores — entregas separadas por dependência
+
+- **Bibliografia/CSL — P1 acadêmico:** gerenciador estruturado e vínculos primeiro; depois importar BibTeX/RIS e avaliar CSL/citeproc-js. Complexidade alta; depende de perfil/artigo; aceite citações e referências determinísticas no Viewer/PDF. Fora: todas as normas em uma entrega.
+- **Mídia local — P1:** biblioteca, validação, alt, miniatura, reuso, processamento seguro. Complexidade média/alta; depende de storage local portátil; aceite mídia em pacote offline e PDF. Fora: cloud pago.
+- **Tabela/equação/teorema/algoritmo — P1 acadêmico/P2 geral:** protótipos isolados, schemas e HTML semântico; avaliar KaTeX/MathJax em Viewer e PDF. Alta; aceite numeração/âncoras/refs e testes reais. Fora: execução de algoritmo.
+- **Preflight — P1:** erros/avisos/recomendações e localização; depende de objetos/profile e sinais do paginador; complexidade média/alta. MVP com conteúdo vazio, hierarquia, referência, alt/legenda, compatibilidade e overflow detectável. Fora: correção automática silenciosa.
+- **Backup/portabilidade — P1:** pacote restaurável após modelo 8; complexidade média; aceite import/export com IDs, perfil, assets, design e snapshots e relatório de versão. Fora: Git sync.
+- **Busca global/comandos/atalhos — P2:** medir corpus e UX; sem depender de auth multiusuário.
+- **Comparação de snapshots/marcos — P2:** após estabilizar modelo semântico; conservar recuperação atual.
+- **EPUB 3/intercâmbio — P2:** spike de compatibilidade e acessibilidade após renderer comum e mídia; verificar leitores reais.
+- **Colaboração, Git sync, plugins e IA — P3 candidatos:** sem etapa comprometida; autenticação, propriedade, permissões, conflitos, sandbox e opt-in precisam de decisões próprias.
+
+### Ordem e justificativa
+
+Recomendação: 6 → 7A → 7B/7C em fatias → 8A/8B/8C → 8D/8E por demanda → 9 por formato → 10. A proposta do autor acerta ao antecipar perfis antes da importação; a principal alteração é fazer primeiro os contratos de compatibilidade e migração 8A/8B e iniciar com ficção, mantendo artigo científico após bibliografia, mídia e renderização de objetos necessários. Templates de usuário ficam depois dos contratos e da experiência de ajustes para não versionar um formato que ainda muda. Etapa 7 começa com navegação e resolve dependência de descoberta antes de crescer controles. Preview paginado permanece primeiro, pois todas as regras de design/profile precisam de validação de saída real.
+
+### Gates globais e estado
+
+Nenhum item futuro pode ser marcado completo apenas por schema/modelo conceitual ou preview em tela. Requer critérios próprios, testes solicitados/previstos no gate de implementação, PDF real para composição, compatibilidade e legado; registrar Node, resultado e data segundo AGENTS.md. CI remoto não foi consultado nesta revisão; os registros históricos permanecem acima e não certificam o estado atual do remoto.
+
+## Etapa 6B — Serviço de Preview (plano aprovado; execução incremental)
+
+**Estado:** arquitetura P8–P10 aprovada em 11/12/2026; 6B.1 implementada localmente, mas ainda não aceita integralmente. A POC 6A demonstrou Viewer 2.47.0, CLI 11.6.0, Core 2.47.2, dois pares template/formato, assets locais, navegação e nenhuma requisição externa na matriz executada. Ela não comprovou geometria, paridade de paginação com PDF, expiração por tempo real, limpeza ociosa, identidade multiusuário ou a matriz completa. Arquivos da POC são evidência experimental e não especificação executável.
+
+### Implantação observada e proposta
+
+O projeto executa Next.js local em `127.0.0.1`; Docker Compose fornece PostgreSQL local com volume persistente. Exportação grava pacote e PDF em filesystem configurável (`BOOKMAKER_EXPORT_STORAGE_DIR`), e sua fila combina tabelas PostgreSQL, gate no banco e agendamento em memória. Não há Dockerfile/deployment serverless/storage compartilhado identificado. Portanto, o modelo atual suportado é uma instalação local de uma instância, com banco e filesystem persistentes no mesmo ambiente; múltiplas instâncias, serverless e disponibilidade distribuída não são garantidas. O agendador local de exportação também limita inferências sobre alta disponibilidade.
+
+| Opção | Adequação observada | Proposta |
+|---|---|---|
+| Sessões em memória + filesystem temporário local | Simples para instalação local de processo único; reinício perde sessões e limpeza depende do processo. | Usar no primeiro serviço local, com metadados em memória apenas como índice, TTL verificado em toda leitura e sweep/lazy cleanup; nunca timers como controle de validade. |
+| Sessões persistidas + temporário local | Metadados sobrevivem reinício, mas outra instância não consegue ler os artefatos locais. | Não adotar por si só; pode ser evolução de nó único se recuperação após restart for requisito, com estado `UNAVAILABLE` quando artefato faltar. |
+| Artefatos compartilhados + sessões centralizadas | Necessário para instâncias intercambiáveis e escalabilidade horizontal; requer storage compartilhado e coordenação transacional/expiração central. | Fora da implantação atual. Se compartilhamento for aprovado, avaliar storage compartilhado já operável e persistência central; não introduzir Redis/S3/serviço pago sem requisito comprovado. |
+
+**Recomendação:** primeira implementação local usa serviço no monólito Next, pacote editorial imutável em diretório temporário local e registro de sessão em memória, com limites, sweep periódico oportunista e validação de TTL em cada acesso. Documentar indisponibilidade após restart e recriação do preview. Para deployment compartilhado, isso não basta: exigir autenticação real, armazenamento compartilhado e estado centralizado de sessão/leases antes de anunciar múltiplas instâncias. ExportJob não participa do preview.
+
+### Contrato e identidade editorial propostos
+
+`POST /api/books/{bookId}/previews` recebe schema estrito `{}` (o preview usa design persistido; não aceita template/formato arbitrário). Exige autorização de livro e gera pacote a partir da revisão persistida no banco. Retorna `201 { sessionId, documentUrl, viewerUrl, expiresAt, revisionIdentity }`; `documentUrl` é mesma origem local e bearer token opaco, enquanto `viewerUrl` aponta somente para Viewer local allowlisted. Não retornar caminho de filesystem nem token em logs.
+
+Respostas padronizadas: `400 INVALID_REQUEST`, `401 UNAUTHENTICATED` quando houver autenticação, `404 BOOK_NOT_FOUND` para inexistente/não autorizado sem revelar IDOR, `409 PREVIEW_LIMIT`, `422 INVALID_DOCUMENT`/`DESIGN_UNAVAILABLE`, `503 PREVIEW_UNAVAILABLE` e `500 INTERNAL_ERROR` com `requestId`. Assets: `404` uniforme para sessão ausente, expirada, revogada, asset ausente ou fora do escopo; `403 ORIGIN_NOT_ALLOWED` pode ser usado apenas como defesa adicional, sem substituir autorização. Estados internos: `CREATING → ACTIVE → EXPIRED | REVOKED | UNAVAILABLE`; falha de criação limpa diretório parcial e não deixa sessão ativa.
+
+A identidade imutável deve conter `bookId`, identidade/hash do conteúdo persistido, versão/revisão de seção ou snapshot persistido, design resolvido (template e formato), versão do Publication Engine e digest SHA-256 determinístico de todos os arquivos servidos. A captura deve ler conteúdo/design de modo consistente; hash de entrada e pacote permitem auditar a mesma origem. Preview não inclui estado Tiptap não salvo. Atualização de manuscrito/design cria nova revisão de preview; sessão ativa nunca é reescrita.
+
+### Segurança, sessões e retenção
+
+- Token bearer: mínimo de 256 bits criptográficos, codificação URL-safe, segredo mostrado somente na resposta de criação; persistir hash SHA-256 do token quando aplicável e comparar em tempo constante. Token nunca é autorização de origem nem identificador de livro. Rotas exigem token + estado/escopo válidos; criação sempre reautoriza o usuário autenticado futuro pelo guard central existente, sem identidade paralela.
+- Hoje `getCurrentUser()` resolve uma única conta por `BOOKMAKER_LOCAL_USER_EMAIL` (fallback `autora@bookmaker.local`); `requireOwnedBook()` filtra `Book.id` e `ownerId`. Isso garante o filtro de propriedade dentro da conta local selecionada, mas não autenticação, sessão de usuário, distinção de usuários reais ou isolamento multiusuário verificável. Não afirmar tal isolamento até autenticação com usuários distintos e testes correspondentes.
+- Escopo fixo em livro, identidade de conteúdo e design; revogação explícita e ao apagar livro; TTL padrão proposto de 5 minutos sem renovação na 6B. Recriar preview para renovar. Limite inicial proposto: 3 sessões ativas por livro e 10 por usuário autenticado/instalação, sujeito à aprovação e configuração validada. Limites do pacote: 100 MiB por sessão, 1 GiB total temporário e rejeição antes de servir ao exceder; confirmar por medição na implementação.
+- Limpeza: varredura lazy antes de criação/acesso mais sweep periódico limitado, ambos baseados em relógio injetável e `expiresAt`; startup remove diretórios abandonados com prefixo exclusivo após validar raiz e idade. Não confiar em timer para expiração. Restart invalida sessões em memória e remove órfãos; cliente recebe indisponibilidade e cria sessão nova. Falta de arquivo dentro de sessão ativa é `UNAVAILABLE`, nunca fallback a caminho arbitrário.
+- Cada rota usa allowlist fechada de nomes/árvores geradas pelo Publication Engine, resolve `realpath` da raiz e arquivo, confere contenção, tipo regular e rejeita symlink/links fora da raiz; não aceitar caminho absoluto, URL, query de origem do asset, `..`, separadores alternativos ou nomes fornecidos pelo usuário. HTML/CSS não carregam URLs externas. CORS é somente política de navegador, não autorização. Validar `Origin` na criação e no asset quando presente; não confiar em `Referer` (ausente, controlável e potencial vazamento). Mitigar tokens em access logs, erros, analytics, traces, history e mensagens; `Referrer-Policy: no-referrer`, URLs sem token em logs e redaction explícita.
+- Cabeçalhos: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`; CSP estrita por origem/recurso, sem scripts no documento editorial, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, fontes/imagens/styles self e frame policy compatível apenas com Viewer local. Definir `frame-ancestors` para aplicação local allowlisted; não usar `X-Frame-Options` que impeça o iframe legítimo. CORS explícito apenas para Viewer local e `Vary: Origin`.
+
+### Fidelidade, matemática e licenciamento
+
+Validar Viewer e PDF a partir do mesmo digest de pacote: dimensões físicas medidas em CSS px/mm e PDF, número/ordem de páginas, texto por página, fontes carregadas, imagens, sumário, folios e quebras. Usar fixtures e infraestrutura 5D, registrar versão de engines e screenshots/relatório. Matriz progressiva: Classic Novel/A4 e A5; Modern Novel/A4 e A5; Classic Horror/A4 e A5; depois os doze pares template × A4, A5, 14 × 21 cm, 16 × 23 cm. Não inferir a matriz completa da POC.
+
+Tolerâncias propostas: dimensões físicas até 0,5 mm; contagem e sequência de conteúdo/folios exatas quando engines recebem os mesmos recursos; fontes e imagens esperadas carregadas; comparação visual por alinhamento/perceptual diff com limiar documentado, sem igualdade pixel a pixel. Qualquer diferença de paginação é falha de fidelidade a investigar por CSS paginado, métricas de fonte, versionamento de Core/Viewer/CLI e regras de layout; registrar caso mínimo, páginas afetadas e decisão de tolerância, sem esconder a divergência.
+
+MathJax não entra na 6B. Para documentos matemáticos futuros, avaliar MathJax empacotado e servido localmente (componentes/saídas/fontes completos e licença) contra MathML nativo consumido por Viewer e CLI; bloquear tráfego de rede em testes. Nenhum dado privado deve ir a serviço externo.
+
+Viewer e componentes Vivliostyle são AGPL-3.0. Antes de distribuir, inventariar binários/arquivos e avisos, preservar LICENSE/NOTICE e versões, revisar alterações feitas e obrigações de disponibilizar código-fonte correspondente sob condições aplicáveis. Separação em processo e comunicação por URL são fatos de arquitetura, não garantia de conformidade; iframe também não. Revisão jurídica antes da comercialização/distribuição aplicável.
+
+### Entregas propostas
+
+| Entrega | Objetivo, módulos e dependências | Riscos e testes | Aceite e fora de escopo |
+|---|---|---|---|
+| 6B.0 — contrato, threat model e storage | Documentar contratos, limites e decisão de single-process; revisar `apps/web/src/server/books/access.ts`, serviço de exportação e Publication Engine. Sem dependência nova. | IDOR e tokens em URL/log; revisão dos fluxos e casos de ameaça, sem código de serviço. | Proposta aprovada pelo autor; deployment local versus compartilhado explicitado. Fora: autenticação e implementação. |
+| 6B.1 — serviço e pacote temporário | Novo módulo de preview junto a `apps/web/src/server/exports/` ou `server/previews/`, reutilizando `createPublicationPackage`, `readResolvedBookDesign` e engine; rotas API dedicadas. Não criar ExportJob. | Snapshot inconsistente, pacote parcial, limite de tamanho, URL externa; testes de digest e assert de zero ExportJob. | Mesmo renderer/schema CSS e pacote-base da exportação; pacote imutável atrelado a revisão; erros tipados. Fora: autosave e UI final. |
+| 6B.2 — autorização, sessão e lifecycle | Guard central, token hash, estados, revogação, TTL/clock, limites, sweep e limpeza de órfãos; mídia servida pela allowlist do pacote. | IDOR, replay, traversal/symlink, restart, concorrência e espaço em disco; testes obrigatórios desta especificação. | Expiração em toda leitura, cleanup determinístico e cabeçalhos; ausência de isolamento multiusuário alegado. Fora: storage distribuído. |
+| 6B.3 — geometria, fidelidade e CI | Instrumentação Viewer e comparação com PDF 5D; matriz progressiva e teste sem saída externa; CI reproduzível. | Diferenças de engine/fontes, custo/tempo CI, flakiness; tolerâncias e artifacts versionados. | Relatório de pares efetivamente testados, critérios de tolerância aprovados, gates verdes na matriz planejada. Fora: implementação matemática e etapa 6C. |
+
+### Testes obrigatórios para a implementação
+
+Cobrir sessão válida; inexistente/não proprietário (mesma resposta 404); expirada, revogada e token inválido; asset ausente; traversal codificado e separadores; origem recusada e ausência de CORS indevido; concorrência/limites; pacote ausente, symlink e arquivo não regular; limpeza lazy/periódica e restart; relógio controlável para TTL; tráfego externo zero; zero ExportJob; hashes e revisão imutável; duas revisões do mesmo livro geram identidades diferentes. Não usar espera real de cinco minutos. Testes de usuário distinto ficam pendentes até existir autenticação real. Validar sempre em banco `_test`, conforme AGENTS.md.
+
+**Limites e próximo passo:** arquitetura e limites foram aprovados; 6B.1 permanece incompleta até a sequência local exigida e CI remoto verde. Não iniciar 6B.2 antes desses gates. 6B não inclui autosave (6C), preview de conteúdo não salvo, colaboração, autenticação completa, matemática ou etapas 7/8/10. Nenhuma proposta arquitetural P1–P7 de `docs/decisions.md` é resolvida por este plano.
+
+### Registro de execução 6B.1 — 11/12/2026
+
+**Estado: IMPLEMENTADA LOCALMENTE; ENTREGA INTEGRAL PENDENTE.** Decisões P8–P10 foram aprovadas pelo autor; P1–P7 e P11–P13 permanecem pendentes. O serviço captura livro/seções/design em transação `RepeatableRead`, usa `readResolvedBookDesign` e `createPublicationPackage`, grava em diretório isolado e calcula hashes SHA-256 canônicos para revisão/design/pacote. `POST /api/books/{id}/previews` e GET de assets servem a integração básica. Sessões locais usam token bearer aleatório com hash em memória, TTL verificado por requisição e limite de três por livro. A fila ExportJob não foi alterada.
+
+| Critério 6B.1 | Estado | Evidência/limite |
+|---|---|---|
+| Publication Engine e pacote compartilhados | FEITO E VERIFICADO | Teste de integração gera `index.html`, `publication.css` e fontes pelo builder real; ExportJob não muda. |
+| Revisão/design identificáveis e pacote preservado | FEITO E VERIFICADO | Hashes testados; uma nova gravação gera pacote novo e o primeiro permanece igual. |
+| Limite de tamanho e prazo | FEITO E VERIFICADO | Testes cobrem rejeição acima do limite e timeout cooperativo; geração síncrona de HTML não pode ser interrompida no meio do JavaScript, mas o limite de entrada/pacote e timeout de operações assíncronas são aplicados. |
+| Propriedade, token, diretório e assets | FEITO E VERIFICADO | Testes cobrem livro ausente/alheio, token de 256 bits, hash, contenção de caminho, isolamento e expiração independente do sweep. Identidade continua sendo usuário local por e-mail; sem alegação de multiusuário. |
+| Teste específico e `pnpm check` | FEITO E VERIFICADO | `test:preview` passou; um ciclo completo `pnpm check` passou. Em execução repetida, teste preexistente `test-export-service.ts:129` falhou intermitentemente ao observar zero `RUNNING`; não foi modificado fora do escopo. |
+| Dez `pnpm test:flows` consecutivos | FEITO E VERIFICADO | Na branch, duas tentativas foram interrompidas em `test-export-service.ts:129` (execuções 7 e 9); após reiniciar a contagem, uma sequência passou 10/10. Em worktree limpa de `origin/main`, passou 10/10 sem reproduzir essa falha. Teste e fila não foram alterados. |
+| CI remoto | NÃO VERIFICADO | Sem commit/push e sem execução remota disponível nesta branch. A entrega não está integralmente aceita até CI verde. |
+
+**Arquivos da implementação:** `apps/web/src/server/previews/` (configuração, storage, sessões e serviço); rotas de criação e leitura em `apps/web/src/app/api/`; `packages/publication-engine/src/publication-package.ts` com cancelamento cooperativo/limite de pacote e versão do engine; `apps/web/scripts/test-preview-service.ts`; script de integração atualizado.
+
+**Limites:** imagens editoriais remotas são recusadas no preview porque ainda não existe storage local de mídia; URLs externas arbitrárias nunca são buscadas. O Viewer e UI final não foram integrados. Renovação explícita, revogação, limpeza abrangente após restart e gestão completa permanecem para 6B.2. A 6B.1 não está marcada concluída enquanto sequência local exigida e CI remoto estiverem pendentes.
+
+### Verificações adicionais de fechamento — 11/12/2026
+
+- `pnpm --filter @bookmaker/web typecheck`, `pnpm lint`, `pnpm build` e `pnpm --filter @bookmaker/web test:preview`: cada comando passou em dez execuções consecutivas.
+- `pnpm --filter @bookmaker/web test:preview:runtime`: passou com `next build` e `next start`; criação POST real, GET de HTML/CSS/WOFF2, token inválido e expiração após TTL de 60 segundos foram verificados. O TTL reduzido é configuração exclusiva do smoke test; o padrão permanece 15 minutos.
+- Uma execução completa de `pnpm check` passou. `pnpm test:flows` em worktree isolada de `origin/main` passou em dez execuções consecutivas e não reproduziu a falha de `apps/web/scripts/test-export-service.ts:129`. Na branch, a primeira sequência falhou na execução 7 no mesmo teste preexistente; a sequência consecutiva foi reiniciada e seu resultado deve ser atualizado antes de marcar a etapa como concluída.
+- Limite de três sessões por livro: implementado e testado. Sweep periódico de cinco minutos: implementado como limpeza oportunista; TTL é aplicado em toda leitura. Limite agregado global de armazenamento temporário: não implementado; permanece para 6B.2, junto com a recuperação completa de órfãos após restart.
+- O CI remoto deve ser consultado após o push autorizado. Até CI verde e dez `pnpm test:flows` consecutivos na branch, a aceitação integral permanece pendente.
+
+**Atualização do resultado local:** a primeira sequência da branch falhou na execução 7 e a sequência reiniciada falhou na execução 9, ambas em `test-export-service.ts:129`. Após novo reinício, `pnpm test:flows` passou em 10/10. Esta atualização substitui o estado pendente acima para o gate local; o gate de CI ainda depende do push.
