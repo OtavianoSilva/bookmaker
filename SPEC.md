@@ -259,3 +259,11 @@ Um ciclo completo `pnpm check` passou. Repetições de `pnpm test:flows` foram i
 O máximo de três sessões por livro e o sweep periódico padrão de cinco minutos estão implementados e testados; o servidor também verifica TTL antes de cada leitura, sem depender do timer. O limite de 100 MB é por pacote. Não existe limite agregado de armazenamento temporário nesta entrega; adiado para 6B.2. A renovação, revogação explícita e recuperação abrangente após restart também permanecem em 6B.2.
 
 **Atualização do gate local:** depois de duas sequências interrompidas na branch por `test-export-service.ts:129` (rodadas 7 e 9), uma nova sequência reiniciada passou em 10/10. O teste de exportação e a fila não foram alterados. A aprovação integral ainda depende do CI remoto.
+
+### 12.8 Fechamento local da 6B.2 — 13/12/2026
+
+Commit `7e28c9bbe2e3351de49d8d2cc96de59d4965ec22`, baseado em `1262071a067d3d59f32d0cac88150c4be536d9b4`. Node.js 24.24.0 e pnpm 9.15.9. `test:preview`, `test:preview:runtime`, `pnpm check` e `git diff --check` passaram; depois, `pnpm test:flows` concluiu 10/10 ciclos completos consecutivos, incluindo typecheck, lint, unitários, build, integração e E2E. Os testes de banco usaram somente bancos `_test`.
+
+Uma execução anterior de `test-export-service.ts` permaneceu ativa por mais de 40 minutos antes do resultado de geração do PDF e foi interrompida. O teste isolado passou em `7e28c9b` e na worktree limpa de `main` (`ca03f00`); o código de exportação é comum, e o histórico também registra 10/10 flows na base. Não foi possível identificar a causa do hang nem demonstrar regressão da 6B.2; teste, fila e semântica de produção não foram alterados.
+
+O GitHub Actions CI#17 passou em `1262071` na `main`; é evidência da base 6B.1, não da entrega 6B.2. O CI da 6B.2 continua pendente de Draft PR e de execução vinculada ao commit acima. Portanto, o estado é **verificada localmente; aceitação integral pendente de CI remoto**. Para o próximo passo, abrir `feat/preview-fidelity-6b3` somente a partir da `main` atualizada após merge e fechamento da 6B.2, seguindo matriz progressiva e critérios de fidelidade do item 12.5; nenhuma implementação 6B.3 foi iniciada.
