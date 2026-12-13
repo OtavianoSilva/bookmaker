@@ -404,3 +404,32 @@ Cobrir sessão válida; inexistente/não proprietário (mesma resposta 404); exp
 **CI e estado histórico:** GitHub Actions mostra CI#17 concluído com sucesso no commit `1262071` de `main` (run público associado ao merge do PR #1). Esse resultado serve como evidência da base/fechamento 6B.1, mas não é CI da 6B.2. O workflow da entrega ainda depende de abrir o PR Draft para `7e28c9b`; até haver run associado ao commit e resultado verde, a 6B.2 permanece **implementada e verificada localmente, mas não aceita integralmente**.
 
 **Preparação 6B.3 (sem implementação):** após integrar e fechar a 6B.2, criar `feat/preview-fidelity-6b3` a partir de `main` atualizado. Instrumentar métricas do Viewer e comparar contra PDFs reais do pipeline 5D, começando por Classic Novel/A4, Classic Novel/A5, Classic Horror/A4 e Classic Horror/A5; ampliar progressivamente conforme a matriz existente, declarando somente pares efetivamente executados. O relatório reproduzível deve registrar dimensões físicas (tolerância proposta de 0,5 mm), total/sequência de páginas, ordem e conteúdo editorial, fontes/imagens, sumário/folios, screenshots alinhados e limiar visual mensurável. Bloquear tráfego externo e publicar relatórios/artifacts de cada par no CI. Preservar os critérios atuais; alterações exigem decisão arquitetural. 6C e UI final continuam fora do escopo.
+
+### Registro de execução 6B.3 — início
+
+**Estado: EM IMPLEMENTAÇÃO; fidelidade Viewer/PDF NÃO VERIFICADA nesta entrega parcial.** A branch `feat/preview-fidelity-6b3` parte de `origin/main` em `59954a0b`; o proprietário confirmou que o PR #2 e o CI foram aprovados. Essa confirmação é registrada como evidência do proprietário; a consulta independente dos checks não foi feita nesta sessão. A worktree detached `ca03f00` foi preservada. Node.js `v24.24.0` e pnpm `9.15.9` estão ativos.
+
+**Diagnóstico confirmado:** o Viewer observado na POC 6A é o Vivliostyle Viewer 2.47.0, carregando HTML/CSS do pacote editorial servido localmente no iframe; o pacote inclui fontes do template. O PDF é produzido por `createPublicationPackage` compartilhado e pelo processo externo Vivliostyle CLI 11.6.0, executado com argumentos separados no runner. `test-vivliostyle-spike.ts` renderiza PDFs reais para os 12 pares e `pdf-validation.ts` já verifica MediaBox, texto, fontes incorporadas, sumário, ordem de capítulos e fólio. A POC anterior mediu navegação, caixas DOM, fontes/imagens e requests locais para Classic Novel/A4 e Classic Horror/A5, com screenshots, mas não comparou Viewer e PDF do mesmo fixture. Não há ainda uma interface Viewer integrada ao serviço 6B; a UI final está fora da etapa.
+
+**Matriz de evidência prévia (não representa execução nesta branch):** todos os templates declaram A4, A5, 14×21 cm e 16×23 cm. O spike 5D reportou 12/12 PDFs validados; a POC Viewer 6A observou somente os dois pares abaixo. As dez combinações restantes não têm evidência de Viewer. Imagens editoriais HTTPS não são incluídas no serviço atual; a POC usou fixture local. O teste da POC registrou requests e rejeitou qualquer host fora de `127.0.0.1:3000` e `127.0.0.1:4173`.
+
+| Template/formato | PDF 5D (histórico) | Viewer 6A (histórico) | Comparação Viewer/PDF 6B.3 |
+|---|---|---|---|
+| classic-novel/A4 | validado | observado | pendente |
+| classic-novel/A5 | validado | não observado | pendente |
+| classic-novel/14x21cm | validado | não observado | pendente |
+| classic-novel/16x23cm | validado | não observado | pendente |
+| modern-novel/A4 | validado | não observado | pendente |
+| modern-novel/A5 | validado | não observado | pendente |
+| modern-novel/14x21cm | validado | não observado | pendente |
+| modern-novel/16x23cm | validado | não observado | pendente |
+| classic-horror/A4 | validado | não observado | pendente |
+| classic-horror/A5 | validado | observado | pendente |
+| classic-horror/14x21cm | validado | não observado | pendente |
+| classic-horror/16x23cm | validado | não observado | pendente |
+
+**Primeiro componente implementado:** `packages/publication-engine/src/fidelity.ts` define observações explícitas por renderer/template/formato e compara dimensões por página (limite 0,5 mm), quantidade, texto em ordem, fontes observadas e imagens identificadas como carregadas. `scripts/test-fidelity.ts` cobre limite físico, divergência textual, quebra de página, substituição tipográfica e identidade do par; foi incluído em `test:unit`. Esse comparador ainda não recebe a saída medida do Viewer nem agrega screenshots, posição de elementos, margens, sumário/folios ou artifacts do PDF; não é um gate end-to-end e não declara fidelidade. Próxima ação: implementar captura de métricas/artifacts em fixture local sem banco nem tráfego externo antes de ligar um par representativo ao CI.
+
+**Atualização de verificação (13/12/2026):** `pnpm check` passou em Node.js 24.24.0 após a inclusão do teste: typecheck, lint, unitários (incluindo `test-fidelity.ts`), build, integração e E2E. Os testes de runtime e E2E usaram os bancos configurados para teste. `git diff --check` passou. Esta evidência valida o comparador isolado e a regressão do repositório; não altera as pendências de captura Viewer/PDF, comparação visual, artifacts e CI específico da 6B.3.
+
+**Repetição exigida de `pnpm test:flows`: PENDENTE.** A primeira tentativa falhou na rodada 1 e a contagem foi reiniciada. Na segunda sequência, as rodadas 1 e 2 passaram; a rodada 3 falhou em `apps/web/scripts/test-export-service.ts:129`, asserção concorrente preexistente (`claims.filter(Boolean).length`, esperado 1, observado 0). A contagem deve ser reiniciada; o teste/fila não foram alterados porque estão fora da 6B.3. Nenhuma sequência 10/10 foi obtida.

@@ -17,7 +17,7 @@
     "tsx": "4.20.6"
   },
   "scripts": {
-    "test:unit": "tsx scripts/test-publication-engine.ts && tsx scripts/test-publication-snapshots.ts && tsx scripts/test-vivliostyle-runner.ts",
+    "test:unit": "tsx scripts/test-publication-engine.ts && tsx scripts/test-publication-snapshots.ts && tsx scripts/test-vivliostyle-runner.ts && tsx scripts/test-fidelity.ts",
     "test:spike": "tsx scripts/test-vivliostyle-spike.ts"
   }
 }
