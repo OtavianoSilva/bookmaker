@@ -45,7 +45,7 @@ jobs:
       - run: pnpm db:seed
       - run: pnpm --filter @bookmaker/web playwright:install
       - run: pnpm test:publication-spike
-      - name: Compare Preview and PDF fidelity (Classic Novel / A4)
+      - name: Compare Preview and PDF fidelity (Classic Novel A4 & Classic Horror A5)
         run: pnpm --filter @bookmaker/publication-engine test:fidelity
       - name: Upload Preview/PDF fidelity evidence
         if: always()
