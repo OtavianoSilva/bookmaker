@@ -12,7 +12,7 @@ import { getPreviewConfig } from "./preview-config";
 import { LocalPreviewStorage, type PreviewStorage } from "./preview-storage";
 import { previewSessions, type PreviewSession, type PreviewSessionRegistry } from "./preview-sessions";
 
-export type PreviewServiceErrorCode = "BOOK_NOT_FOUND" | "PREVIEW_LIMIT" | "INVALID_DOCUMENT" | "ASSET_UNAVAILABLE" | "PACKAGE_TOO_LARGE" | "GENERATION_TIMEOUT" | "PREVIEW_UNAVAILABLE";
+export type PreviewServiceErrorCode = "BOOK_NOT_FOUND" | "PREVIEW_LIMIT" | "PREVIEW_STORAGE_LIMIT" | "PREVIEW_SESSION_NOT_FOUND" | "INVALID_DOCUMENT" | "ASSET_UNAVAILABLE" | "PACKAGE_TOO_LARGE" | "GENERATION_TIMEOUT" | "PREVIEW_UNAVAILABLE";
 export class PreviewServiceError extends Error {
   constructor(readonly code: PreviewServiceErrorCode, message: string, options?: ErrorOptions) { super(message, options); }
 }
@@ -56,6 +56,8 @@ export async function createBookPreview(bookId: string, dependencies: PreviewSer
   const sessions = dependencies.sessions ?? previewSessions;
   const createPackage = dependencies.createPackage ?? createPublicationPackage;
   const now = dependencies.now ?? Date.now;
+  await storage.initialize(sessions.getActiveDirectoryIds());
+  await cleanupExpiredPreviews({ storage, sessions, config, now });
   const owned = await requireOwnedBook(bookId);
   if (!owned) throw new PreviewServiceError("BOOK_NOT_FOUND", "Livro não encontrado.");
 
@@ -106,7 +108,7 @@ export async function createBookPreview(bookId: string, dependencies: PreviewSer
   try { sessionDirectoryInfo = await storage.createSessionDirectory(); }
   catch (error) { throw new PreviewServiceError("PREVIEW_UNAVAILABLE", "Não foi possível criar o armazenamento temporário.", { cause: error }); }
   const { id: sessionDirectoryId, directory: sessionDirectory } = sessionDirectoryInfo;
-  let reserved: { token: string; session: PreviewSession } | null = null;
+  let reserved: { token: string; session: PreviewSession; packageByteLimit: number } | null = null;
   let generationTimedOut = false;
   const controller = new AbortController();
   let rejectTimeout!: (error: Error) => void;
@@ -119,11 +121,25 @@ export async function createBookPreview(bookId: string, dependencies: PreviewSer
   }, config.generationTimeoutMs);
 
   try {
-    reserved = sessions.reserve({
+    const reservationInput = {
       bookId: snapshot.bookId, ownerId: snapshot.ownerId, contentRevisionHash, revisionIdentity, designHash,
       publicationEngineVersion: PUBLICATION_ENGINE_VERSION, sessionDirectory: sessionDirectoryId,
       createdAt, expiresAt: createdAt + config.ttlMs,
-    }, config.maxSessionsPerBook);
+    };
+    for (let attempt = 0; attempt < 3 && !reserved; attempt++) {
+      const storageRevision = sessions.getStorageRevision();
+      let observedStorageBytes: number;
+      try { observedStorageBytes = await storage.measureStorageBytes(); }
+      catch (error) { throw new PreviewServiceError("PREVIEW_UNAVAILABLE", "Não foi possível medir o armazenamento temporário.", { cause: error }); }
+      try {
+        reserved = sessions.reserve(reservationInput, config.maxSessionsPerBook, config.maxPackageBytes,
+          config.maxTotalStorageBytes, observedStorageBytes, storageRevision);
+      } catch (error) {
+        if (error instanceof Error && error.message === "PREVIEW_STORAGE_RETRY") continue;
+        throw error;
+      }
+    }
+    if (!reserved) throw new PreviewServiceError("PREVIEW_UNAVAILABLE", "O armazenamento temporário mudou durante a reserva.");
     const workspace = path.resolve(process.cwd(), "../..");
     const packageResult = await Promise.race([createPackage({
       book: { title: snapshot.title, subtitle: snapshot.subtitle, author: snapshot.author, language: snapshot.language,
@@ -132,7 +148,7 @@ export async function createBookPreview(bookId: string, dependencies: PreviewSer
       outputRoot: path.join(sessionDirectory, "package"),
       fontSourceDirectory: path.join(workspace, "templates", "fonts"),
       signal: controller.signal,
-      maxPackageBytes: config.maxPackageBytes,
+      maxPackageBytes: reserved.packageByteLimit,
     }), timeoutError]);
     if (generationTimedOut) throw new PreviewServiceError("GENERATION_TIMEOUT", "A geração do preview excedeu o prazo configurado.");
     const packageDirectory = await realpath(packageResult.directory);
@@ -140,9 +156,12 @@ export async function createBookPreview(bookId: string, dependencies: PreviewSer
     if (!isInside(sessionRealPath, packageDirectory)) throw new PreviewServiceError("PREVIEW_UNAVAILABLE", "O pacote saiu do diretório temporário autorizado.");
     const files = await storage.listPackageFiles(packageDirectory);
     const packageBytes = files.reduce((sum, file) => sum + file.size, 0);
-    if (packageBytes > config.maxPackageBytes) throw new PreviewServiceError("PACKAGE_TOO_LARGE", "O pacote de preview excede o limite configurado.");
+    if (packageBytes > reserved.packageByteLimit) {
+      const code = reserved.packageByteLimit < config.maxPackageBytes ? "PREVIEW_STORAGE_LIMIT" : "PACKAGE_TOO_LARGE";
+      throw new PreviewServiceError(code, "O pacote de preview excede a quota configurada.");
+    }
     const packageHash = await digestPreviewPackage(files);
-    const session = sessions.activate(reserved.token, packageDirectory, packageHash);
+    const session = sessions.activate(reserved.token, packageDirectory, packageHash, packageBytes);
     return {
       token: reserved.token,
       sessionId: session.id,
@@ -159,9 +178,13 @@ export async function createBookPreview(bookId: string, dependencies: PreviewSer
     if (reserved) sessions.remove(reserved.token);
     await storage.removeSessionDirectory(sessionDirectoryId).catch(() => undefined);
     if (error instanceof PreviewServiceError) throw error;
-    if (error instanceof Error && "code" in error && error.code === "PACKAGE_TOO_LARGE") throw new PreviewServiceError("PACKAGE_TOO_LARGE", "O pacote de preview excede o limite configurado.", { cause: error });
+    if (error instanceof Error && "code" in error && error.code === "PACKAGE_TOO_LARGE") {
+      const code = reserved && reserved.packageByteLimit < config.maxPackageBytes ? "PREVIEW_STORAGE_LIMIT" : "PACKAGE_TOO_LARGE";
+      throw new PreviewServiceError(code, "O pacote de preview excede a quota configurada.", { cause: error });
+    }
     if (generationTimedOut || controller.signal.aborted) throw new PreviewServiceError("GENERATION_TIMEOUT", "A geração do preview excedeu o prazo configurado.", { cause: error });
     if (error instanceof Error && error.message === "PREVIEW_LIMIT") throw new PreviewServiceError("PREVIEW_LIMIT", "O livro já atingiu o limite de previews simultâneos.");
+    if (error instanceof Error && error.message === "PREVIEW_STORAGE_LIMIT") throw new PreviewServiceError("PREVIEW_STORAGE_LIMIT", "A quota agregada de previews foi excedida.", { cause: error });
     if (error instanceof Error && error.message === "PREVIEW_PACKAGE_INVALID") throw new PreviewServiceError("PREVIEW_UNAVAILABLE", "O pacote gerado contém arquivos inválidos.", { cause: error });
     throw new PreviewServiceError("INVALID_DOCUMENT", "O documento ou design não pode ser publicado.", { cause: error });
   } finally {
@@ -174,6 +197,7 @@ export async function readPreviewAsset(token: string, assetPath: string, options
   const config = options.config ?? getPreviewConfig();
   const sessions = options.sessions ?? previewSessions;
   const storage = options.storage ?? new LocalPreviewStorage(config);
+  await storage.initialize(sessions.getActiveDirectoryIds());
   const session = sessions.get(token, (options.now ?? Date.now)());
   if (!session || !session.packageDirectory) return null;
   const owned = await requireOwnedBook(session.bookId);
@@ -201,8 +225,58 @@ export async function cleanupExpiredPreviews(options: PreviewServiceDependencies
   const storage = options.storage ?? new LocalPreviewStorage(config);
   const sessions = options.sessions ?? previewSessions;
   const now = (options.now ?? Date.now)();
+  await storage.initialize(sessions.getActiveDirectoryIds());
   for (const session of sessions.removeExpired(now)) await storage.removeSessionDirectory(session.sessionDirectory).catch(() => undefined);
   await storage.removeExpiredDirectories(sessions.getActiveDirectoryIds(), now - config.ttlMs).catch(() => undefined);
+}
+
+export type PreviewSessionAction = {
+  token: string;
+  sessionId: string;
+  expiresAt: string;
+  revisionIdentity: string;
+  packageHash: string;
+  packageBytes: number;
+  documentUrl: string;
+};
+
+export async function renewBookPreview(token: string, dependencies: PreviewServiceDependencies = {}): Promise<PreviewSessionAction> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new PreviewServiceError("PREVIEW_SESSION_NOT_FOUND", "Preview session not found.");
+  const config = dependencies.config ?? getPreviewConfig();
+  const sessions = dependencies.sessions ?? previewSessions;
+  const storage = dependencies.storage ?? new LocalPreviewStorage(config);
+  const now = (dependencies.now ?? Date.now)();
+  await storage.initialize(sessions.getActiveDirectoryIds());
+  const current = sessions.get(token, now);
+  if (!current || !current.packageDirectory || !current.packageHash) throw new PreviewServiceError("PREVIEW_SESSION_NOT_FOUND", "Preview session not found.");
+  const owned = await requireOwnedBook(current.bookId);
+  if (!owned || owned.ownerId !== current.ownerId) throw new PreviewServiceError("PREVIEW_SESSION_NOT_FOUND", "Preview session not found.");
+  const renewed = sessions.renew(token, now, config.ttlMs);
+  if (!renewed) throw new PreviewServiceError("PREVIEW_SESSION_NOT_FOUND", "Preview session not found.");
+  return {
+    token: renewed.token,
+    sessionId: renewed.session.id,
+    expiresAt: new Date(renewed.session.expiresAt).toISOString(),
+    revisionIdentity: renewed.session.revisionIdentity,
+    packageHash: renewed.session.packageHash!,
+    packageBytes: renewed.session.packageBytes,
+    documentUrl: `/api/previews/${renewed.token}/document/index.html`,
+  };
+}
+
+export async function revokeBookPreview(token: string, dependencies: PreviewServiceDependencies = {}): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new PreviewServiceError("PREVIEW_SESSION_NOT_FOUND", "Preview session not found.");
+  const config = dependencies.config ?? getPreviewConfig();
+  const sessions = dependencies.sessions ?? previewSessions;
+  const storage = dependencies.storage ?? new LocalPreviewStorage(config);
+  await storage.initialize(sessions.getActiveDirectoryIds());
+  const current = sessions.get(token, (dependencies.now ?? Date.now)());
+  if (!current) throw new PreviewServiceError("PREVIEW_SESSION_NOT_FOUND", "Preview session not found.");
+  const owned = await requireOwnedBook(current.bookId);
+  if (!owned || owned.ownerId !== current.ownerId) throw new PreviewServiceError("PREVIEW_SESSION_NOT_FOUND", "Preview session not found.");
+  const revoked = sessions.remove(token);
+  if (!revoked) throw new PreviewServiceError("PREVIEW_SESSION_NOT_FOUND", "Preview session not found.");
+  await storage.removeSessionDirectory(revoked.sessionDirectory);
 }
 
 function assertNoRemoteImages(sections: PersistedBookSnapshot["sections"]): void {
@@ -237,5 +311,7 @@ function isInside(root: string, candidate: string): boolean {
 }
 
 const cleanupConfig = getPreviewConfig();
+const cleanupStorage = new LocalPreviewStorage(cleanupConfig);
+void cleanupStorage.initialize(previewSessions.getActiveDirectoryIds()).catch(() => undefined);
 const cleanupTimer = setInterval(() => { void cleanupExpiredPreviews({ config: cleanupConfig }); }, cleanupConfig.cleanupIntervalMs);
 cleanupTimer.unref();

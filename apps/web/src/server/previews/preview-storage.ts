@@ -6,7 +6,9 @@ import type { PreviewConfig } from "./preview-config";
 export type PreviewFile = { name: string; path: string; size: number };
 
 export interface PreviewStorage {
+  initialize(activeIds: ReadonlySet<string>): Promise<void>;
   createSessionDirectory(): Promise<{ id: string; directory: string }>;
+  measureStorageBytes(): Promise<number>;
   removeSessionDirectory(id: string): Promise<void>;
   listPackageFiles(packageDirectory: string): Promise<PreviewFile[]>;
   readPackageFile(packageDirectory: string, assetPath: string): Promise<Buffer>;
@@ -16,6 +18,18 @@ export interface PreviewStorage {
 export class LocalPreviewStorage implements PreviewStorage {
   constructor(private readonly config: Pick<PreviewConfig, "storageRoot">) {}
 
+  async initialize(activeIds: ReadonlySet<string>): Promise<void> {
+    const rootKey = path.resolve(this.config.storageRoot);
+    const initialized = globalPreviewStorageRoots.__bookmakerPreviewStorageRoots ??= new Map<string, Promise<void>>();
+    let initialization = initialized.get(rootKey);
+    if (!initialization) {
+      initialization = this.removeOrphanDirectories(activeIds);
+      initialized.set(rootKey, initialization);
+      void initialization.catch(() => initialized.delete(rootKey));
+    }
+    await initialization;
+  }
+
   async createSessionDirectory() {
     await mkdir(this.config.storageRoot, { recursive: true, mode: 0o700 });
     const root = await realpath(this.config.storageRoot);
@@ -23,6 +37,27 @@ export class LocalPreviewStorage implements PreviewStorage {
     const directory = path.join(root, `session-${id}`);
     await mkdir(directory, { mode: 0o700 });
     return { id, directory };
+  }
+
+  async measureStorageBytes(): Promise<number> {
+    await mkdir(this.config.storageRoot, { recursive: true, mode: 0o700 });
+    const root = await realpath(this.config.storageRoot);
+    let total = 0;
+    const visit = async (directory: string): Promise<void> => {
+      for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const candidate = path.join(directory, entry.name);
+        const info = await lstat(candidate);
+        if (info.isDirectory() && !info.isSymbolicLink()) {
+          if (!isInside(root, candidate)) throw new Error("PREVIEW_STORAGE_INVALID");
+          await visit(candidate);
+        } else {
+          total += info.size;
+          if (!Number.isSafeInteger(total)) throw new Error("PREVIEW_STORAGE_INVALID");
+        }
+      }
+    };
+    await visit(root);
+    return total;
   }
 
   async removeSessionDirectory(id: string): Promise<void> {
@@ -79,7 +114,23 @@ export class LocalPreviewStorage implements PreviewStorage {
       if (info.mtimeMs < olderThan && isInside(root, candidate)) await rm(candidate, { recursive: true, force: true });
     }
   }
+
+  private async removeOrphanDirectories(activeIds: ReadonlySet<string>): Promise<void> {
+    await mkdir(this.config.storageRoot, { recursive: true, mode: 0o700 });
+    const root = await realpath(this.config.storageRoot);
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      const match = /^session-([0-9a-f-]{36})$/i.exec(entry.name);
+      if (!entry.isDirectory() || entry.isSymbolicLink() || !match || activeIds.has(match[1]!)) continue;
+      const candidate = path.join(root, entry.name);
+      const info = await lstat(candidate);
+      if (info.isDirectory() && !info.isSymbolicLink() && isInside(root, candidate)) {
+        await rm(candidate, { recursive: true, force: true });
+      }
+    }
+  }
 }
+
+const globalPreviewStorageRoots = globalThis as typeof globalThis & { __bookmakerPreviewStorageRoots?: Map<string, Promise<void>> };
 
 export function isAllowedPreviewAsset(assetPath: string): boolean {
   return assetPath === "index.html" || assetPath === "publication.css" || /^fonts\/(?:cormorant-garamond|lora|montserrat)\/(?:latin|latin-ext)-(?:400|700)-(?:normal|italic)\.woff2$/.test(assetPath);

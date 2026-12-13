@@ -6,6 +6,7 @@ export type PreviewConfig = {
   ttlMs: number;
   maxSessionsPerBook: number;
   maxPackageBytes: number;
+  maxTotalStorageBytes: number;
   generationTimeoutMs: number;
   cleanupIntervalMs: number;
   viewerOrigin: string;
@@ -36,6 +37,7 @@ export function getPreviewConfig(): PreviewConfig {
     ttlMs: integerSetting("BOOKMAKER_PREVIEW_TTL_MS", 15 * 60_000, 60_000, 24 * 60 * 60_000),
     maxSessionsPerBook: integerSetting("BOOKMAKER_PREVIEW_MAX_SESSIONS_PER_BOOK", 3, 1, 100),
     maxPackageBytes: integerSetting("BOOKMAKER_PREVIEW_MAX_PACKAGE_BYTES", 100_000_000, 1_000_000, 1_000_000_000),
+    maxTotalStorageBytes: integerSetting("BOOKMAKER_PREVIEW_MAX_TOTAL_STORAGE_BYTES", 1_073_741_824, 1_000_000, 10_737_418_240),
     generationTimeoutMs: integerSetting("BOOKMAKER_PREVIEW_GENERATION_TIMEOUT_MS", 60_000, 1_000, 300_000),
     cleanupIntervalMs: integerSetting("BOOKMAKER_PREVIEW_CLEANUP_INTERVAL_MS", 5 * 60_000, 10_000, 60 * 60_000),
     viewerOrigin: localViewerOrigin(),
