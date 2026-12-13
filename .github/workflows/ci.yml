@@ -45,4 +45,14 @@ jobs:
       - run: pnpm db:seed
       - run: pnpm --filter @bookmaker/web playwright:install
       - run: pnpm test:publication-spike
+      - name: Compare Preview and PDF fidelity (Classic Novel / A4)
+        run: pnpm --filter @bookmaker/publication-engine test:fidelity
+      - name: Upload Preview/PDF fidelity evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: preview-pdf-fidelity-${{ github.sha }}
+          path: artifacts/preview-fidelity/
+          if-no-files-found: warn
+          retention-days: 14
       - run: pnpm check

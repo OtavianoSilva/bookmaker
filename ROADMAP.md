@@ -433,3 +433,32 @@ Cobrir sessão válida; inexistente/não proprietário (mesma resposta 404); exp
 **Atualização de verificação (13/12/2026):** `pnpm check` passou em Node.js 24.24.0 após a inclusão do teste: typecheck, lint, unitários (incluindo `test-fidelity.ts`), build, integração e E2E. Os testes de runtime e E2E usaram os bancos configurados para teste. `git diff --check` passou. Esta evidência valida o comparador isolado e a regressão do repositório; não altera as pendências de captura Viewer/PDF, comparação visual, artifacts e CI específico da 6B.3.
 
 **Repetição exigida de `pnpm test:flows`: PENDENTE.** A primeira tentativa falhou na rodada 1 e a contagem foi reiniciada. Na segunda sequência, as rodadas 1 e 2 passaram; a rodada 3 falhou em `apps/web/scripts/test-export-service.ts:129`, asserção concorrente preexistente (`claims.filter(Boolean).length`, esperado 1, observado 0). A contagem deve ser reiniciada; o teste/fila não foram alterados porque estão fora da 6B.3. Nenhuma sequência 10/10 foi obtida.
+
+### Atualização de execução 6B.3 — comparação real incremental
+
+**Estado:** a captura Viewer/PDF real foi executada para `classic-novel/A4` usando um pacote editorial determinístico e imutável, sem banco. O fixture gera uma única publicação com folha de rosto, sumário, dois capítulos, títulos, parágrafos, quebra de cena, nota de rodapé e imagem PNG local; `createPublicationPackage` cria o pacote e o runner 5D gera o PDF a partir do mesmo `index.html`, CSS, fontes e imagem. SHA-256 do pacote de entrada é verificado antes/depois de ambos os renderers; o relatório também contém hashes individuais dos arquivos, revisão canônica, ID da publicação, hash do PDF, configuração e versões do engine, Viewer, Core, CLI e Chromium.
+
+**Resultado do primeiro par:** Preview e PDF produziram cinco páginas cada. O formato físico A4 foi comparado em milímetros com tolerância de 0,5 mm; dimensões Viewer observadas: 210,079 × 297,127 mm, PDF: 210,000 × 297,000 mm. Conteúdo e ordem por página passaram após normalização estritamente tipográfica: whitespace, líderes do sumário, número ordinal gerado pela lista do TOC e prefixo numérico gerado para a nota. A normalização preserva caixa, acentos, pontuação editorial e números no texto. Lora foi observada carregada no Viewer e incorporada/referenciada no PDF; `fixture.png` foi decodificada no Viewer e confirmada por operador de pintura de imagem no PDF. O validador 5D também registrou ordem dos capítulos, entrada do sumário e fólios impressos.
+
+| Template | Formato | Viewer | PDF 5D | Comparação | Visual |
+|---|---|---|---|---|---|
+| classic-novel | A4 | Capturado; 5 páginas | Capturado; 5 páginas | **PASS**; mesma identidade/hash | Capturas e diff gerados; diagnóstico sem limiar de aprovação |
+| classic-novel | A5 | Pendente | Pendente | Pendente | Pendente |
+| classic-novel | 14x21cm | Pendente | Pendente | Pendente | Pendente |
+| classic-novel | 16x23cm | Pendente | Pendente | Pendente | Pendente |
+| modern-novel | A4 | Pendente | Pendente | Pendente | Pendente |
+| modern-novel | A5 | Pendente | Pendente | Pendente | Pendente |
+| modern-novel | 14x21cm | Pendente | Pendente | Pendente | Pendente |
+| modern-novel | 16x23cm | Pendente | Pendente | Pendente | Pendente |
+| classic-horror | A4 | Pendente | Pendente | Pendente | Pendente |
+| classic-horror | A5 | Pendente | Pendente | Pendente | Pendente |
+| classic-horror | 14x21cm | Pendente | Pendente | Pendente | Pendente |
+| classic-horror | 16x23cm | Pendente | Pendente | Pendente | Pendente |
+
+**Captura visual:** cada página Viewer é salva separadamente; PDF.js local rasteriza o PDF real nas dimensões correspondentes. O relatório contém razão de pixels alterados, erro absoluto médio de canal, IoU de primeiro plano e PNG de diff por página. Esses valores são diagnósticos e não bloqueiam CI: ainda não foram calibrados contra variação intra-renderer e, portanto, nenhum limiar visual foi inventado. Screenshots do Viewer/PDF e diferenças vão para `artifacts/preview-fidelity/`, ignorado pelo Git e enviado como artifact do workflow por 14 dias.
+
+**Isolamento:** a fixture usa somente assets locais, o Viewer/CLI/PDF.js ficam em versões fixadas, a navegação da execução bloqueia qualquer host fora do loopback e os requests externos são assertados como lista vazia. O pipeline não consulta o banco de desenvolvimento.
+
+**Investigação de claim:** `test-export-service.ts` isolado passou uma vez nesta branch e falhou com zero claims na worktree preservada de main (`ca03f00`), reproduzindo a intermitência também na base. A sequência concorrente era executada após observar `SUCCEEDED`, estado persistido antes do `finally` do worker limpar o gate e o pump terminar. O teste foi movido para antes da primeira exportação real, quando nenhum pump foi iniciado; a asserção de exclusividade foi mantida e falhas agora imprimem os IDs retornados, jobs em execução/fila e ocupante do gate. A semântica de produção não foi alterada. A correção do arranjo ainda requer reexecução isolada e nos gates.
+
+**Ainda pendente:** ampliar pares, calibrar critérios visuais, concluir `pnpm check`, executar `pnpm test:flows` 10/10 consecutivas após reinício da contagem, verificar `git diff --check`, abrir PR e consultar CI remoto. Não declarar fidelidade geral; somente Classic Novel/A4 tem comparação real neste registro.

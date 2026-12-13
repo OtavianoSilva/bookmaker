@@ -162,6 +162,8 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Licenciamento:** inventariar AGPL-3.0 e avisos/alterações; separação em processo, URL e iframe não garantem conformidade. Revisão jurídica antes de comercialização/distribuição aplicável e disponibilização do código correspondente quando exigida.
 
+**Registro de execução incremental (13/12/2026):** a captura real começou por `classic-novel/A4`, reutilizando o pacote/runner 5D, PDF.js já instalado, Viewer fixado e rede local bloqueada. As dimensões mantêm 0,5 mm. A comparação visual coleta medidas e diffs sem gate; não foi definido limiar até obter calibração de variação entre execuções do mesmo renderer. P12 permanece pendente para a cobertura 3 × 4, critério visual calibrado e revisão da licença; uma amostra não aprova fidelidade geral.
+
 ### P13. Dependências matemáticas locais — pendente
 
 **Proposta:** matemática fica fora da 6B. Antes de adoção, avaliar MathJax empacotado localmente versus MathML nativo em Viewer e CLI, incluindo arquivos/fontes/licenças e teste com rede bloqueada. Nenhum dado privado pode ser enviado a serviço externo.
