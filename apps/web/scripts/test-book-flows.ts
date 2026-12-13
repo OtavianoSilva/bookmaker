@@ -218,7 +218,7 @@ try {
   designPage.on("requestfailed", (request) => { if (request.url().includes("/exports")) exportNetworkEvents.push(`FAILED ${request.failure()?.errorText ?? "unknown"}`); });
   designPage.on("pageerror", (error) => exportNetworkEvents.push(`PAGEERROR ${error.message}`));
   designPage.on("console", (message) => { if (message.type() === "error") exportNetworkEvents.push(`CONSOLE ${message.text()} ${JSON.stringify(message.location())}`); });
-  await designPage.goto(`${baseUrl}/books/${createdBookId}`, { waitUntil: "domcontentloaded" });
+  await designPage.goto(`${baseUrl}/books/${createdBookId}`, { waitUntil: "networkidle" });
   const preview = designPage.getByTestId("publication-preview");
   await preview.waitFor();
   assert.equal(await designPage.getByLabel("Formato físico").count(), 1, "rótulo do formato deve aparecer corretamente em português");
@@ -448,11 +448,13 @@ try {
   assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("sidebar-open"));
   // O scrim cobre o documento por desenho; force atravessa o hit target coberto pelo overlay.
   await editorPage.locator(".writing-scrim").click({ force: true });
+  await editorPage.waitForFunction(() => !document.querySelector(".writing-layout")?.classList.contains("sidebar-open"));
   await editorPage.getByRole("button", { name: /Notas/ }).click();
   assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("notes-open"));
   assert.equal(await editorPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   // O scrim cobre o documento por desenho; force atravessa o hit target coberto pelo overlay.
   await editorPage.locator(".writing-scrim").click({ force: true });
+  await editorPage.waitForFunction(() => !document.querySelector(".writing-layout")?.classList.contains("notes-open"));
   await editorPage.setViewportSize({ width: 1280, height: 900 });
   passed("em tela estreita, navegação e notas abrem em painéis sem comprimir ou alargar a escrita");
   editorPage.once("dialog", (dialog) => void dialog.accept("Nota revisada."));
