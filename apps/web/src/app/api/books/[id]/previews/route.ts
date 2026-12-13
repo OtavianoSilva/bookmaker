@@ -60,6 +60,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const mapping: Record<PreviewServiceError["code"], { status: number; message: string }> = {
       BOOK_NOT_FOUND: { status: 404, message: "BOOK_NOT_FOUND" },
       PREVIEW_LIMIT: { status: 409, message: "PREVIEW_LIMIT" },
+      PREVIEW_STORAGE_LIMIT: { status: 507, message: "PREVIEW_STORAGE_LIMIT" },
+      PREVIEW_SESSION_NOT_FOUND: { status: 404, message: "PREVIEW_SESSION_NOT_FOUND" },
       INVALID_DOCUMENT: { status: 422, message: "INVALID_DOCUMENT" },
       ASSET_UNAVAILABLE: { status: 422, message: "ASSET_UNAVAILABLE" },
       PACKAGE_TOO_LARGE: { status: 413, message: "PACKAGE_TOO_LARGE" },
