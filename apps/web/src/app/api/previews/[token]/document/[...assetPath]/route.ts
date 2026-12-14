@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireOwnedBook } from "@/server/books/access";
 import { getPreviewConfig } from "@/server/previews/preview-config";
 import { getPreviewSessionBookId, readPreviewAsset } from "@/server/previews/preview-service";
+import { isRequestOriginAllowed } from "@/server/previews/request-origin";
 
 export const runtime = "nodejs";
 
@@ -9,8 +10,7 @@ type RouteContext = { params: Promise<{ token: string; assetPath: string[] }> };
 
 export async function GET(request: Request, context: RouteContext) {
   const config = getPreviewConfig();
-  const origin = request.headers.get("origin");
-  if (origin && origin !== config.viewerOrigin && origin !== new URL(request.url).origin) {
+  if (!isRequestOriginAllowed(request, [config.viewerOrigin])) {
     return new Response(null, { status: 403, headers: securityHeaders(config.viewerOrigin) });
   }
   const { token, assetPath } = await context.params;

@@ -2,15 +2,14 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireOwnedBook } from "@/server/books/access";
 import { PreviewServiceError, createBookPreview } from "@/server/previews/preview-service";
+import { isRequestOriginAllowed } from "@/server/previews/request-origin";
 
 export const runtime = "nodejs";
 
 const responseHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const requestOrigin = new URL(request.url).origin;
-  const origin = request.headers.get("origin");
-  if (origin && origin !== requestOrigin) return NextResponse.json({ error: "ORIGIN_NOT_ALLOWED" }, { status: 403, headers: responseHeaders });
+  if (!isRequestOriginAllowed(request)) return NextResponse.json({ error: "ORIGIN_NOT_ALLOWED" }, { status: 403, headers: responseHeaders });
   const declaredLength = request.headers.get("content-length");
   const contentLength = declaredLength === null ? null : Number(declaredLength);
   if (contentLength !== null && (!Number.isSafeInteger(contentLength) || contentLength < 0)) {
@@ -75,6 +74,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
 export async function OPTIONS(request: Request) {
   const origin = request.headers.get("origin");
-  const sameOrigin = origin === new URL(request.url).origin;
-  return new Response(null, { status: sameOrigin || !origin ? 204 : 403, headers: { ...responseHeaders, ...(sameOrigin ? { Allow: "POST, OPTIONS" } : {}) } });
+  const sameOrigin = Boolean(origin) && isRequestOriginAllowed(request);
+  return new Response(null, {
+    status: sameOrigin || !origin ? 204 : 403,
+    headers: { ...responseHeaders, ...(sameOrigin ? { Allow: "POST, OPTIONS" } : {}) },
+  });
 }
