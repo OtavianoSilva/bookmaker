@@ -190,6 +190,15 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Consequência:** não implementar notas de fim na Etapa 3.2 até o autor registrar sua semântica e o comportamento esperado.
 
+### Aprovação específica de 6B — registrada
+
+1. Serviço local single-process com invalidação em restart: aprovado.
+2. TTL 15 min, 3 sessões/livro, 100 MB/pacote, timeout 60 s, limpeza 5 min e renovação explícita autorizada: aprovados.
+3. Revisão persistida imutável e exclusão de conteúdo não salvo até integração posterior: aprovado.
+4. Deployment compartilhado bloqueado até autenticação real, storage compartilhado e sessões centralizadas: aprovado.
+
+**Registro:** o autor aprovou A–C em 11/12/2026 e autorizou iniciar 6B.1. P11 (autenticação/isolation multiusuário), P12 (fidelidade/tolerâncias) e P13 (dependências matemáticas) continuam pendentes. As propostas P1–P7 também continuam pendentes.
+
 ## Estado das decisões
 
 | ID | Status | Bloqueia o quê | Recomendação |
@@ -206,13 +215,3 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 | P13 | PENDENTE | Suporte a conteúdo matemático | Não incluir matemática até avaliar renderer local, dependências, licenças e testes sem rede. |
 
 **Resposta do autor sobre P1–P7:** nenhuma resposta às cinco perguntas foi incluída nesta solicitação; todas continuam pendentes e não aprovadas.
-
-
-### Aprovação específica de 6B — registrada
-
-1. Serviço local single-process com invalidação em restart: aprovado.
-2. TTL 15 min, 3 sessões/livro, 100 MB/pacote, timeout 60 s, limpeza 5 min e renovação explícita autorizada: aprovados.
-3. Revisão persistida imutável e exclusão de conteúdo não salvo até integração posterior: aprovado.
-4. Deployment compartilhado bloqueado até autenticação real, storage compartilhado e sessões centralizadas: aprovado.
-
-**Registro:** o autor aprovou A–C em 11/12/2026 e autorizou iniciar 6B.1. P11 (autenticação/isolation multiusuário), P12 (fidelidade/tolerâncias) e P13 (dependências matemáticas) continuam pendentes. As propostas P1–P7 também continuam pendentes.
