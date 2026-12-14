@@ -3,7 +3,7 @@
 import { EditorContent, useEditor } from "@tiptap/react";
 import { editorExtensions as extensions } from "@/editor/extensions";
 import { validateBookDocument } from "@bookmaker/book-schema";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Document = { type: "doc"; content: Record<string, unknown>[] };
@@ -89,7 +89,9 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [notePositions, setNotePositions] = useState<Record<string, number>>({});
+  const writingDocumentRef = useRef<HTMLElement>(null);
+  const notesMarginRef = useRef<HTMLElement>(null);
+  const notesListRef = useRef<HTMLDivElement>(null);
   const latestContent = useRef<Document>(initialSections.find(({ id }) => id === initialActiveId)?.content ?? emptyDocument);
   const latestBySection = useRef<Record<string, Document>>(Object.fromEntries(initialSections.map(({ id, content }) => [id, content])));
   const editsBySection = useRef<Record<string, number>>(Object.fromEntries(initialSections.map(({ id }) => [id, 0])));
@@ -201,29 +203,88 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   });
 
   useEffect(() => { void loadVersions(); }, [loadVersions]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editor || notes.length === 0) return;
-    const writing = document.querySelector<HTMLElement>(".writing-document");
-    const list = document.querySelector<HTMLElement>(".notes-list");
-    if (!writing || !list) return;
+    const writing = writingDocumentRef.current;
+    const panel = notesMarginRef.current;
+    const list = notesListRef.current;
+    if (!writing || !panel || !list) return;
+    let frame = 0;
     const sync = () => {
-      const listTop = list.getBoundingClientRect().top;
-      let nextTop = -1000;
-      const positions: Record<string, number> = {};
-      for (const note of notes) {
-        const anchor = [...document.querySelectorAll<HTMLElement>("[data-editorial-note]")].find((element) => element.dataset.editorialNote === note.id);
-        if (!anchor) continue;
-        const targetTop = anchor.getBoundingClientRect().top - listTop;
-        if (targetTop < -60 || targetTop > list.clientHeight - 30) continue;
-        nextTop = Math.max(targetTop, nextTop + 120);
-        positions[note.id] = Math.max(0, nextTop);
+      frame = 0;
+      const scrollerRect = writing.getBoundingClientRect();
+      const panelTop = panel.getBoundingClientRect().top - scrollerRect.top + writing.scrollTop;
+      const anchors = new Map<string, HTMLElement>();
+      for (const anchor of editor.view.dom.querySelectorAll<HTMLElement>("[data-editorial-note]")) {
+        const id = anchor.dataset.editorialNote;
+        if (id && !anchors.has(id)) anchors.set(id, anchor);
       }
-      setNotePositions(positions);
+      const cards = new Map<string, HTMLElement>();
+      for (const card of list.querySelectorAll<HTMLElement>("[data-note-id]")) {
+        const id = card.dataset.noteId;
+        if (id) cards.set(id, card);
+      }
+      const heading = panel.querySelector<HTMLElement>(".writing-panel-heading");
+      let nextTop = (heading?.offsetHeight ?? 0) + 12;
+      for (const note of notes) {
+        const card = cards.get(note.id);
+        if (!card) continue;
+        const anchor = anchors.get(note.id);
+        const targetTop = anchor
+          ? anchor.getBoundingClientRect().top - scrollerRect.top + writing.scrollTop - panelTop
+          : nextTop;
+        const top = Math.max(targetTop, nextTop);
+        card.style.top = `${top}px`;
+        nextTop = top + card.getBoundingClientRect().height + 12;
+      }
     };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(sync);
+    };
+    const resizeObserver = new ResizeObserver(schedule);
+    const observedBlocks = new Set<Element>();
+    const observeBlocks = () => {
+      const currentBlocks = new Set(Array.from(editor.view.dom.children));
+      for (const block of observedBlocks) {
+        if (!currentBlocks.has(block)) {
+          resizeObserver.unobserve(block);
+          observedBlocks.delete(block);
+        }
+      }
+      for (const block of currentBlocks) {
+        if (!observedBlocks.has(block)) {
+          resizeObserver.observe(block);
+          observedBlocks.add(block);
+        }
+      }
+    };
+    resizeObserver.observe(writing);
+    resizeObserver.observe(editor.view.dom);
+    for (const card of list.querySelectorAll<HTMLElement>("[data-note-id]")) resizeObserver.observe(card);
+    observeBlocks();
+    const mutationObserver = new MutationObserver(() => {
+      observeBlocks();
+      schedule();
+    });
+    mutationObserver.observe(editor.view.dom, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["data-editorial-note"],
+    });
+    const syncMobileScroll = () => list.style.setProperty("--notes-scroll-top", `${writing.scrollTop}px`);
+    syncMobileScroll();
+    writing.addEventListener("scroll", syncMobileScroll, { passive: true });
+    window.addEventListener("resize", schedule);
     sync();
-    writing.addEventListener("scroll", sync, { passive: true });
-    window.addEventListener("resize", sync);
-    return () => { writing.removeEventListener("scroll", sync); window.removeEventListener("resize", sync); };
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+      writing.removeEventListener("scroll", syncMobileScroll);
+      window.removeEventListener("resize", schedule);
+    };
   }, [editor, notes]);
   useEffect(() => {
     document.querySelector<HTMLElement>("[data-testid='document-scroll-column']")?.scrollTo({ top: 0 });
@@ -373,14 +434,15 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   function addLink() { const href = window.prompt("Endereço do link (https:// ou mailto:)"); if (href) editor?.chain().focus().extendMarkRange("link").setLink({ href }).run(); }
 
   if (!activeSection) return null;
-  return <div className={`writing-layout ${sidebarOpen ? "sidebar-open" : ""} ${notesOpen ? "notes-open" : ""}`}>
+  return <div className={`writing-layout ${sidebarOpen ? "sidebar-open" : ""} ${notesOpen ? "notes-open" : ""}`} data-testid="writing-layout">
     <aside className="manuscript-nav" data-testid="chapter-navigation" aria-label="Navegação do manuscrito">
       <div className="writing-panel-heading"><span className="eyebrow">MANUSCRITO</span><span className="nav-count">{sections.length}</span></div>
       <nav className="manuscript-nav-list">{sections.map((section, index) => <button type="button" key={section.id} className={`manuscript-nav-item ${section.id === activeId ? "is-current" : ""}`} aria-current={section.id === activeId ? "page" : undefined} onClick={() => void switchSection(section.id)}><span className="nav-index">{String(index + 1).padStart(2, "0")}</span><span className="nav-copy"><small>{labels[section.type] ?? section.type}</small><strong>{section.title}</strong></span></button>)}</nav>
       <button type="button" className="add-chapter-button" disabled={creating} onClick={() => void addChapter()}>{creating ? "Criando…" : "+ Novo capítulo"}</button>
     </aside>
-    <section className="writing-document" data-testid="document-scroll-column" aria-label="Editor do manuscrito">
-      <div className="writing-document-top"><button type="button" className="mobile-panel-toggle" onClick={() => setSidebarOpen((open) => !open)}>☰ Capítulos</button><span className={`save-indicator save-${state}`} role="status" aria-live="polite">{state === "saving" ? "Salvando…" : state === "saved" ? "Salvo" : state === "dirty" ? "Alterações pendentes" : state === "conflict" ? "Conflito de versões" : "Erro ao salvar"}</span><button type="button" className="mobile-panel-toggle" onClick={() => setNotesOpen((open) => !open)}>Notas {notes.length ? `(${notes.length})` : ""}</button></div>
+    <section className="writing-document" ref={writingDocumentRef} data-testid="document-scroll-column" aria-label="Editor do manuscrito">
+      <div className="writing-document-content">
+      <div className="writing-document-top"><button type="button" className="mobile-panel-toggle" data-testid="chapter-panel-toggle" onClick={() => setSidebarOpen((open) => !open)}>☰ Capítulos</button><span className={`save-indicator save-${state}`} role="status" aria-live="polite">{state === "saving" ? "Salvando…" : state === "saved" ? "Salvo" : state === "dirty" ? "Alterações pendentes" : state === "conflict" ? "Conflito de versões" : "Erro ao salvar"}</span><button type="button" className="mobile-panel-toggle" data-testid="notes-panel-toggle" onClick={() => setNotesOpen((open) => !open)}>Notas {notes.length ? `(${notes.length})` : ""}</button></div>
       {(activeSection.type === "TITLE_PAGE" || activeSection.type === "TABLE_OF_CONTENTS") && <aside className="generated-content-notice" data-testid="generated-content-notice" role="note"><strong>Gerado automaticamente</strong><span>{activeSection.type === "TITLE_PAGE" ? "A folha de rosto é formada pelos metadados do livro." : "O sumário é formado pelos títulos dos capítulos."}</span></aside>}
       <div className="editor-toolbar" data-testid="editor-toolbar" role="toolbar" aria-label="Formatação do texto">
         <div className="toolbar-group"><button type="button" title="Desfazer" aria-label="Desfazer" disabled={!editor} onClick={() => editor?.chain().focus().undo().run()}>↶</button><button type="button" title="Refazer" aria-label="Refazer" disabled={!editor} onClick={() => editor?.chain().focus().redo().run()}>↷</button></div>
@@ -391,18 +453,19 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
         <span className="toolbar-divider" />
         <div className="toolbar-group"><button type="button" title="Citação" aria-label="Citação" onClick={() => editor?.chain().focus().toggleBlockquote().run()}>❝</button><button type="button" title="Lista com marcadores" aria-label="Lista com marcadores" onClick={() => editor?.chain().focus().toggleBulletList().run()}>•≡</button><button type="button" title="Lista numerada" aria-label="Lista numerada" onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1≡</button><button type="button" title="Inserir link" aria-label="Inserir link" onClick={addLink}>↗</button><button type="button" title="Inserir imagem" aria-label="Inserir imagem" onClick={() => { const src = window.prompt("Endereço HTTPS da imagem"); if (src && /^https:\/\//i.test(src)) editor?.chain().focus().setImage({ src, alt: "" }).run(); }}>▧</button><button type="button" title="Separador de cena" aria-label="Separador de cena" onClick={() => editor?.chain().focus().insertContent({ type: "sceneBreak" }).run()}>⁂</button><button type="button" title="Inserir nota na seleção" aria-label="Inserir nota na seleção" onClick={addNote}>▤</button><button type="button" title="Inserir nota de rodapé" aria-label="Inserir nota de rodapé" onClick={() => { const text = window.prompt("Texto da nota de rodapé"); if (text) editor?.chain().focus().insertContent({ type: "footnote", attrs: { text } }).run(); }}>¹</button></div>
       </div>
-      <article className="writing-page"><input className="document-title" aria-label="Título do capítulo" key={activeSection.id} defaultValue={readLocal(`bookmaker:title-draft:${bookId}:${activeSection.id}`) ?? activeSection.title} onBlur={(event) => void renameChapter(event.currentTarget.value)} /><EditorContent editor={editor} className="tiptap-surface" aria-label="Conteúdo do manuscrito" /></article>
+      <article className="writing-page"><input className="document-title" aria-label="Título do capítulo" key={activeSection.id} defaultValue={readLocal(`bookmaker:title-draft:${bookId}:${activeSection.id}`) ?? activeSection.title} onBlur={(event) => void renameChapter(event.currentTarget.value)} /><EditorContent editor={editor} className="tiptap-surface" aria-label="Conteúdo do manuscrito" data-testid="manuscript-content" /></article>
       <div className="editor-footer"><p className={state === "error" || state === "conflict" ? "save-error" : "form-message"} role={state === "error" || state === "conflict" ? "alert" : "status"}>{message || "O conteúdo é salvo automaticamente após uma pausa na escrita."}</p><button type="button" className="secondary-button" disabled={state === "saving" || state === "saved" || state === "conflict"} onClick={() => void save(activeId, latestContent.current)}>Salvar agora</button></div>
       {conflict?.sectionId === activeId && <section className="save-conflict" aria-label="Conflito entre versões"><h2>Escolha o texto que será mantido</h2><p><strong>Seu rascunho:</strong> {readableDocument(conflict.local)}</p><p><strong>Versão salva no servidor:</strong> {readableDocument(conflict.remote)}</p><button type="button" onClick={() => void resolveConflict("local")}>Manter meu rascunho</button><button type="button" onClick={() => void resolveConflict("remote")}>Manter versão do servidor</button></section>}
       <div className="version-history-controls"><button type="button" className="secondary-button" disabled={state === "conflict"} onClick={() => void createManualVersion()}>Criar ponto de restauração</button><label>Tipo de versão <select aria-label="Filtrar tipo de versão" value={versionKind} onChange={(event) => setVersionKind(snapshotKinds.find((kind) => kind === event.currentTarget.value) ?? "")}><option value="">Todos</option><option value="AUTO">Automática</option><option value="MANUAL">Manual</option><option value="PRE_DELETE">Antes de excluir</option><option value="PRE_RESTORE">Antes de restaurar</option><option value="CONFLICT">Conflito</option></select></label></div>
       <details className="version-history"><summary>Versões anteriores ({versions.length})</summary>{versions.length === 0 ? <p className="muted">As versões aparecem após o primeiro salvamento de conteúdo.</p> : <ol>{versions.map((version) => <li key={version.id}><span>Versão {version.revision} · {version.kind}{version.label ? ` · ${version.label}` : ""} · {new Date(version.createdAt).toLocaleString("pt-BR")}</span><div><button type="button" onClick={() => void recoverVersion(version.id)}>Recuperar</button><button type="button" onClick={() => void recoverVersion(version.id, activeId)}>Só esta seção</button></div></li>)}</ol>}{hasMoreVersions && <button type="button" onClick={() => void loadMoreVersions()}>Carregar mais versões</button>}</details>
       <section aria-label="Textos do histórico">{versions.map((version) => <details key={`text-${version.id}`} onToggle={(event) => { if (event.currentTarget.open) void loadVersionText(version.id); }}><summary>Texto da versão {version.revision}</summary><pre>{versionTexts[version.id] ?? "Abra para carregar o texto desta versão."}</pre></details>)}</section>
-    </section>
-    <aside className="notes-margin" aria-label="Notas editoriais">
+      </div>
+    <aside className="notes-margin" ref={notesMarginRef} aria-label="Notas editoriais">
       <div className="writing-panel-heading"><span className="eyebrow">NOTAS</span><span className="nav-count">{notes.length}</span></div>
-      {notes.length === 0 ? <p className="notes-empty">Selecione um trecho e use <strong>Inserir nota</strong> para criar uma referência editorial.</p> : <div className="notes-list">{notes.map((note, index) => <article className="note-card" key={note.id} style={{ top: notePositions[note.id] ?? 0 }}><span className="note-number">{String(index + 1).padStart(2, "0")}</span><p className="note-quote">“{note.quote}”</p><p className="note-body">{note.text}</p><div className="note-actions"><button type="button" onClick={() => editNote(note)}>Editar</button><button type="button" onClick={() => removeNote(note)}>Excluir</button></div></article>)}</div>}
+      {notes.length === 0 ? <p className="notes-empty">Selecione um trecho e use <strong>Inserir nota</strong> para criar uma referência editorial.</p> : <div className="notes-list" ref={notesListRef} data-testid="editorial-notes-layer">{notes.map((note, index) => <article className="note-card" key={note.id} data-testid="editorial-note-card" data-note-id={note.id}><span className="note-number">{String(index + 1).padStart(2, "0")}</span><p className="note-quote">“{note.quote}”</p><p className="note-body">{note.text}</p><div className="note-actions"><button type="button" onClick={() => editNote(note)}>Editar</button><button type="button" onClick={() => removeNote(note)}>Excluir</button></div></article>)}</div>}
       <button type="button" className="add-note-side" onClick={addNote}>＋ Nota no trecho selecionado</button>
     </aside>
-    {(sidebarOpen || notesOpen) && <button aria-label="Fechar painel" className="writing-scrim" onClick={() => { setSidebarOpen(false); setNotesOpen(false); }} />}
+    </section>
+    {(sidebarOpen || notesOpen) && <button aria-label="Fechar painel" className="writing-scrim" data-testid="writing-scrim" onClick={() => { setSidebarOpen(false); setNotesOpen(false); }} />}
   </div>;
 }

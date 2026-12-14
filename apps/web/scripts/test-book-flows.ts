@@ -435,39 +435,140 @@ try {
   const titleSaved = await jsonRequest<{ sections: Array<{ id: string; title: string }> }>(`/api/books/${createdBookId}`);
   assert.equal(titleSaved.data.sections.find(({ id }) => id === sections[2].id)?.title, "Título com falha de rede");
   passed("falha ao salvar título preserva rascunho, bloqueia navegação e permite nova tentativa");
-  await editable.press("Control+A");
+  const noteText = [
+    "Trecho da primeira nota editorial.",
+    "Trecho da segunda nota editorial.",
+    ...Array.from({ length: 50 }, (_, index) => `Parágrafo de teste ${index + 1}: texto suficiente para provocar rolagem e reflow sem alterar a estrutura do manuscrito.`),
+  ];
+  await editable.fill(noteText.join("\n"));
+  await editorPage.getByText(noteText[0], { exact: true }).waitFor();
+  await editorPage.getByText(noteText[1], { exact: true }).waitFor();
+  await editorPage.getByText("Salvo no PostgreSQL.", { exact: true }).waitFor({ timeout: 10_000 });
+  await editorPage.getByText(noteText[0], { exact: true }).click();
+  await editable.press("Home");
+  await editable.press("Shift+End");
   editorPage.once("dialog", (dialog) => void dialog.accept("Checar continuidade desta passagem."));
   await editorPage.getByRole("button", { name: "Inserir nota na seleção" }).click();
   await editorPage.getByText("Checar continuidade desta passagem.", { exact: true }).waitFor();
+  await editorPage.getByText(noteText[1], { exact: true }).click();
+  await editable.press("Home");
+  await editable.press("Shift+End");
+  editorPage.once("dialog", (dialog) => void dialog.accept("Verificar espaçamento entre notas."));
+  await editorPage.getByRole("button", { name: "Inserir nota na seleção" }).click();
+  await editorPage.getByText("Verificar espaçamento entre notas.", { exact: true }).waitFor();
   await editorPage.getByText("Salvo no PostgreSQL.", { exact: true }).waitFor({ timeout: 10_000 });
   const noted = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(noted.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("editorialNote"));
-  passed("nota editorial é associada ao trecho selecionado, salva no JSON e aparece na margem");
+  const noteCards = editorPage.getByTestId("editorial-note-card");
+  assert.equal(await noteCards.count(), 2, "as notas permanecem no DOM ainda que suas âncoras saiam da janela");
+  const noteGeometry = async () => editorPage.evaluate(() => {
+    const anchors = [...document.querySelectorAll<HTMLElement>('[data-testid="editorial-note-anchor"]')];
+    return [...document.querySelectorAll<HTMLElement>('[data-testid="editorial-note-card"]')].map((card) => {
+      const anchor = anchors.find((item) => item.dataset.editorialNote === card.dataset.noteId);
+      const cardRect = card.getBoundingClientRect();
+      const anchorRect = anchor?.getBoundingClientRect();
+      return {
+        top: cardRect.top,
+        bottom: cardRect.bottom,
+        anchorTop: anchorRect?.top ?? Number.NaN,
+        inlineTop: card.style.top,
+      };
+    });
+  });
+  const editorialDesktopBefore = await noteGeometry();
+  assert.equal(editorialDesktopBefore.length, 2);
+  assert.ok(editorialDesktopBefore[0].bottom <= editorialDesktopBefore[1].top, "notas próximas não devem se sobrepor");
+  for (const note of editorialDesktopBefore) assert.ok(Math.abs(note.top - note.anchorTop) < 100, "cada nota deve ficar próxima à sua âncora");
+  await scrollColumn.evaluate((element) => { element.scrollTop = 180; });
+  await editorPage.waitForFunction(() => (document.querySelector<HTMLElement>('[data-testid="document-scroll-column"]')?.scrollTop ?? 0) >= 180);
+  const editorialDesktopAfter = await noteGeometry();
+  assert.equal(await noteCards.count(), 2, "notas fora da janela visível continuam preservadas");
+  assert.deepEqual(editorialDesktopAfter.map(({ inlineTop }) => inlineTop), editorialDesktopBefore.map(({ inlineTop }) => inlineTop), "rolagem não recalcula posições nem provoca estado React");
+  for (let index = 0; index < editorialDesktopAfter.length; index++) {
+    assert.ok(Math.abs((editorialDesktopAfter[index].top - editorialDesktopAfter[index].anchorTop) - (editorialDesktopBefore[index].top - editorialDesktopBefore[index].anchorTop)) < 2, "a nota deve acompanhar a âncora durante a rolagem desktop");
+  }
+  await scrollColumn.evaluate((element) => { element.scrollTop = 0; });
+  await editorPage.setViewportSize({ width: 900, height: 900 });
+  await editorPage.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const resizedNotes = await noteGeometry();
+  assert.ok(resizedNotes[0].bottom <= resizedNotes[1].top, "notas devem continuar separadas após reflow");
+  for (const note of resizedNotes) assert.ok(Math.abs(note.top - note.anchorTop) < 100, "o reflow não deve desalinhar a nota de sua âncora");
   await editorPage.setViewportSize({ width: 390, height: 844 });
-  await editorPage.locator(".writing-document-top .mobile-panel-toggle").first().click();
-  assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("sidebar-open"));
+  await scrollColumn.evaluate((element) => { element.scrollTop = 0; });
+  await editorPage.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const editorialMobileBefore = await noteGeometry();
+  await scrollColumn.evaluate((element) => { element.scrollTop = 180; });
+  await editorPage.waitForFunction(() => {
+    const scrollTop = document.querySelector<HTMLElement>('[data-testid="document-scroll-column"]')?.scrollTop ?? 0;
+    const noteLayer = document.querySelector<HTMLElement>('[data-testid="editorial-notes-layer"]');
+    return scrollTop >= 180 && Number(noteLayer?.style.getPropertyValue("--notes-scroll-top").replace("px", "")) === scrollTop;
+  });
+  const editorialMobileAfter = await noteGeometry();
+  assert.equal(await noteCards.count(), 2);
+  for (let index = 0; index < editorialMobileAfter.length; index++) {
+    const beforeOffset = editorialMobileBefore[index].top - editorialMobileBefore[index].anchorTop;
+    const afterOffset = editorialMobileAfter[index].top - editorialMobileAfter[index].anchorTop;
+    assert.ok(Math.abs(afterOffset - beforeOffset) < 2, `a nota deve acompanhar a âncora durante a rolagem móvel: antes=${beforeOffset}, depois=${afterOffset}`);
+  }
+  passed("notas editoriais acompanham as âncoras sem re-render por rolagem, sem perda e sem sobreposição após reflow");
+  await editorPage.setViewportSize({ width: 390, height: 844 });
+  await editorPage.getByTestId("chapter-panel-toggle").click();
+  assert.ok((await editorPage.getByTestId("writing-layout").getAttribute("class"))?.includes("sidebar-open"));
   // O scrim cobre o documento por desenho; force atravessa o hit target coberto pelo overlay.
-  await editorPage.locator(".writing-scrim").click({ force: true });
-  await editorPage.waitForFunction(() => !document.querySelector(".writing-layout")?.classList.contains("sidebar-open"));
-  await editorPage.getByRole("button", { name: /Notas/ }).click();
-  assert.ok((await editorPage.locator(".writing-layout").getAttribute("class"))?.includes("notes-open"));
+  await editorPage.getByTestId("writing-scrim").click({ force: true });
+  await editorPage.waitForFunction(() => !document.querySelector('[data-testid="writing-layout"]')?.classList.contains("sidebar-open"));
+  await editorPage.getByTestId("notes-panel-toggle").click();
+  assert.ok((await editorPage.getByTestId("writing-layout").getAttribute("class"))?.includes("notes-open"));
   assert.equal(await editorPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   // O scrim cobre o documento por desenho; force atravessa o hit target coberto pelo overlay.
-  await editorPage.locator(".writing-scrim").click({ force: true });
-  await editorPage.waitForFunction(() => !document.querySelector(".writing-layout")?.classList.contains("notes-open"));
+  await editorPage.getByTestId("writing-scrim").click({ force: true });
+  await editorPage.waitForFunction(() => !document.querySelector('[data-testid="writing-layout"]')?.classList.contains("notes-open"));
   await editorPage.setViewportSize({ width: 1280, height: 900 });
   passed("em tela estreita, navegação e notas abrem em painéis sem comprimir ou alargar a escrita");
   editorPage.once("dialog", (dialog) => void dialog.accept("Nota revisada."));
-  await editorPage.getByRole("button", { name: "Editar" }).click();
+  await noteCards.nth(0).getByRole("button", { name: "Editar" }).click();
   await editorPage.getByText("Nota revisada.", { exact: true }).waitFor();
   await editorPage.getByText("Salvo no PostgreSQL.", { exact: true }).waitFor({ timeout: 10_000 });
   const editedNote = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(editedNote.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("Nota revisada."));
   passed("nota editorial pode ser editada no painel lateral");
   editorPage.once("dialog", (dialog) => void dialog.accept());
-  await editorPage.getByRole("button", { name: "Excluir" }).click();
+  await noteCards.nth(0).getByRole("button", { name: "Excluir" }).click();
+  await editorPage.getByText("Nota revisada.", { exact: true }).waitFor({ state: "detached" });
+  editorPage.once("dialog", (dialog) => void dialog.accept());
+  await noteCards.first().getByRole("button", { name: "Excluir" }).click();
   await editorPage.getByText("Selecione um trecho e use", { exact: false }).waitFor();
   passed("nota editorial pode ser removida sem alterar o fluxo de autosave");
+  editorPage.once("dialog", (dialog) => void dialog.accept("Consulta acessível no manuscrito."));
+  await editorPage.getByRole("button", { name: "Inserir nota de rodapé" }).click();
+  const footnoteMarker = editorPage.getByTestId("footnote-marker");
+  await footnoteMarker.waitFor();
+  assert.equal(await footnoteMarker.innerText(), "[nota]");
+  await footnoteMarker.click();
+  const footnoteContent = editorPage.getByTestId("footnote-content");
+  await footnoteContent.waitFor();
+  assert.equal(await footnoteContent.innerText(), "Consulta acessível no manuscrito.");
+  assert.equal(await footnoteMarker.getAttribute("aria-expanded"), "true");
+  await editorPage.getByText("Salvo no PostgreSQL.", { exact: true }).waitFor({ timeout: 10_000 });
+  const footnoteSaved = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
+  assert.ok(JSON.stringify(footnoteSaved.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("Consulta acessível no manuscrito."));
+  await editorPage.reload({ waitUntil: "networkidle" });
+  const reopenedMarker = editorPage.getByTestId("footnote-marker");
+  await reopenedMarker.waitFor();
+  await reopenedMarker.click();
+  await editorPage.getByTestId("footnote-content").getByText("Consulta acessível no manuscrito.", { exact: true }).waitFor();
+  await reopenedMarker.click();
+  await editorPage.setViewportSize({ width: 390, height: 844 });
+  await reopenedMarker.click();
+  const mobileFootnote = editorPage.getByTestId("footnote-content");
+  await mobileFootnote.waitFor();
+  const mobileFootnoteBox = await mobileFootnote.boundingBox();
+  assert.ok(mobileFootnoteBox && mobileFootnoteBox.x >= 0 && mobileFootnoteBox.x + mobileFootnoteBox.width <= 390 && mobileFootnoteBox.y >= 0 && mobileFootnoteBox.y + mobileFootnoteBox.height <= 844, "nota de rodapé deve caber no viewport móvel");
+  assert.equal(await editable.getAttribute("contenteditable"), "true", "a interação com a nota não deve desativar a edição");
+  await reopenedMarker.press("Escape");
+  assert.equal(await reopenedMarker.getAttribute("aria-expanded"), "false", "Escape fecha a nota de rodapé");
+  passed("nota de rodapé mantém marcador e conteúdo após reabertura e pode ser consultada no desktop e móvel");
+  await editorPage.setViewportSize({ width: 1280, height: 900 });
   await editorPage.route(`**/api/books/${createdBookId}/sections`, async (route) => {
     if (route.request().method() === "POST") await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Falha controlada ao criar capítulo." }) });
     else await route.continue();

@@ -190,6 +190,14 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Consequência:** não implementar notas de fim na Etapa 3.2 até o autor registrar sua semântica e o comportamento esperado.
 
+### Registro técnico da Etapa 3.2 — notas no editor (2026-12-14)
+
+**Notas editoriais:** manuscrito e margem compartilham a mesma coluna de rolagem. As posições são calculadas no contexto do painel e atualizadas após mutações ou redimensionamento, com `MutationObserver`, `ResizeObserver` e `requestAnimationFrame`; a rolagem nativa move âncoras e cartões juntos, sem atualizações React por evento.
+
+**Notas de rodapé:** um NodeView Tiptap apresenta o marcador como controle acessível e abre o texto em uma apresentação contextual próxima. O JSON e os atributos existentes são preservados; o atributo HTML `title` permanece como compatibilidade, não como única forma de consulta.
+
+**Limite:** esta implementação não altera nem antecipa a decisão P16 sobre notas de fim.
+
 ### Aprovação específica de 6B — registrada
 
 1. Serviço local single-process com invalidação em restart: aprovado.
