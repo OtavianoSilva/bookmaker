@@ -88,6 +88,27 @@ try {
   }
   process.stdout.write("✓ caminhos fora do armazenamento controlado são rejeitados\n");
 
+  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
+  const claimA = await makeJob("export-claim-a-" + crypto.randomUUID(), "QUEUED");
+  const claimB = await makeJob("export-claim-b-" + crypto.randomUUID(), "QUEUED");
+  const claims = await Promise.all([claimNextExportJob(), claimNextExportJob()]);
+  const claimDiagnostics = {
+    results: claims.map((claim) => claim?.id ?? null),
+    runningJobs: await prisma.exportJob.findMany({ where: { status: "RUNNING" }, select: { id: true } }),
+    queuedFixtures: await prisma.exportJob.findMany({ where: { id: { in: [claimA.id, claimB.id] } }, select: { id: true, status: true } }),
+    gate: await prisma.exportQueueGate.findUnique({ where: { id: 1 }, select: { runningJobId: true } }),
+  };
+  assert.equal(claims.filter(Boolean).length, 1, JSON.stringify(claimDiagnostics));
+  assert.equal(claimDiagnostics.runningJobs.length, 1, "uma reivindicação simultânea deixa exatamente um job RUNNING");
+  const claimed = claims.find(Boolean)!;
+  await transitionExportJob(claimed.id, "RUNNING", "FAILED", { finishedAt: new Date(), errorCode: "INTERRUPTED", errorMessage: "Interrompida." });
+  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
+  for (const id of [claimA.id, claimB.id]) {
+    const job = await prisma.exportJob.findUniqueOrThrow({ where: { id } });
+    if (job.status === "QUEUED") await transitionExportJob(id, "QUEUED", "FAILED", { finishedAt: new Date(), errorCode: "PACKAGE_MISSING", errorMessage: "Pacote ausente." });
+  }
+  process.stdout.write(`✓ duas reivindicações concorrentes produzem um único job RUNNING (${JSON.stringify(claimDiagnostics.results)})\n`);
+
   const created = await enqueueBookExport(bookId);
   await prisma.book.update({ where: { id: bookId }, data: { title: "Título alterado depois da fila" } });
   await prisma.bookSection.update({ where: { id: bookId + "-chapter" }, data: {
@@ -121,21 +142,6 @@ try {
   assert.ok(!pdfText.includes("exto editado depois da fila"));
   await loadingTask.destroy();
   process.stdout.write("✓ serviço gera PDF real pela CLI e mantém o conteúdo congelado ao enfileirar\n");
-
-  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
-  const claimA = await makeJob("export-claim-a-" + crypto.randomUUID(), "QUEUED");
-  const claimB = await makeJob("export-claim-b-" + crypto.randomUUID(), "QUEUED");
-  const claims = await Promise.all([claimNextExportJob(), claimNextExportJob()]);
-  assert.equal(claims.filter(Boolean).length, 1);
-  assert.equal(await prisma.exportJob.count({ where: { status: "RUNNING" } }), 1, "uma reivindicação simultânea deixa exatamente um job RUNNING");
-  const claimed = claims.find(Boolean)!;
-  await transitionExportJob(claimed.id, "RUNNING", "FAILED", { finishedAt: new Date(), errorCode: "INTERRUPTED", errorMessage: "Interrompida." });
-  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
-  for (const id of [claimA.id, claimB.id]) {
-    const job = await prisma.exportJob.findUniqueOrThrow({ where: { id } });
-    if (job.status === "QUEUED") await transitionExportJob(id, "QUEUED", "FAILED", { finishedAt: new Date(), errorCode: "PACKAGE_MISSING", errorMessage: "Pacote ausente." });
-  }
-  process.stdout.write("✓ duas reivindicações concorrentes produzem um único job RUNNING\n");
 
   const orphan = await makeJob("export-orphan-" + crypto.randomUUID(), "RUNNING", { startedAt: new Date() });
   const missing = await makeJob("export-missing-package-" + crypto.randomUUID(), "QUEUED");

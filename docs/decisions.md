@@ -162,6 +162,8 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Licenciamento:** inventariar AGPL-3.0 e avisos/alterações; separação em processo, URL e iframe não garantem conformidade. Revisão jurídica antes de comercialização/distribuição aplicável e disponibilização do código correspondente quando exigida.
 
+**Registro de execução incremental (13/12/2026):** a captura real cobre `classic-novel/A4` (5 páginas) e `classic-horror/A5` (7 páginas), reutilizando o pacote/runner 5D, PDF.js já instalado, Viewer fixado e rede local bloqueada, validando dimensões (0,5 mm), conteúdo/ordem, fontes, imagens, sumário e fólios. A calibração com repetições intra-renderer (`changedPixelRatio = 0` após sincronização de fontes/quadros) e perturbações controladas sustentou bandas diagnósticas baseadas em `significantChangedRatio` (`Δ RGB > 32`), `MAE` e `dilatedForegroundMinRecallR2`; a classificação visual permanece diagnóstica sem gate automático por percentual de pixels. P12 permanece pendente para completar a cobertura 3 × 4, validar estabilidade visual multiplataforma no CI e revisar o licenciamento AGPL-3.0; dois pares não aprovam a matriz completa.
+
 ### P13. Dependências matemáticas locais — pendente
 
 **Proposta:** matemática fica fora da 6B. Antes de adoção, avaliar MathJax empacotado localmente versus MathML nativo em Viewer e CLI, incluindo arquivos/fontes/licenças e teste com rede bloqueada. Nenhum dado privado pode ser enviado a serviço externo.

@@ -26,6 +26,12 @@ O compilador aceita imagens somente por URL HTTPS válida, sem usuário ou senha
 
 Os testes de API, autorização, propriedade e privacidade continuam nos scripts de integração e E2E da 5C; não são substituídos pela validação editorial do PDF.
 
+## Fidelidade Preview × PDF (Etapa 6B.3)
+
+Execute `pnpm --filter @bookmaker/publication-engine test:fidelity` para comparar o Vivliostyle Viewer (`2.47.0`) e o PDF gerado pelo pipeline 5D sobre o mesmo pacote editorial imutável, com rede externa bloqueada em loopback. Atualmente a suíte valida os pares `classic-novel/A4` e `classic-horror/A5` quanto à identidade do pacote, quantidade e dimensões físicas das páginas (tolerância 0,5 mm), conteúdo textual em ordem, fontes carregadas/incorporadas, imagens renderizadas e coerência de sumário e fólios impressos.
+
+Os artifacts (`summary.json`, `summary.md`, `*-report.json`, PDFs e PNGs de página/diferença) são gravados em `artifacts/preview-fidelity/`, inclusive quando ocorre falha. O script `pnpm --filter @bookmaker/publication-engine test:fidelity:calibrate` executa repetições intra-renderer e perturbações controladas para reproduzir a linha de base diagnóstica visual em `calibration-report.json`.
+
 ## Serviço de exportação (Etapa 5C-1)
 
 O serviço do servidor recebe o ID do livro, verifica a posse e lê metadados, seções e design na mesma transação. Resolve o design, monta HTML/CSS/fontes imediatamente e calcula contentHash como SHA-256 da entrada canônica. O pacote é congelado no enqueue; alterações posteriores não mudam o PDF. Cada pacote tem também uma soma de integridade própria. Exportações não criam snapshots protegidos.
