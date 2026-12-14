@@ -168,6 +168,21 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Proposta:** matemática fica fora da 6B. Antes de adoção, avaliar MathJax empacotado localmente versus MathML nativo em Viewer e CLI, incluindo arquivos/fontes/licenças e teste com rede bloqueada. Nenhum dado privado pode ser enviado a serviço externo.
 
+## Decisões de planejamento — 14/12/2026
+
+### P15. Repriorização e adiamento das etapas 8–10
+
+**Decisão de planejamento:** seguir uma única fila, nesta ordem: Etapa 3.2; Etapa 6C; Etapa 7B, fazendo 7A apenas no que 7B exigir; bugs relatados pelo autor; TD-04. A lista de bugs do autor não foi fornecida e fica pendente.
+
+**Escopo proposto para 6C, conforme sugestão desta solicitação:** integrar o Viewer na página do projeto, aba “Prévia”, com tratamento de falhas e tempo/expiração. A fidelidade dos dez pares restantes pode avançar em paralelo como diagnóstico informativo, sem bloquear o aceite da interface.
+
+**Adiamento:** Etapas 8A–8E, importação (9) e templates do usuário (10) somente avançam quando houver demanda real por livros técnicos/acadêmicos **e** aprovação explícita das propostas P1–P7. Nenhuma aprovação é inferida desta ordem de prioridade.
+
+**Motivo:** corrigir primeiro o defeito relatado de notas, entregar a interface de Preview, então ampliar a diagramação; não antecipar contratos de publicação e importação sem demanda comprovada e decisões do autor.
+
+**Consequências:** a fila acima é a única ordem vigente; o roteiro anterior foi preservado em `docs/history/ROADMAP-HISTORICO.md`. As perguntas P1–P7 permanecem abertas. P14 está registrada na branch separada `feat/preview-ui-6c`; esta decisão usa P15 para evitar colisão entre as mudanças ainda não integradas.
+
+
 ### Aprovação específica de 6B — registrada
 
 1. Serviço local single-process com invalidação em restart: aprovado.
