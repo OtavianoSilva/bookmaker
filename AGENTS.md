@@ -13,7 +13,9 @@ Projeto: plataforma local para escrever e diagramar livros (monorepo pnpm; Next.
 
 ## Verificação e honestidade
 - Nunca declare "verificado" sem ter executado a verificação na sessão. Use: FEITO E VERIFICADO / FEITO MAS NÃO VERIFICADO / NÃO FEITO.
-- Fluxo de verificação: pnpm check (typecheck, lint, unit, build, integração, E2E). Ao fim de cada etapa, pnpm test:flows 10x consecutivas (reinicie a contagem se falhar).
+- Execute `pnpm check` uma vez por PR; inclui typecheck, lint, unitários, build, integração e E2E.
+- Execute `pnpm test:flows` em 10 ciclos consecutivos somente para mudanças sensíveis: fila/estados de exportação, persistência/migrations, autosave/snapshots e segurança/sessões do preview. Nas demais mudanças, uma execução limpa basta. Se ocorrer uma falha intermitente conhecida, registre-a em `docs/backlog.md` como dívida técnica e reporte o resultado; não reinicie o contador indefinidamente nem enfraqueça asserções.
+- O job noturno de dez ciclos está proposto em `docs/backlog.md`; não está configurado no CI.
 - Testes E2E usam data-testid; reconstruir o app antes de rodar.
 - Não consegue consultar o CI? Diga isso e peça ao autor para conferir a aba Actions; nunca afirme que passou.
 

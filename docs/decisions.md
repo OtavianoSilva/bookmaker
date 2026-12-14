@@ -168,6 +168,28 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Proposta:** matemática fica fora da 6B. Antes de adoção, avaliar MathJax empacotado localmente versus MathML nativo em Viewer e CLI, incluindo arquivos/fontes/licenças e teste com rede bloqueada. Nenhum dado privado pode ser enviado a serviço externo.
 
+## Decisões de planejamento — 14/12/2026
+
+### P15. Repriorização e adiamento das etapas 8–10
+
+**Decisão de planejamento:** seguir uma única fila, nesta ordem: Etapa 3.2; Etapa 6C; Etapa 7B, fazendo 7A apenas no que 7B exigir; bugs relatados pelo autor; TD-04. A lista de bugs do autor não foi fornecida e fica pendente.
+
+**Escopo proposto para 6C, conforme sugestão desta solicitação:** integrar o Viewer na página do projeto, aba “Prévia”, com tratamento de falhas e tempo/expiração. A fidelidade dos dez pares restantes pode avançar em paralelo como diagnóstico informativo, sem bloquear o aceite da interface.
+
+**Adiamento:** Etapas 8A–8E, importação (9) e templates do usuário (10) somente avançam quando houver demanda real por livros técnicos/acadêmicos **e** aprovação explícita das propostas P1–P7. Nenhuma aprovação é inferida desta ordem de prioridade.
+
+**Motivo:** corrigir primeiro o defeito relatado de notas, entregar a interface de Preview, então ampliar a diagramação; não antecipar contratos de publicação e importação sem demanda comprovada e decisões do autor.
+
+**Consequências:** a fila acima é a única ordem vigente; o roteiro anterior foi preservado em `docs/history/ROADMAP-HISTORICO.md`. As perguntas P1–P7 permanecem abertas. P14 está registrada na branch separada `feat/preview-ui-6c`; esta decisão usa P15 para evitar colisão entre as mudanças ainda não integradas.
+
+### P16. Notas de fim — decisão pendente
+
+**Estado:** PENDENTE — decisão do autor.
+
+**Definição:** PENDENTE — decisão do autor.
+
+**Consequência:** não implementar notas de fim na Etapa 3.2 até o autor registrar sua semântica e o comportamento esperado.
+
 ### Aprovação específica de 6B — registrada
 
 1. Serviço local single-process com invalidação em restart: aprovado.
@@ -176,3 +198,20 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 4. Deployment compartilhado bloqueado até autenticação real, storage compartilhado e sessões centralizadas: aprovado.
 
 **Registro:** o autor aprovou A–C em 11/12/2026 e autorizou iniciar 6B.1. P11 (autenticação/isolation multiusuário), P12 (fidelidade/tolerâncias) e P13 (dependências matemáticas) continuam pendentes. As propostas P1–P7 também continuam pendentes.
+
+## Estado das decisões
+
+| ID | Status | Bloqueia o quê | Recomendação |
+|---|---|---|---|
+| P1 | PENDENTE — resposta do autor não fornecida | Separação e versionamento perfil/template em 8A | Não implementar; responder à pergunta 1 em “Perguntas para aprovação”. |
+| P2 | PENDENTE — resposta do autor não fornecida | Registry de objetos e extensão semântica em 8B | Manter allowlists atuais; responder à pergunta 2. |
+| P3 | PENDENTE — resposta do autor não fornecida | Matriz verificável de compatibilidade perfil/template | Não declarar capacidades não testadas; deliberar junto com P1. |
+| P4 | PENDENTE — resposta do autor não fornecida | Herança e overrides locais da diagramação | Manter o resolver atual; responder à pergunta 3. |
+| P5 | PENDENTE — resposta do autor não fornecida | Page Masters e semântica de fólio | Não ampliar regras estáticas; responder à pergunta 3. |
+| P6 | PENDENTE — resposta do autor não fornecida | Templates imutáveis/versionados e cópias do usuário | Não criar contrato de pacote; responder à pergunta 4. |
+| P7 | PENDENTE — resposta do autor não fornecida | Migração dos tipos editoriais para registry/perfil | Preservar leitura tolerante e não alterar escrita; responder à pergunta 5. |
+| P11 | PENDENTE | Autenticação, isolamento multiusuário e uso público | Manter uso local; exigir decisão e testes com identidades independentes antes de qualquer uso público. |
+| P12 | PENDENTE | Aceite geral de fidelidade Viewer/PDF e condições de distribuição | O CI já executa `test:fidelity` em `classic-novel/A4` e `classic-horror/A5`; métricas visuais são diagnósticas, não gate. Recomenda-se bloquear dimensões físicas (tolerância proposta de 0,5 mm), páginas, conteúdo/ordem, recursos esperados e ausência de tráfego externo em cada par executado; manter diffs visuais informativos até estabilidade multiplataforma. Adicionar progressivamente os dez pares restantes; eles não bloqueiam a interface 6C, mas a matriz completa é necessária para alegar fidelidade geral. A política aguarda aprovação. |
+| P13 | PENDENTE | Suporte a conteúdo matemático | Não incluir matemática até avaliar renderer local, dependências, licenças e testes sem rede. |
+
+**Resposta do autor sobre P1–P7:** nenhuma resposta às cinco perguntas foi incluída nesta solicitação; todas continuam pendentes e não aprovadas.
