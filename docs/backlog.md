@@ -5,7 +5,7 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 ## TD-01 — Notas editoriais ancoradas
 
 - **Descrição:** o painel de notas mede âncoras com `getBoundingClientRect()` e o painel com coordenadas de viewport, recalcula posições em cada `scroll` e chama `setNotePositions`. Notas fora da janela visível são descartadas; a colisão usa `Math.max(targetTop, nextTop + 120)`.
-- **Evidência:** `apps/web/src/app/books/[id]/ManuscriptEditor.tsx:92,207-221`.
+- **Evidência:** `apps/web/src/app/books/[id]/ManuscriptEditor.tsx:92,207-224`.
 - **Risco:** notas podem se afastar das âncoras, desaparecer durante a rolagem e causar renderizações React a cada evento.
 - **Critério de aceite:** renderizar as notas dentro da coluna que rola, posicionadas em relação à âncora; preservar todas as notas, ordem do texto e separação necessária sem atualizar estado React a cada `scroll`. Cobrir rolagem desktop e móvel.
 - **Prioridade:** P0; próxima etapa 3.2.
