@@ -182,6 +182,14 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Consequências:** a fila acima é a única ordem vigente; o roteiro anterior foi preservado em `docs/history/ROADMAP-HISTORICO.md`. As perguntas P1–P7 permanecem abertas. P14 está registrada na branch separada `feat/preview-ui-6c`; esta decisão usa P15 para evitar colisão entre as mudanças ainda não integradas.
 
+### P16. Notas de fim — decisão pendente
+
+**Estado:** PENDENTE — decisão do autor.
+
+**Definição:** PENDENTE — decisão do autor.
+
+**Consequência:** não implementar notas de fim na Etapa 3.2 até o autor registrar sua semântica e o comportamento esperado.
+
 
 ### Aprovação específica de 6B — registrada
 
