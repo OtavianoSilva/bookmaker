@@ -168,6 +168,14 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Proposta:** matemática fica fora da 6B. Antes de adoção, avaliar MathJax empacotado localmente versus MathML nativo em Viewer e CLI, incluindo arquivos/fontes/licenças e teste com rede bloqueada. Nenhum dado privado pode ser enviado a serviço externo.
 
+### P14. Hospedagem local do Viewer e interface de preview 6C — aprovada (2026-12-14)
+
+**Decisão:** a interface 6C carrega o Vivliostyle Viewer de uma origem HTTP própria em loopback, configurada por `BOOKMAKER_PREVIEW_VIEWER_ORIGIN` (padrão `http://127.0.0.1:4173`). Um servidor estático mínimo inicia com `dev` e `start`, aceita somente `GET`/`HEAD`, serve os arquivos originais do pacote sem incorporá-los ao bundle Next e rejeita traversal e symlinks. `@vivliostyle/viewer` é dependência direta fixada em `2.47.0`, resolvida pelo nome do pacote, não por caminho interno do pnpm.
+
+**Integração:** o servidor Next fornece a origem configurada ao componente; o Viewer usa a URL absoluta do documento protegido na própria origem da aplicação. CSP/CORS permitem somente origens loopback necessárias. A aplicação não lê estado do iframe cross-origin nem interpreta `onload` como conclusão da paginação; navegação, carregamento e falhas do documento permanecem sob responsabilidade dos controles e mensagens do Viewer.
+
+**Motivo:** manter a fronteira de origem prevista em P8–P10, separar o Viewer das APIs Next e funcionar em Windows sem depender de caminho interno do store pnpm.
+
 ## Decisões de planejamento — 14/12/2026
 
 ### P15. Repriorização e adiamento das etapas 8–10
@@ -180,7 +188,7 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Motivo:** corrigir primeiro o defeito relatado de notas, entregar a interface de Preview, então ampliar a diagramação; não antecipar contratos de publicação e importação sem demanda comprovada e decisões do autor.
 
-**Consequências:** a fila acima é a única ordem vigente; o roteiro anterior foi preservado em `docs/history/ROADMAP-HISTORICO.md`. As perguntas P1–P7 permanecem abertas. P14 está registrada na branch separada `feat/preview-ui-6c`; esta decisão usa P15 para evitar colisão entre as mudanças ainda não integradas.
+**Consequências:** a fila acima é a única ordem vigente; o roteiro anterior foi preservado em `docs/history/ROADMAP-HISTORICO.md`. As perguntas P1–P7 permanecem abertas. P14 define a hospedagem local do Viewer; P15 mantém a prioridade e os critérios da interface.
 
 ### P16. Notas de fim — decisão pendente
 

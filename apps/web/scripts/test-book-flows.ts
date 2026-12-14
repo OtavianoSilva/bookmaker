@@ -237,6 +237,168 @@ try {
   assert.equal(await preview.getAttribute("data-width-mm"), "210");
   passed("template e formato persistem apos recarregar; a previa muda de dimensao");
 
+  const previewPage = await browser.newPage();
+  const previewErrors: string[] = [];
+  const previewExternalRequests: string[] = [];
+  const baseHost = new URL(baseUrl).host;
+  const viewerOrigin = process.env.BOOKMAKER_PREVIEW_VIEWER_ORIGIN ?? "http://127.0.0.1:4173";
+  const viewerHost = new URL(viewerOrigin).host;
+  const redactPreviewToken = (message: string) => message.replace(/(\/api\/previews\/)[^/\s]+/g, "$1[redacted]");
+  previewPage.on("pageerror", (error) => previewErrors.push(`pageerror: ${redactPreviewToken(error.message)}`));
+  previewPage.on("console", (message) => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (/Failed to load resource: the server responded with a status of (404|409|503) \(/.test(text)) return;
+    if (/Failed to fetch a source document from [\s\S]* \(404 Not Found\)/.test(text)) return;
+    previewErrors.push(`console: ${redactPreviewToken(text)}`);
+  });
+  previewPage.on("request", (request) => {
+    try {
+      const url = new URL(request.url());
+      if ((url.protocol === "http:" || url.protocol === "https:") && url.host !== baseHost && url.host !== viewerHost) {
+        previewExternalRequests.push(request.url());
+      }
+    } catch { /* URLs não HTTP não se comunicam com serviços externos. */ }
+  });
+
+  await previewPage.goto(`${baseUrl}/books/${createdBookId}`, { waitUntil: "domcontentloaded" });
+  const previewTab = previewPage.getByRole("tab", { name: "Prévia" });
+  await previewTab.waitFor();
+  assert.equal(await previewTab.getAttribute("aria-selected"), "false");
+  await previewPage.getByLabel("Formato físico").selectOption("A5");
+  await previewTab.click();
+  await previewPage.getByTestId("preview-idle").waitFor({ timeout: 10_000 });
+  assert.equal(await previewPage.getByTestId("project-tabpanel").isVisible(), false);
+  assert.equal(await previewPage.getByTestId("preview-tabpanel").isVisible(), true);
+  await previewPage.getByTestId("preview-saved-content-note").waitFor();
+  const previewSavedDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
+  assert.deepEqual(previewSavedDesign.data, { templateId: "classic-horror", formatId: "A4" }, "abrir a aba Preview não pode salvar automaticamente o formato ainda não persistido");
+  passed("aba Prévia integra o Viewer ao projeto e mantém apenas conteúdo e design salvos");
+
+  await previewPage.route(`${viewerOrigin}/`, (route) => route.fulfill({ status: 503 }));
+  await previewPage.getByTestId("preview-open").click();
+  await previewPage.getByTestId("preview-viewer-unavailable").filter({ hasText: "Viewer está indisponível" }).waitFor({ timeout: 10_000 });
+  await previewPage.unroute(`${viewerOrigin}/`);
+
+  await previewPage.route(`**/api/books/${createdBookId}/previews`, (route) => route.fulfill({
+    status: 503,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "PREVIEW_UNAVAILABLE", requestId: "test-request" }),
+  }));
+  await previewPage.getByTestId("preview-open").click();
+  await previewPage.getByTestId("preview-error").filter({ hasText: "indisponível" }).waitFor({ timeout: 10_000 });
+  await previewPage.unroute(`**/api/books/${createdBookId}/previews`);
+
+  const createPreviewWait = previewPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/books/${createdBookId}/previews`) && response.request().method() === "POST");
+  await previewPage.getByTestId("preview-open").click();
+  const createPreviewResponse = await createPreviewWait;
+  assert.equal(createPreviewResponse.status(), 201);
+  const createdPreview = await createPreviewResponse.json() as { documentUrl: string };
+  const initialToken = createdPreview.documentUrl.split("/")[3]!;
+  const viewerFrame = previewPage.frameLocator('[data-testid="preview-iframe"]');
+  await viewerFrame.locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });
+  await viewerFrame.locator("#vivliostyle-page-slider").waitFor({ timeout: 30_000 });
+  let totalPreviewPages = 0;
+  for (let attempt = 0; attempt < 120 && totalPreviewPages < 2; attempt++) {
+    totalPreviewPages = Number(await viewerFrame.locator("#vivliostyle-page-slider").getAttribute("max").catch(() => "0"));
+    if (totalPreviewPages < 2) await previewPage.waitForTimeout(250);
+  }
+  assert.ok(totalPreviewPages >= 2, `Viewer deve paginar o documento, observado max=${totalPreviewPages}`);
+  const viewerText = await viewerFrame.locator("#vivliostyle-viewer-viewport").innerText();
+  assert.match(viewerText, /fluxo revisado|capítulo 1|sumário/i, `conteúdo salvo deve aparecer no Viewer: ${viewerText.slice(0, 200)}`);
+  const viewerPageNumber = viewerFrame.locator("#vivliostyle-page-number");
+  const initialPageNumber = await viewerPageNumber.inputValue();
+  await viewerFrame.locator("#vivliostyle-page-navigation-right").click();
+  let secondPageNumber = initialPageNumber;
+  for (let attempt = 0; attempt < 40 && secondPageNumber === initialPageNumber; attempt++) {
+    await previewPage.waitForTimeout(100);
+    secondPageNumber = await viewerPageNumber.inputValue();
+  }
+  assert.notEqual(secondPageNumber, initialPageNumber, "o controle nativo do Viewer deve avançar a página");
+
+  await previewPage.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await previewPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "a aba Prévia não deve alargar o viewport móvel");
+  const mobileStage = await previewPage.getByTestId("preview-iframe").boundingBox();
+  assert.ok(mobileStage && mobileStage.x >= 0 && mobileStage.x + mobileStage.width <= 390, "iframe do Viewer deve caber no viewport móvel");
+  await previewPage.setViewportSize({ width: 1280, height: 900 });
+  passed("Viewer renderiza e navega no desktop e permanece contido no viewport móvel");
+
+  const renewPreviewWait = previewPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/previews/${initialToken}/renew`) && response.request().method() === "POST");
+  await previewPage.getByTestId("preview-renew").click();
+  const renewPreviewResponse = await renewPreviewWait;
+  assert.equal(renewPreviewResponse.status(), 200);
+  const renewedPreview = await renewPreviewResponse.json() as { documentUrl: string };
+  const renewedToken = renewedPreview.documentUrl.split("/")[3]!;
+  assert.notEqual(renewedToken, initialToken);
+  await previewPage.getByTestId("preview-notice").filter({ hasText: "Sessão renovada" }).waitFor({ timeout: 10_000 });
+  assert.equal((await fetch(`${baseUrl}${createdPreview.documentUrl}`)).status, 404, "token anterior à renovação deve ser invalidado");
+  await previewPage.frameLocator('[data-testid="preview-iframe"]').locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });
+  assert.ok((await previewPage.getByTestId("preview-iframe").getAttribute("src") ?? "").includes(renewedPreview.documentUrl));
+  passed("UI renova a sessão, rotaciona token e recarrega o Viewer");
+
+  const revokePreviewWait = previewPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/previews/${renewedToken}`) && response.request().method() === "DELETE");
+  await previewPage.getByTestId("preview-revoke").click();
+  const revokePreviewResponse = await revokePreviewWait;
+  assert.equal(revokePreviewResponse.status(), 204);
+  await previewPage.getByTestId("preview-revoked").waitFor({ timeout: 10_000 });
+  assert.equal(await previewPage.getByTestId("preview-iframe").count(), 0);
+  assert.equal((await fetch(`${baseUrl}${renewedPreview.documentUrl}`)).status, 404, "revogar deve bloquear os assets no servidor");
+  passed("UI encerra e revoga a sessão");
+
+  const limitTokens: string[] = [];
+  for (let index = 0; index < 3; index++) {
+    const limitedSession: { response: Response; data: { documentUrl: string } } =
+      await jsonRequest<{ documentUrl: string }>(`/api/books/${createdBookId}/previews`, "POST");
+    assert.equal(limitedSession.response.status, 201);
+    limitTokens.push(limitedSession.data.documentUrl.split("/")[3]!);
+  }
+  await previewPage.getByTestId("preview-open").click();
+  await previewPage.getByTestId("preview-error").filter({ hasText: "limite de sessões" }).waitFor({ timeout: 10_000 });
+  for (const tokenToDelete of limitTokens) {
+    assert.equal((await jsonRequest(`/api/previews/${tokenToDelete}`, "DELETE")).response.status, 204);
+  }
+  passed("UI comunica o limite real de sessões simultâneas");
+
+  let expiringServerToken = "";
+  await previewPage.route(`**/api/books/${createdBookId}/previews`, async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json() as { documentUrl: string; expiresAt: string };
+    expiringServerToken = payload.documentUrl.split("/")[3]!;
+    payload.expiresAt = new Date(Date.now() + 5_000).toISOString();
+    await route.fulfill({ response, json: payload });
+  });
+  await previewPage.getByTestId("preview-open").click();
+  await previewPage.frameLocator('[data-testid="preview-iframe"]').locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });
+  await previewPage.route(`**/api/previews/${expiringServerToken}/document/**`, (route) => route.fulfill({ status: 404 }));
+  await previewPage.getByTestId("preview-expired").waitFor({ timeout: 10_000 });
+  assert.equal(await previewPage.getByTestId("preview-iframe").count(), 0, "a UI deve encerrar a sessão quando o servidor confirmar expiração");
+  await previewPage.unroute(`**/api/previews/${expiringServerToken}/document/**`);
+  if (expiringServerToken) await jsonRequest(`/api/previews/${expiringServerToken}`, "DELETE");
+  await previewPage.unroute(`**/api/books/${createdBookId}/previews`);
+  passed("expiração confirmada pelo servidor remove o Viewer e exige uma nova sessão");
+
+  const exitSessionWait = previewPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/books/${createdBookId}/previews`) && response.request().method() === "POST");
+  await previewPage.getByTestId("preview-open").click();
+  const exitSessionResponse = await exitSessionWait;
+  assert.equal(exitSessionResponse.status(), 201);
+  const exitSession = await exitSessionResponse.json() as { documentUrl: string };
+  await previewPage.close();
+  let exitRevocationStatus = 200;
+  for (let attempt = 0; attempt < 20 && exitRevocationStatus !== 404; attempt++) {
+    exitRevocationStatus = (await fetch(`${baseUrl}${exitSession.documentUrl}`)).status;
+    if (exitRevocationStatus !== 404) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(exitRevocationStatus, 404, "sair do projeto deve revogar a sessão ativa");
+  const relevantPreviewErrors = previewErrors.filter((message) => !/favicon\.ico|ResizeObserver loop/i.test(message));
+  assert.deepEqual(relevantPreviewErrors, [], `erros durante Preview: ${relevantPreviewErrors.join(" | ")}`);
+  assert.deepEqual(previewExternalRequests, [], `Preview não deve fazer requisições externas: ${previewExternalRequests.join(" | ")}`);
+  passed("sair do projeto revoga a sessão e a UI não solicita recursos externos");
+  await previewPage.close();
+
   const editorPage = await browser.newPage();
   await editorPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
   assert.equal(await editorPage.locator(".manuscript-nav-item").count(), 3);

@@ -17,7 +17,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 5 | Concluída; publicação real validada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 6C | Implementação em branch separada; não integrada à base `main` desta revisão | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
+| 6C | Em implementação na branch de integração; critérios de aceite pendentes | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7 | Pendente; começar por 7B, com 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
