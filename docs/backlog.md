@@ -4,11 +4,13 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 
 ## TD-01 — Notas editoriais ancoradas
 
+- **Estado:** FEITO E VERIFICADO — resolvida na Etapa 3.2 em 2026-12-14.
 - **Descrição:** o painel de notas mede âncoras com `getBoundingClientRect()` e o painel com coordenadas de viewport, recalcula posições em cada `scroll` e chama `setNotePositions`. Notas fora da janela visível são descartadas; a colisão usa `Math.max(targetTop, nextTop + 120)`.
-- **Evidência:** `apps/web/src/app/books/[id]/ManuscriptEditor.tsx:92,207-224`.
+- **Evidência original:** `apps/web/src/app/books/[id]/ManuscriptEditor.tsx`.
 - **Risco:** notas podem se afastar das âncoras, desaparecer durante a rolagem e causar renderizações React a cada evento.
 - **Critério de aceite:** renderizar as notas dentro da coluna que rola, posicionadas em relação à âncora; preservar todas as notas, ordem do texto e separação necessária sem atualizar estado React a cada `scroll`. Cobrir rolagem desktop e móvel.
-- **Prioridade:** P0; próxima etapa 3.2.
+- **Resolução/evidência:** manuscrito e margem compartilham a coluna de rolagem; observers recalculam em mudanças de conteúdo/layout, e o listener móvel altera apenas uma variável CSS. `apps/web/scripts/test-book-flows.ts` cobre duas notas próximas, rolagem desktop/móvel, preservação fora da janela e reflow; `pnpm test:flows` passou.
+- **Prioridade:** P0; resolvida na Etapa 3.2.
 
 ## TD-02 — Imagens indisponíveis na prévia
 

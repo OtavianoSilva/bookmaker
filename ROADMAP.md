@@ -4,7 +4,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**P0-1 — Etapa 3.2: corrigir notas editoriais ancoradas ao texto e exibir notas de rodapé na margem.** Notas de fim não entram nesta entrega até a decisão do autor estar registrada em `docs/decisions.md`.
+**P0-2 — Etapa 6C: integrar o Viewer na página do projeto, aba “Prévia”, com tratamento de erros e tempo/expiração.** A fidelidade dos dez pares restantes permanece diagnóstica e não bloqueia a interface.
 
 ## Estado por etapa
 
@@ -12,7 +12,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 |---|---|---|
 | 1–3 | Concluídas; Etapa 3 mantém ressalvas registradas | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 3.1 | Concluída e verificada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 3.2 | Pendente; próximo passo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
+| 3.2 | Concluída e verificada em 14/12/2026 | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 4 | Concluída e verificada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 5 | Concluída; publicação real validada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
@@ -24,11 +24,10 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Fila priorizada
 
-1. **P0-1 — Etapa 3.2:** notas da margem ancoradas ao texto e notas de rodapé junto ao marcador. Notas de fim aguardam decisão explícita.
-2. **P0-2 — Etapa 6C:** integrar o Viewer na página do projeto, aba “Prévia”, com tratamento de erros e tempo/expiração. Executar os dez pares restantes de fidelidade em paralelo apenas como informação diagnóstica, sem bloquear a interface.
-3. **P0-3 — Etapa 7B:** diagramação começando por capitular, cabeçalho e numeração de páginas; fazer 7A somente no que 7B exigir.
-4. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
-5. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
+1. **P0-2 — Etapa 6C:** integrar o Viewer na página do projeto, aba “Prévia”, com tratamento de erros e tempo/expiração. Executar os dez pares restantes de fidelidade em paralelo apenas como informação diagnóstica, sem bloquear o aceite da interface.
+2. **P0-3 — Etapa 7B:** diagramação começando por capitular, cabeçalho e numeração de páginas; fazer 7A somente no que 7B exigir.
+3. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
+4. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
 
 ## Backlog adiado
 
