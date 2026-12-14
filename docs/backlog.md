@@ -1,0 +1,83 @@
+# Backlog de dívida técnica
+
+Registro de problemas confirmados para priorização futura. Os critérios abaixo descrevem aceitação; não autorizam correções nesta tarefa.
+
+## TD-01 — Notas editoriais ancoradas
+
+- **Descrição:** o painel de notas mede âncoras com `getBoundingClientRect()` e o painel com coordenadas de viewport, recalcula posições em cada `scroll` e chama `setNotePositions`. Notas fora da janela visível são descartadas; a colisão usa `Math.max(targetTop, nextTop + 120)`.
+- **Evidência:** `apps/web/src/app/books/[id]/ManuscriptEditor.tsx:92,207-221`.
+- **Risco:** notas podem se afastar das âncoras, desaparecer durante a rolagem e causar renderizações React a cada evento.
+- **Critério de aceite:** renderizar as notas dentro da coluna que rola, posicionadas em relação à âncora; preservar todas as notas, ordem do texto e separação necessária sem atualizar estado React a cada `scroll`. Cobrir rolagem desktop e móvel.
+- **Prioridade:** P0; próxima etapa 3.2.
+
+## TD-02 — Imagens indisponíveis na prévia
+
+- **Descrição:** `assertNoRemoteImages` rejeita qualquer nó `image`, inclusive imagem local. O preview não tem fluxo de upload/armazenamento de mídia identificado. O MIME assume `font/woff2` para todo arquivo que não termine em `.html` ou `.css`. O modelo `Asset` existe, mas não representa por si só um fluxo de ingestão.
+- **Evidência:** `apps/web/src/server/previews/preview-service.ts:211,282-290`; `apps/web/prisma/schema.prisma:87-107`; estado do editor por URL em `README.md:87-97`.
+- **Risco:** livros com imagens não podem ser pré-visualizados e um recurso não suportado pode receber MIME incorreto.
+- **Critério de aceite:** definir política de imagens locais e seus limites de formato/tamanho/armazenamento; validar recursos durante a criação do pacote; substituir o fallback implícito por mapa explícito extensão→MIME, rejeitando extensões desconhecidas com erro claro. Testar imagem válida, inválida e ausente.
+- **Prioridade:** P1; não ampliar o escopo da 6C atual.
+
+## TD-03 — Cobertura de fidelidade Viewer × PDF
+
+- **Descrição:** a comparação executada cobre dois dos doze pares de template/formato. O CI chama `test:fidelity` para `classic-novel/A4` e `classic-horror/A5`; a classificação visual do harness declara o limiar diagnóstico, não um gate pass/fail.
+- **Evidência:** `.github/workflows/ci.yml:48-50`; `packages/publication-engine/scripts/test-preview-fidelity.ts:43-106`; `packages/publication-engine/scripts/fidelity-harness.ts:673-675`; registro de execução em `docs/history/ROADMAP-HISTORICO.md:464-465`.
+- **Risco:** diferenças em dez pares e em outros ambientes podem permanecer desconhecidas; resultados diagnósticos não significam fidelidade completa.
+- **Critério de aceite:** acrescentar os dez pares progressivamente, registrar cada par realmente executado e preservar artifacts/versões. Para cada par, tornar dimensões, páginas, conteúdo/ordem, recursos esperados e ausência de tráfego externo critérios bloqueantes; manter percentuais/diffs visuais informativos até estabilidade multiplataforma e decisão P12 explícita.
+- **Prioridade:** P1, em paralelo à 6C e apenas informativa para o aceite da interface.
+
+## TD-04 — Causa raiz da instabilidade da fila de exportação
+
+- **Descrição:** houve falha intermitente na asserção de claims concorrentes e uma execução do teste permaneceu mais de 40 minutos sem sinal de PDF pronto. A investigação anterior moveu a asserção do teste para antes da primeira exportação real, mantendo-a, mas não determinou a causa do hang.
+- **Evidência:** `apps/web/scripts/test-export-service.ts:91-105`; `docs/history/ROADMAP-HISTORICO.md:402,435,462`.
+- **Risco:** corrida entre persistir `SUCCEEDED`, limpar `ExportQueueGate` e terminar o pump; processo Vivliostyle órfão; espera sem timeout efetivo ou observabilidade insuficiente.
+- **Critério de aceite:** reproduzir e instrumentar separadamente a fila/gate e o runner; identificar a causa com teste determinístico; validar recuperação, concorrência exclusiva e encerramento/timeout de subprocesso sem deslocar ou enfraquecer asserções.
+- **Prioridade:** P1.
+
+## TD-05 — Lifecycle e inicialização de storage do preview
+
+- **Descrição:** limpeza é inicializada no escopo do módulo por `initialize` e `setInterval`; o workspace é derivado de `process.cwd()/../..`; cada operação de criação, leitura, limpeza, renovação e revogação chama `storage.initialize`.
+- **Evidência:** `apps/web/src/server/previews/preview-service.ts:59,143,200,228,249,272,315-316`.
+- **Risco:** comportamento de inicialização/lifecycle acoplado ao processo e ao diretório corrente, além de trabalho repetido por requisição.
+- **Critério de aceite:** definir explicitamente o lifecycle de processo único e a inicialização do storage; resolver diretórios sem depender implicitamente do diretório corrente; inicializar uma vez quando seguro e manter operações idempotentes, concorrência e recuperação de órfãos cobertas por testes.
+- **Prioridade:** P2; revisar antes de qualquer suporte multi-instância.
+
+## TD-06 — Crescimento de snapshots protegidos
+
+- **Descrição:** `MANUAL`, `PRE_DELETE`, `PRE_RESTORE` e `CONFLICT` não têm retenção automática e cada registro copia o livro inteiro.
+- **Evidência:** `README.md:79-83`; `apps/web/prisma/schema.prisma:34-40,111-130`.
+- **Risco:** crescimento ilimitado do banco e custo crescente de backup/restauração.
+- **Critério de aceite:** autor aprovar política mensurável de quantidade/idade/armazenamento, comportamento de snapshots protegidos e eventual descarte explícito; documentar aviso/recuperação e testar limites sem apagar dados silenciosamente.
+- **Prioridade:** P1; decisão de política necessária antes de impor retenção.
+
+## TD-07 — Ausência de autenticação
+
+- **Descrição:** o aplicativo seleciona uma conta local por e-mail configurável e não autentica pessoas; a limitação é consciente e já documentada como bloqueio a uso público.
+- **Evidência:** `README.md:103-105`; proposta P11 em `docs/decisions.md:151-159`.
+- **Risco:** sem autenticação e isolamento entre identidades reais, expor a aplicação fora do uso local pode permitir acesso indevido.
+- **Critério de aceite:** manter o limite local até P11 ser deliberadamente revisada; antes de uso público, implementar autenticação e isolamento por usuário em todas as consultas, proteção CSRF, limites, backup e HTTPS, com testes entre identidades distintas.
+- **Prioridade:** P2 para o escopo local atual; bloqueador absoluto para uso público/multiusuário.
+
+## Proposta — job noturno para estabilidade de fluxos
+
+Proposta de workflow futuro, não implementada aqui. Reutilizar do CI existente as versões de Node/pnpm, serviço PostgreSQL e configuração de bancos `_test`; executar dez ciclos sequenciais para registrar falha e número da rodada, sem repetir silenciosamente uma rodada que falhe.
+
+```yaml
+# Esboço; não adicionar a .github/workflows nesta tarefa.
+on:
+  schedule:
+    - cron: "23 4 * * *"
+
+jobs:
+  flow-stability:
+    runs-on: ubuntu-latest
+    steps:
+      # Reutilizar checkout, Node 24, pnpm e PostgreSQL do CI existente.
+      - name: Run ten flow cycles
+        shell: bash
+        run: |
+          for cycle in {1..10}; do
+            echo "pnpm test:flows cycle ${cycle}/10"
+            pnpm test:flows
+          done
+```
