@@ -198,6 +198,22 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Consequência:** não implementar notas de fim na Etapa 3.2 até o autor registrar sua semântica e o comportamento esperado.
 
+### P17. Serialização de revisões de snapshots por livro — aceita (2026-12-15)
+
+**Decisão:** toda criação de snapshot adquire `FOR NO KEY UPDATE` na linha do livro antes de ler o manuscrito e alocar a próxima revisão; a leitura de `MAX(revision)` e a inserção permanecem na mesma transação. O lock é por livro, e a constraint única `(bookId, revision)` continua sendo a última barreira de integridade.
+
+**Ordem de locks:** mutações de seções adquirem primeiro o mesmo lock do livro antes de alterar seções e criar eventual snapshot, mantendo uma ordem consistente com restauração e exclusão. Não adicionar migration/schema para essa serialização.
+
+**Retries:** repetir a transação inteira somente para `P2034`, SQLSTATE `40001`/`40P01` encapsulado em `P2010`, ou `P2002` identificado como a constraint de revisão do snapshot. Não repetir outros erros nem operações externas com efeitos colaterais.
+
+**Motivo:** impedir revisões duplicadas e snapshots com conteúdo perdido sob concorrência legítima, sem serializar livros diferentes e preservando conteúdo, tipo, origem, leitura e restauração.
+
+### P18. Encerramento da Etapa 6C e próxima prioridade — aprovada (2026-12-15)
+
+**Decisão:** considerar atendidos os critérios de interface da Etapa 6C após revisão do diff, `pnpm check`, dez ciclos sequenciais aprovados e CI remoto verde no código da integração. O PR #6 é a integração autorizada; a Etapa 7B passa a ser o próximo trabalho prioritário, fazendo 7A somente quando necessário.
+
+**Limites:** esta decisão não conclui P11, P16, TD-04 ou os dez pares restantes do P12 e não declara fidelidade geral do Viewer/PDF.
+
 ### Registro técnico da Etapa 3.2 — notas no editor (2026-12-14)
 
 **Notas editoriais:** manuscrito e margem compartilham a mesma coluna de rolagem. As posições são calculadas no contexto do painel e atualizadas após mutações ou redimensionamento, com `MutationObserver`, `ResizeObserver` e `requestAnimationFrame`; a rolagem nativa move âncoras e cartões juntos, sem atualizações React por evento.

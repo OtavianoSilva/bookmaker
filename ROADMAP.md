@@ -4,7 +4,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**P0-2 — Etapa 6C: integrar o Viewer na página do projeto, aba “Prévia”, com tratamento de erros e tempo/expiração.** A fidelidade dos dez pares restantes permanece diagnóstica e não bloqueia a interface.
+**P0-3 — Etapa 7B: configurações gerais e overrides locais tipados.** Depende do resolver/schema v2 e da revisão visual da Etapa 6C; fazer 7A somente se 7B exigir. Começar por capitular, cabeçalho/fólio, alinhamento e espaçamento de títulos e quebras/aberturas. Testar resolver, persistência/API, UI e PDF real; sem CSS livre nem overrides arbitrários por nó.
 
 ## Estado por etapa
 
@@ -17,17 +17,34 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 5 | Concluída; publicação real validada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 6C | Em implementação na branch de integração; critérios de aceite pendentes | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 7 | Pendente; começar por 7B, com 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
+| 6C | Critérios implementados e verificados; merge do PR #6 condicionado ao CI do HEAD | [Etapa 6C](#etapa-6c--preview-funcional) |
+| 7 | Próxima etapa: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 
 ## Fila priorizada
 
-1. **P0-2 — Etapa 6C:** integrar o Viewer na página do projeto, aba “Prévia”, com tratamento de erros e tempo/expiração. Executar os dez pares restantes de fidelidade em paralelo apenas como informação diagnóstica, sem bloquear o aceite da interface.
-2. **P0-3 — Etapa 7B:** diagramação começando por capitular, cabeçalho e numeração de páginas; fazer 7A somente no que 7B exigir.
-3. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
-4. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
+1. **P0-3 — Etapa 7B:** configurações gerais e overrides locais tipados, conforme o escopo do próximo passo.
+2. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
+3. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
+
+## Etapa 6C — Preview funcional
+
+**Estado: FEITO E VERIFICADO.** A implementação e os critérios de aceite foram revisados no PR #6, base `main`, incluindo o CI remoto run #29 no commit de código `f5ae712`. O merge autorizado depende do CI verde no HEAD final do PR.
+
+**Escopo e critérios de aceite:**
+
+- [x] Abrir explicitamente uma sessão para o livro, consultar o Viewer local, renderizar a publicação produzida pelo serviço de preview e navegar pelas páginas com os controles nativos do Viewer.
+- [x] Usar somente conteúdo e design persistidos; abrir a aba Prévia não dispara autosave nem incorpora alterações de design ainda não salvas.
+- [x] Exibir estados distintos para criação/falha, Viewer indisponível, sessão ativa, expiração, renovação e revogação; comunicar erros contratuais, incluindo `PREVIEW_LIMIT` e `ASSET_UNAVAILABLE`.
+- [x] Renovar somente por ação explícita, rotacionar o token e recarregar o iframe; a validade/autorização é decidida pelo servidor. Encerrar explicitamente e tentar revogar ao sair via `pagehide`/`keepalive`; falha de rede permanece limitada pelo TTL.
+- [x] Manter token de sessão em memória, sem expô-lo em logs/mensagens; não ler o DOM cross-origin nem inferir paginação pelo `onload`.
+- [x] Servir `@vivliostyle/viewer@2.47.0` sem modificações, fora do bundle Next, de origem loopback; restringir métodos a `GET`/`HEAD`, conter caminhos e iniciar com `dev`/`start`.
+- [x] Cobrir em E2E abertura/renderização, navegação, erros, expiração, renovação, revogação explícita e ao sair, ausência de requests externos e regressões do editor/snapshots. Testes de banco usam apenas `_test`.
+
+**Verificação:** Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou e `pnpm test:flows` passou em dez ciclos sequenciais, todos com exit code 0. CI #29 passou no commit de código `f5ae712`. O merge só ocorre após o CI verde no HEAD final que inclui este registro. A evidência local dos dez ciclos está em `%TEMP%/bookmaker-6c-final-gate-20261215-152113`.
+
+**Limites preservados:** P11, P16, TD-04 e os dez pares restantes do P12 permanecem pendentes. Não há alegação de fidelidade geral da matriz Viewer/PDF.
 
 ## Backlog adiado
 
