@@ -6,6 +6,10 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 **P0-3 — Etapa 7B: configurações gerais e overrides locais tipados.** Depende do resolver/schema v2 e da revisão visual da Etapa 6C; fazer 7A somente se 7B exigir. Começar por capitular, cabeçalho/fólio, alinhamento e espaçamento de títulos e quebras/aberturas. Testar resolver, persistência/API, UI e PDF real; sem CSS livre nem overrides arbitrários por nó.
 
+## Fase A — inventário e compatibilidade
+
+**Estado: FEITO E VERIFICADO em 15/12/2026.** Inventário em `docs/design-options.md`; P19 registrada em `docs/decisions.md`; resolvedor v3, conversão explícita v2→v3, dados v1 pelo catálogo e erro claro para v2/v3 corrompidos implementados. Overrides são armazenados em chave própria separada do design resolvido e a API preserva a chave ao trocar template/formato. Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou, Vivliostyle spike passou em 12/12 PDFs, fidelidade passou nos dois pares executados e `pnpm test:flows` passou em dez ciclos consecutivos. Não há migração de banco nesta fase.
+
 ## Estado por etapa
 
 | Etapa | Estado | Histórico |
@@ -17,7 +21,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 5 | Concluída; publicação real validada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 6C | Critérios implementados e verificados; merge do PR #6 condicionado ao CI do HEAD | [Etapa 6C](#etapa-6c--preview-funcional) |
+| 6C | Integrada na `main`; merge do PR #6 confirmado no commit `626ba73` | [Etapa 6C](#etapa-6c--preview-funcional) |
 | 7 | Próxima etapa: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
@@ -30,7 +34,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Etapa 6C — Preview funcional
 
-**Estado: FEITO E VERIFICADO.** A implementação e os critérios de aceite foram revisados no PR #6, base `main`, incluindo o CI remoto run #29 no commit de código `f5ae712`. O merge autorizado depende do CI verde no HEAD final do PR.
+**Estado: FEITO E VERIFICADO.** A implementação e os critérios de aceite foram revisados no PR #6 e integrados na `main` pelo commit de merge `626ba73`.
 
 **Escopo e critérios de aceite:**
 
@@ -42,7 +46,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 - [x] Servir `@vivliostyle/viewer@2.47.0` sem modificações, fora do bundle Next, de origem loopback; restringir métodos a `GET`/`HEAD`, conter caminhos e iniciar com `dev`/`start`.
 - [x] Cobrir em E2E abertura/renderização, navegação, erros, expiração, renovação, revogação explícita e ao sair, ausência de requests externos e regressões do editor/snapshots. Testes de banco usam apenas `_test`.
 
-**Verificação:** Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou e `pnpm test:flows` passou em dez ciclos sequenciais, todos com exit code 0. CI #29 passou no commit de código `f5ae712`. O merge só ocorre após o CI verde no HEAD final que inclui este registro. A evidência local dos dez ciclos está em `%TEMP%/bookmaker-6c-final-gate-20261215-152113`.
+**Verificação:** Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou e `pnpm test:flows` passou em dez ciclos sequenciais, todos com exit code 0. CI #29 passou no commit de código `f5ae712`; o merge integrado é `626ba73`. A evidência local dos dez ciclos está em `%TEMP%/bookmaker-6c-final-gate-20261215-152113`.
 
 **Limites preservados:** P11, P16, TD-04 e os dez pares restantes do P12 permanecem pendentes. Não há alegação de fidelidade geral da matriz Viewer/PDF.
 

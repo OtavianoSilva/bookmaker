@@ -60,6 +60,24 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 - **Critério de aceite:** manter o limite local até P11 ser deliberadamente revisada; antes de uso público, implementar autenticação e isolamento por usuário em todas as consultas, proteção CSRF, limites, backup e HTTPS, com testes entre identidades distintas.
 - **Prioridade:** P2 para o escopo local atual; bloqueador absoluto para uso público/multiusuário.
 
+## TD-08 — POC `poc-preview-6a` ainda entra no build
+
+- **Estado:** registro pendente de correção nesta tarefa.
+- **Descrição:** a implementação da POC `poc-preview-6a` continua empacotada por rotas/build, embora a Etapa 6C use o preview persistido integrado.
+- **Evidência:** `apps/web/src/server/preview-poc-6a.ts`, `apps/web/src/app/poc-preview-6a/`, `apps/web/src/app/api/poc-preview-6a/`.
+- **Risco:** superfície operacional duplicada, assets/contratos antigos e confusão sobre qual preview é suportado.
+- **Critério de aceite:** decidir remoção explícita, feature flag de build ou preservação documentada; não remover nesta fase sem aprovação. O registro não autoriza correção nesta entrega.
+- **Prioridade:** P2.
+
+## TD-09 — Falha intermitente de fetch no ciclo E2E
+
+- **Estado:** registrada em 2026-12-15.
+- **Descrição:** em uma execução consecutiva de `pnpm test:flows` antes desta revisão da Fase A, o E2E `apps/web/scripts/test-book-flows.ts` terminou com `TypeError: fetch failed` após as asserções anteriores terem passado. O mesmo gate havia passado imediatamente antes nessa sessão.
+- **Evidência:** saída do ciclo 1 de `pnpm test:flows` na branch `feat/phase-a-review`; o servidor Next usado pelo fluxo foi iniciado, mas uma requisição posterior falhou sem mensagem HTTP de aplicação.
+- **Risco:** instabilidade de rede local/servidor pode interromper o gate mesmo sem regressão funcional.
+- **Critério de aceite:** reproduzir a requisição com logs HTTP/tempo e separar falha de processo, porta, servidor e cliente; corrigir a causa raiz ou tornar o setup determinístico sem ocultar falhas ou remover asserções.
+- **Prioridade:** P1; acompanhar antes de declarar estabilidade 10/10 desta Fase.
+
 ## Proposta — job noturno para estabilidade de fluxos
 
 Proposta de workflow futuro, não implementada aqui. Reutilizar do CI existente as versões de Node/pnpm, serviço PostgreSQL e configuração de bancos `_test`; executar dez ciclos sequenciais para registrar falha e número da rodada, sem repetir silenciosamente uma rodada que falhe.
