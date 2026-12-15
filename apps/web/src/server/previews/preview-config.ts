@@ -25,7 +25,7 @@ function localViewerOrigin(): string {
   const raw = process.env.BOOKMAKER_PREVIEW_VIEWER_ORIGIN ?? "http://127.0.0.1:4173";
   let url: URL;
   try { url = new URL(raw); } catch { throw new Error("BOOKMAKER_PREVIEW_VIEWER_ORIGIN inválida."); }
-  if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+  if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.username || url.password || url.pathname !== "/" || url.search || url.hash || url.port === "0") {
     throw new Error("BOOKMAKER_PREVIEW_VIEWER_ORIGIN deve ser uma origem HTTP local sem caminho.");
   }
   return url.origin;

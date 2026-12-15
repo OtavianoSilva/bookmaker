@@ -84,7 +84,12 @@ async function jsonRequest<T>(url: string, method = "GET", body?: unknown) {
 function passed(name: string) { process.stdout.write(`✓ ${name}\n`); }
 
 let createdBookId: string | undefined;
+let concurrentBookId: string | undefined;
 let browser: Browser | undefined;
+async function createTestManualSnapshot(bookId: string) {
+  return prisma.$transaction((tx) => createSnapshot(tx, bookId, "MANUAL"), { isolationLevel: "ReadCommitted" });
+}
+
 try {
   await waitForServer();
 
@@ -231,11 +236,180 @@ try {
   await designPage.getByLabel("Template editorial").selectOption("classic-horror");
   await designPage.locator(".publication-controls .primary-button").click();
   await designPage.getByRole("status").waitFor();
+  await designPage.getByTestId("preview-tab").click();
+  await designPage.getByTestId("preview-idle").waitFor({ timeout: 10_000 });
+  const previewDesignSummary = await designPage.locator(".preview-summary").innerText();
+  assert.ok(previewDesignSummary.includes("A4"), `Preview deve refletir o formato persistido após salvar: ${previewDesignSummary}`);
+  assert.equal(previewDesignSummary.includes("14 × 21"), false, "Preview não deve exibir o design anterior após salvar");
+  await designPage.getByTestId("project-tab").click();
   await designPage.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await designPage.getByLabel("Template editorial").inputValue(), "classic-horror");
   assert.equal(await designPage.locator("#format-selection").inputValue(), "A4");
   assert.equal(await preview.getAttribute("data-width-mm"), "210");
   passed("template e formato persistem apos recarregar; a previa muda de dimensao");
+
+  const previewPage = await browser.newPage();
+  const previewErrors: string[] = [];
+  const previewExternalRequests: string[] = [];
+  const baseHost = new URL(baseUrl).host;
+  const viewerOrigin = process.env.BOOKMAKER_PREVIEW_VIEWER_ORIGIN ?? "http://127.0.0.1:4173";
+  const viewerHost = new URL(viewerOrigin).host;
+  const redactPreviewToken = (message: string) => message.replace(/(\/api\/previews\/)[^/\s]+/g, "$1[redacted]");
+  previewPage.on("pageerror", (error) => previewErrors.push(`pageerror: ${redactPreviewToken(error.message)}`));
+  previewPage.on("console", (message) => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (/Failed to load resource: the server responded with a status of (404|409|503) \(/.test(text)) return;
+    if (/Failed to fetch a source document from [\s\S]* \(404 Not Found\)/.test(text)) return;
+    previewErrors.push(`console: ${redactPreviewToken(text)}`);
+  });
+  previewPage.on("request", (request) => {
+    try {
+      const url = new URL(request.url());
+      if ((url.protocol === "http:" || url.protocol === "https:") && url.host !== baseHost && url.host !== viewerHost) {
+        previewExternalRequests.push(request.url());
+      }
+    } catch { /* URLs não HTTP não se comunicam com serviços externos. */ }
+  });
+
+  await previewPage.goto(`${baseUrl}/books/${createdBookId}`, { waitUntil: "domcontentloaded" });
+  const previewTab = previewPage.getByRole("tab", { name: "Prévia" });
+  await previewTab.waitFor();
+  assert.equal(await previewTab.getAttribute("aria-selected"), "false");
+  await previewPage.getByLabel("Formato físico").selectOption("A5");
+  await previewTab.click();
+  await previewPage.getByTestId("preview-idle").waitFor({ timeout: 10_000 });
+  assert.equal(await previewPage.getByTestId("project-tabpanel").isVisible(), false);
+  assert.equal(await previewPage.getByTestId("preview-tabpanel").isVisible(), true);
+  await previewPage.getByTestId("preview-saved-content-note").waitFor();
+  const previewSavedDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
+  assert.deepEqual(previewSavedDesign.data, { templateId: "classic-horror", formatId: "A4" }, "abrir a aba Preview não pode salvar automaticamente o formato ainda não persistido");
+  passed("aba Prévia integra o Viewer ao projeto e mantém apenas conteúdo e design salvos");
+
+  await previewPage.route(`${viewerOrigin}/`, (route) => route.fulfill({ status: 503 }));
+  await previewPage.getByTestId("preview-open").click();
+  await previewPage.getByTestId("preview-viewer-unavailable").filter({ hasText: "Viewer está indisponível" }).waitFor({ timeout: 10_000 });
+  await previewPage.unroute(`${viewerOrigin}/`);
+
+  await previewPage.route(`**/api/books/${createdBookId}/previews`, (route) => route.fulfill({
+    status: 503,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "PREVIEW_UNAVAILABLE", requestId: "test-request" }),
+  }));
+  await previewPage.getByTestId("preview-open").click();
+  await previewPage.getByTestId("preview-error").filter({ hasText: "indisponível" }).waitFor({ timeout: 10_000 });
+  await previewPage.unroute(`**/api/books/${createdBookId}/previews`);
+
+  const createPreviewWait = previewPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/books/${createdBookId}/previews`) && response.request().method() === "POST");
+  await previewPage.getByTestId("preview-open").click();
+  const createPreviewResponse = await createPreviewWait;
+  assert.equal(createPreviewResponse.status(), 201);
+  const createdPreview = await createPreviewResponse.json() as { documentUrl: string };
+  const initialToken = createdPreview.documentUrl.split("/")[3]!;
+  const viewerFrame = previewPage.frameLocator('[data-testid="preview-iframe"]');
+  await viewerFrame.locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });
+  await viewerFrame.locator("#vivliostyle-page-slider").waitFor({ timeout: 30_000 });
+  let totalPreviewPages = 0;
+  for (let attempt = 0; attempt < 120 && totalPreviewPages < 2; attempt++) {
+    totalPreviewPages = Number(await viewerFrame.locator("#vivliostyle-page-slider").getAttribute("max").catch(() => "0"));
+    if (totalPreviewPages < 2) await previewPage.waitForTimeout(250);
+  }
+  assert.ok(totalPreviewPages >= 2, `Viewer deve paginar o documento, observado max=${totalPreviewPages}`);
+  const viewerText = await viewerFrame.locator("#vivliostyle-viewer-viewport").innerText();
+  assert.match(viewerText, /fluxo revisado|capítulo 1|sumário/i, `conteúdo salvo deve aparecer no Viewer: ${viewerText.slice(0, 200)}`);
+  const viewerPageNumber = viewerFrame.locator("#vivliostyle-page-number");
+  const initialPageNumber = await viewerPageNumber.inputValue();
+  await viewerFrame.locator("#vivliostyle-page-navigation-right").click();
+  let secondPageNumber = initialPageNumber;
+  for (let attempt = 0; attempt < 40 && secondPageNumber === initialPageNumber; attempt++) {
+    await previewPage.waitForTimeout(100);
+    secondPageNumber = await viewerPageNumber.inputValue();
+  }
+  assert.notEqual(secondPageNumber, initialPageNumber, "o controle nativo do Viewer deve avançar a página");
+
+  await previewPage.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await previewPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "a aba Prévia não deve alargar o viewport móvel");
+  const mobileStage = await previewPage.getByTestId("preview-iframe").boundingBox();
+  assert.ok(mobileStage && mobileStage.x >= 0 && mobileStage.x + mobileStage.width <= 390, "iframe do Viewer deve caber no viewport móvel");
+  await previewPage.setViewportSize({ width: 1280, height: 900 });
+  passed("Viewer renderiza e navega no desktop e permanece contido no viewport móvel");
+
+  const renewPreviewWait = previewPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/previews/${initialToken}/renew`) && response.request().method() === "POST");
+  await previewPage.getByTestId("preview-renew").click();
+  const renewPreviewResponse = await renewPreviewWait;
+  assert.equal(renewPreviewResponse.status(), 200);
+  const renewedPreview = await renewPreviewResponse.json() as { documentUrl: string };
+  const renewedToken = renewedPreview.documentUrl.split("/")[3]!;
+  assert.notEqual(renewedToken, initialToken);
+  await previewPage.getByTestId("preview-notice").filter({ hasText: "Sessão renovada" }).waitFor({ timeout: 10_000 });
+  assert.equal((await fetch(`${baseUrl}${createdPreview.documentUrl}`)).status, 404, "token anterior à renovação deve ser invalidado");
+  await previewPage.frameLocator('[data-testid="preview-iframe"]').locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });
+  assert.ok((await previewPage.getByTestId("preview-iframe").getAttribute("src") ?? "").includes(renewedPreview.documentUrl));
+  passed("UI renova a sessão, rotaciona token e recarrega o Viewer");
+
+  const revokePreviewWait = previewPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/previews/${renewedToken}`) && response.request().method() === "DELETE");
+  await previewPage.getByTestId("preview-revoke").click();
+  const revokePreviewResponse = await revokePreviewWait;
+  assert.equal(revokePreviewResponse.status(), 204);
+  await previewPage.getByTestId("preview-revoked").waitFor({ timeout: 10_000 });
+  assert.equal(await previewPage.getByTestId("preview-iframe").count(), 0);
+  assert.equal((await fetch(`${baseUrl}${renewedPreview.documentUrl}`)).status, 404, "revogar deve bloquear os assets no servidor");
+  passed("UI encerra e revoga a sessão");
+
+  const limitTokens: string[] = [];
+  for (let index = 0; index < 3; index++) {
+    const limitedSession: { response: Response; data: { documentUrl: string } } =
+      await jsonRequest<{ documentUrl: string }>(`/api/books/${createdBookId}/previews`, "POST");
+    assert.equal(limitedSession.response.status, 201);
+    limitTokens.push(limitedSession.data.documentUrl.split("/")[3]!);
+  }
+  await previewPage.getByTestId("preview-open").click();
+  await previewPage.getByTestId("preview-error").filter({ hasText: "limite de sessões" }).waitFor({ timeout: 10_000 });
+  for (const tokenToDelete of limitTokens) {
+    assert.equal((await jsonRequest(`/api/previews/${tokenToDelete}`, "DELETE")).response.status, 204);
+  }
+  passed("UI comunica o limite real de sessões simultâneas");
+
+  let expiringServerToken = "";
+  await previewPage.route(`**/api/books/${createdBookId}/previews`, async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json() as { documentUrl: string; expiresAt: string };
+    expiringServerToken = payload.documentUrl.split("/")[3]!;
+    payload.expiresAt = new Date(Date.now() + 5_000).toISOString();
+    await route.fulfill({ response, json: payload });
+  });
+  await previewPage.getByTestId("preview-open").click();
+  await previewPage.frameLocator('[data-testid="preview-iframe"]').locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });
+  await previewPage.route(`**/api/previews/${expiringServerToken}/document/**`, (route) => route.fulfill({ status: 404 }));
+  await previewPage.getByTestId("preview-expired").waitFor({ timeout: 10_000 });
+  assert.equal(await previewPage.getByTestId("preview-iframe").count(), 0, "a UI deve encerrar a sessão quando o servidor confirmar expiração");
+  await previewPage.unroute(`**/api/previews/${expiringServerToken}/document/**`);
+  if (expiringServerToken) await jsonRequest(`/api/previews/${expiringServerToken}`, "DELETE");
+  await previewPage.unroute(`**/api/books/${createdBookId}/previews`);
+  passed("expiração confirmada pelo servidor remove o Viewer e exige uma nova sessão");
+
+  const exitSessionWait = previewPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/books/${createdBookId}/previews`) && response.request().method() === "POST");
+  await previewPage.getByTestId("preview-open").click();
+  const exitSessionResponse = await exitSessionWait;
+  assert.equal(exitSessionResponse.status(), 201);
+  const exitSession = await exitSessionResponse.json() as { documentUrl: string };
+  await previewPage.getByTestId("preview-iframe").waitFor({ state: "attached", timeout: 10_000 });
+  await previewPage.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
+  let exitRevocationStatus = 200;
+  for (let attempt = 0; attempt < 20 && exitRevocationStatus !== 404; attempt++) {
+    exitRevocationStatus = (await fetch(`${baseUrl}${exitSession.documentUrl}`)).status;
+    if (exitRevocationStatus !== 404) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(exitRevocationStatus, 404, "sair do projeto deve revogar a sessão ativa");
+  const relevantPreviewErrors = previewErrors.filter((message) => !/favicon\.ico|ResizeObserver loop/i.test(message));
+  assert.deepEqual(relevantPreviewErrors, [], `erros durante Preview: ${relevantPreviewErrors.join(" | ")}`);
+  assert.deepEqual(previewExternalRequests, [], `Preview não deve fazer requisições externas: ${previewExternalRequests.join(" | ")}`);
+  passed("sair do projeto revoga a sessão e a UI não solicita recursos externos");
+  await previewPage.close();
 
   const editorPage = await browser.newPage();
   await editorPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
@@ -857,6 +1031,13 @@ try {
   const manualCheckpoint = await jsonRequest<{ id: string; kind: string }>(`${versionsUrl}/manual`, "POST", { label: "Antes de reorganizar" });
   assert.equal(manualCheckpoint.response.status, 201);
   assert.equal(manualCheckpoint.data.kind, "MANUAL");
+  const [concurrentReorder, concurrentRestore] = await Promise.all([
+    jsonRequest(`/api/books/${createdBookId}/sections`, "PATCH", { order }),
+    jsonRequest(versionsUrl, "POST", { snapshotId: manualCheckpoint.data.id }),
+  ]);
+  assert.equal(concurrentReorder.response.status, 200);
+  assert.equal(concurrentRestore.response.status, 200);
+  passed("reordenação concorrente com restauração serializa as escritas do mesmo livro");
   const reorder = await jsonRequest(`/api/books/${createdBookId}/sections`, "PATCH", { order });
   assert.equal(reorder.response.status, 200);
   let persisted = await jsonRequest<{ sections: Array<{ id: string; title: string; position: number }> }>(`/api/books/${createdBookId}`);
@@ -883,6 +1064,19 @@ try {
     content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto novo preservado." }] }] },
   });
   assert.equal(newChapter.response.status, 201);
+  const lockOrderRaceSection = await jsonRequest<{ id: string }>(`/api/books/${createdBookId}/sections`, "POST", {
+    type: "CHAPTER", title: "Seção de teste de concorrência", position: 4,
+    content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Conteúdo temporário." }] }] },
+  });
+  assert.equal(lockOrderRaceSection.response.status, 201);
+  const [concurrentRename, concurrentDelete] = await Promise.all([
+    jsonRequest(`/api/books/${createdBookId}/sections/${lockOrderRaceSection.data.id}`, "PATCH", { title: "Renomeada concorrentemente" }),
+    jsonRequest(`/api/books/${createdBookId}/sections/${lockOrderRaceSection.data.id}`, "DELETE"),
+  ]);
+  assert.ok([200, 404].includes(concurrentRename.response.status), `renomear antes ou depois da exclusão deve terminar sem deadlock; recebido ${concurrentRename.response.status}`);
+  assert.equal(concurrentDelete.response.status, 204);
+  assert.equal(await prisma.bookSection.findUnique({ where: { id: lockOrderRaceSection.data.id } }), null);
+  passed("renomeação concorrente com exclusão mantém a ordem de locks do livro");
 
   await prisma.$executeRaw`CREATE OR REPLACE FUNCTION fail_pre_delete_snapshot() RETURNS trigger AS $$ BEGIN IF NEW."kind"::text = 'PRE_DELETE' THEN RAISE EXCEPTION 'simulated PRE_DELETE failure'; END IF; RETURN NEW; END; $$ LANGUAGE plpgsql`;
   await prisma.$executeRaw`CREATE TRIGGER fail_pre_delete_snapshot BEFORE INSERT ON "ManuscriptSnapshot" FOR EACH ROW EXECUTE FUNCTION fail_pre_delete_snapshot()`;
@@ -953,6 +1147,154 @@ try {
   }
   passed("versão ausente retorna 404 e erro inesperado na restauração retorna 500");
 
+  const snapshotTestBookId = createdBookId;
+  if (!snapshotTestBookId) throw new Error("Test book was not created.");
+  const orderedSectionsBeforeConcurrency = await prisma.bookSection.findMany({
+    where: { bookId: snapshotTestBookId },
+    orderBy: { position: "asc" },
+    select: { id: true, type: true, title: true, position: true, content: true },
+  });
+  const expectedSnapshotContent = orderedSectionsBeforeConcurrency.map(({ id, type, title, position, content }) => ({
+    id, type, title, position, content,
+  }));
+  const initialSnapshotRevision = (await prisma.manuscriptSnapshot.aggregate({
+    where: { bookId: snapshotTestBookId },
+    _max: { revision: true },
+  }))._max.revision ?? 0;
+  const simultaneousPair = await Promise.all([
+    createTestManualSnapshot(snapshotTestBookId),
+    createTestManualSnapshot(snapshotTestBookId),
+  ]);
+  assert.deepEqual(simultaneousPair.map(({ revision }) => revision).sort((a, b) => a - b), [
+    initialSnapshotRevision + 1,
+    initialSnapshotRevision + 2,
+  ]);
+  for (const snapshot of simultaneousPair) {
+    assert.equal(snapshot.kind, "MANUAL");
+    assert.deepEqual(snapshot.content, expectedSnapshotContent);
+  }
+
+  const afterPairRevision = initialSnapshotRevision + simultaneousPair.length;
+  const simultaneousBatch = await Promise.all(Array.from({ length: 8 }, () => createTestManualSnapshot(snapshotTestBookId)));
+  assert.deepEqual(simultaneousBatch.map(({ revision }) => revision).sort((a, b) => a - b),
+    Array.from({ length: 8 }, (_, index) => afterPairRevision + index + 1));
+  for (const snapshot of simultaneousBatch) {
+    assert.equal(snapshot.kind, "MANUAL");
+    assert.deepEqual(snapshot.content, expectedSnapshotContent);
+  }
+  passed("duas e oito criações simultâneas no mesmo livro preservam conteúdo e revisões únicas");
+
+  const snapshotOwner = await prisma.book.findUnique({ where: { id: snapshotTestBookId }, select: { ownerId: true } });
+  assert.ok(snapshotOwner);
+  const otherSnapshotBook = await prisma.book.create({
+    data: { ownerId: snapshotOwner.ownerId, title: `Livro de concorrência ${Date.now()}`, author: "Bookmaker Flow Test" },
+  });
+  concurrentBookId = otherSnapshotBook.id;
+
+  let releaseBookLock!: () => void;
+  let signalBookLock!: () => void;
+  const waitForRelease = new Promise<void>((resolve) => { releaseBookLock = resolve; });
+  const bookLockAcquired = new Promise<void>((resolve) => { signalBookLock = resolve; });
+  const lockHolder = prisma.$transaction(async (tx) => {
+    const snapshot = await createSnapshot(tx, snapshotTestBookId, "MANUAL");
+    signalBookLock();
+    await waitForRelease;
+    return snapshot;
+  }, { isolationLevel: "ReadCommitted" });
+  await bookLockAcquired;
+  const sameBookWaiter = createTestManualSnapshot(snapshotTestBookId);
+  let otherBookSnapshot: Awaited<ReturnType<typeof createTestManualSnapshot>> | undefined;
+  let otherBookError: unknown;
+  let lockWaitTimeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    otherBookSnapshot = await Promise.race([
+      createTestManualSnapshot(concurrentBookId),
+      new Promise<never>((_, reject) => {
+        lockWaitTimeout = setTimeout(() => reject(new Error("Um livro não deve aguardar o lock de snapshots de outro livro.")), 5_000);
+      }),
+    ]);
+  } catch (error) {
+    otherBookError = error;
+  } finally {
+    if (lockWaitTimeout) clearTimeout(lockWaitTimeout);
+    releaseBookLock();
+  }
+  const [heldSnapshot, waitingSnapshot] = await Promise.all([lockHolder, sameBookWaiter]);
+  if (otherBookError) throw otherBookError;
+  assert.equal(otherBookSnapshot?.bookId, concurrentBookId);
+  assert.equal(heldSnapshot.revision + 1, waitingSnapshot.revision);
+  assert.equal(otherBookSnapshot?.revision, 1);
+  passed("lock de snapshot serializa por livro sem bloquear livros diferentes");
+
+  const baselineBook = await jsonRequest<{ sections: Array<{ id: string; type: string; title: string; position: number; content: unknown }> }>(`/api/books/${snapshotTestBookId}`);
+  assert.equal(baselineBook.response.status, 200);
+  const checkpointBeforeSnapshotConcurrency = await jsonRequest<{ id: string; revision: number; kind: string }>(`${versionsUrl}/manual`, "POST", { label: "Antes da concorrência de snapshots" });
+  assert.equal(checkpointBeforeSnapshotConcurrency.response.status, 201);
+  const revisionBeforeAutosaveRace = (await prisma.manuscriptSnapshot.aggregate({
+    where: { bookId: snapshotTestBookId },
+    _max: { revision: true },
+  }))._max.revision ?? 0;
+  const autoSections = await prisma.bookSection.findMany({
+    where: { bookId: snapshotTestBookId, id: { in: [sections[1].id, sections[2].id] } },
+    select: { id: true, revision: true },
+  });
+  assert.equal(autoSections.length, 2);
+  await prisma.manuscriptSnapshot.updateMany({
+    where: { bookId: snapshotTestBookId, kind: "AUTO" },
+    data: { createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+  });
+  const autosBeforeRace = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
+  const [manualDuringAutosave, firstSectionSave, secondSectionSave] = await Promise.all([
+    jsonRequest<{ id: string; revision: number; kind: string }>(`${versionsUrl}/manual`, "POST", { label: "Manual concorrente com autosave" }),
+    jsonRequest<{ revision: number }>(contentUrl, "PATCH", {
+      sectionId: autoSections[0]!.id,
+      revision: autoSections[0]!.revision,
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "AUTOSAVE-CONCORRENTE-A" }] }] },
+    }),
+    jsonRequest<{ revision: number }>(contentUrl, "PATCH", {
+      sectionId: autoSections[1]!.id,
+      revision: autoSections[1]!.revision,
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "AUTOSAVE-CONCORRENTE-B" }] }] },
+    }),
+  ]);
+  assert.equal(manualDuringAutosave.response.status, 201);
+  assert.equal(manualDuringAutosave.data.kind, "MANUAL");
+  assert.equal(firstSectionSave.response.status, 200);
+  assert.equal(secondSectionSave.response.status, 200);
+  assert.equal(await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } }), autosBeforeRace + 1);
+  const raceSnapshots = await prisma.manuscriptSnapshot.findMany({
+    where: { bookId: snapshotTestBookId, revision: { gt: revisionBeforeAutosaveRace } },
+    orderBy: { revision: "asc" },
+    select: { revision: true, kind: true, label: true },
+  });
+  assert.deepEqual(raceSnapshots.map(({ revision }) => revision), [revisionBeforeAutosaveRace + 1, revisionBeforeAutosaveRace + 2]);
+  assert.equal(raceSnapshots.filter(({ kind }) => kind === "AUTO").length, 1);
+  assert.ok(raceSnapshots.some(({ kind, label }) => kind === "MANUAL" && label === "Manual concorrente com autosave"));
+  const concurrentContent = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${snapshotTestBookId}`);
+  assert.ok(JSON.stringify(concurrentContent.data.sections.find(({ id }) => id === autoSections[0]!.id)?.content).includes("AUTOSAVE-CONCORRENTE-A"));
+  assert.ok(JSON.stringify(concurrentContent.data.sections.find(({ id }) => id === autoSections[1]!.id)?.content).includes("AUTOSAVE-CONCORRENTE-B"));
+  passed("autosaves em seções distintas e ponto manual concorrente criam um AUTO sem perder conteúdo");
+
+  const restoredAfterConcurrency = await jsonRequest<{ sections: Array<{ id: string; type: string; title: string; position: number; content: unknown }> }>(
+    versionsUrl,
+    "POST",
+    { snapshotId: checkpointBeforeSnapshotConcurrency.data.id },
+  );
+  assert.equal(restoredAfterConcurrency.response.status, 200);
+  assert.deepEqual(
+    restoredAfterConcurrency.data.sections.map(({ id, type, title, position, content }) => ({ id, type, title, position, content })),
+    baselineBook.data.sections.map(({ id, type, title, position, content }) => ({ id, type, title, position, content })),
+  );
+  assert.ok(await prisma.manuscriptSnapshot.findFirst({ where: { bookId: snapshotTestBookId, kind: "PRE_RESTORE" } }));
+  const orderedSnapshotRevisions = (await prisma.manuscriptSnapshot.findMany({
+    where: { bookId: snapshotTestBookId },
+    orderBy: { revision: "asc" },
+    select: { revision: true },
+  })).map(({ revision }) => revision);
+  assert.equal(new Set(orderedSnapshotRevisions).size, orderedSnapshotRevisions.length);
+  assert.ok(orderedSnapshotRevisions.every((revision, index) => index === 0 || revision > orderedSnapshotRevisions[index - 1]!));
+  passed("restauração após concorrência recupera conteúdo e ordem; PRE_RESTORE também é único");
+
   const parallelSections: Array<{ id: string }> = [];
   for (let index = 0; index < 10; index++) {
     const added: { response: Response; data: { id: string } } = await jsonRequest<{ id: string }>(`/api/books/${createdBookId}/sections`, "POST", {
@@ -961,16 +1303,24 @@ try {
     assert.equal(added.response.status, 201);
     parallelSections.push(added.data);
   }
+  await prisma.manuscriptSnapshot.updateMany({
+    where: { bookId: snapshotTestBookId, kind: "AUTO" },
+    data: { createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+  });
+  const autosBeforeParallelSaves = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
   const parallelSectionSaves = await Promise.all(parallelSections.map(({ id }, index) => jsonRequest<{ revision: number }>(contentUrl, "PATCH", {
     sectionId: id, revision: 0, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Seção paralela ${index}` }] }] },
   })));
   assert.ok(parallelSectionSaves.every(({ response }) => response.status === 200), "dez seções diferentes devem salvar em paralelo");
+  assert.equal(await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } }), autosBeforeParallelSaves + 1);
+  const parallelSavedBook = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${snapshotTestBookId}`);
+  for (const [index, section] of parallelSections.entries()) {
+    assert.ok(JSON.stringify(parallelSavedBook.data.sections.find(({ id }) => id === section.id)?.content).includes(`Seção paralela ${index}`));
+  }
   const parallelVersionList = await jsonRequest<Array<{ revision: number }>>(`${versionsUrl}?page=1&pageSize=100`);
   assert.equal(new Set(parallelVersionList.data.map(({ revision }) => revision)).size, parallelVersionList.data.length, "revisões de snapshot devem ser únicas");
-  passed("dez gravações simultâneas em seções diferentes concluem sem colisões de revisão");
+  passed("dez autosaves simultâneos em seções diferentes criam um AUTO e preservam todo o conteúdo");
 
-  const snapshotTestBookId = createdBookId;
-  if (!snapshotTestBookId) throw new Error("Test book was not created.");
   const autoBefore = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
   const latestAuto = await prisma.manuscriptSnapshot.findFirst({ where: { bookId: snapshotTestBookId, kind: "AUTO" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   const sessionStart = new Date((latestAuto?.createdAt.getTime() ?? Date.now()) + 10 * 60 * 1000);
@@ -1032,6 +1382,7 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  if (concurrentBookId) await prisma.book.delete({ where: { id: concurrentBookId } }).catch(() => undefined);
   if (createdBookId) {
     await fetch(`${baseUrl}/api/books/${createdBookId}`, { method: "DELETE", signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
   }

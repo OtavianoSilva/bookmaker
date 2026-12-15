@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { BOOK_FORMATS, type BookDesignSelection } from "@bookmaker/book-schema";
 import { generatePublicationCss, resolveDesign, type ResolvedDesign } from "@bookmaker/publication-engine";
 import type { TemplateAsset } from "@/server/templates/catalog";
@@ -14,6 +15,7 @@ type Props = {
 };
 
 export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesign, templates, previewSectionHtml }: Props) {
+  const router = useRouter();
   const [templateId, setTemplateId] = useState<string>(initialDesign.templateId);
   const [formatId, setFormatId] = useState<string>(initialDesign.formatId);
   const [saving, setSaving] = useState(false);
@@ -54,6 +56,7 @@ export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesi
         setError(responseError);
       } else {
         setMessage("Configurações salvas.");
+        router.refresh();
       }
     } catch (cause: unknown) {
       setError(cause instanceof Error ? "Não foi possível conectar ao servidor. Tente salvar novamente." : "Não foi possível salvar as configurações.");

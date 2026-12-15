@@ -53,6 +53,9 @@ importers:
       '@tiptap/starter-kit':
         specifier: ^3.35.2
         version: 3.35.2
+      '@vivliostyle/viewer':
+        specifier: 2.47.0
+        version: 2.47.0
       dotenv:
         specifier: 16.6.1
         version: 16.6.1

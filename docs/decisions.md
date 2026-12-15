@@ -168,6 +168,14 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Proposta:** matemática fica fora da 6B. Antes de adoção, avaliar MathJax empacotado localmente versus MathML nativo em Viewer e CLI, incluindo arquivos/fontes/licenças e teste com rede bloqueada. Nenhum dado privado pode ser enviado a serviço externo.
 
+### P14. Hospedagem local do Viewer e interface de preview 6C — aprovada (2026-12-14)
+
+**Decisão:** a interface 6C carrega o Vivliostyle Viewer de uma origem HTTP própria em loopback, configurada por `BOOKMAKER_PREVIEW_VIEWER_ORIGIN` (padrão `http://127.0.0.1:4173`). Um servidor estático mínimo inicia com `dev` e `start`, aceita somente `GET`/`HEAD`, serve os arquivos originais do pacote sem incorporá-los ao bundle Next e rejeita traversal e symlinks. `@vivliostyle/viewer` é dependência direta fixada em `2.47.0`, resolvida pelo nome do pacote, não por caminho interno do pnpm.
+
+**Integração:** o servidor Next fornece a origem configurada ao componente; o Viewer usa a URL absoluta do documento protegido na própria origem da aplicação. CSP/CORS permitem somente origens loopback necessárias. A aplicação não lê estado do iframe cross-origin nem interpreta `onload` como conclusão da paginação; navegação, carregamento e falhas do documento permanecem sob responsabilidade dos controles e mensagens do Viewer.
+
+**Motivo:** manter a fronteira de origem prevista em P8–P10, separar o Viewer das APIs Next e funcionar em Windows sem depender de caminho interno do store pnpm.
+
 ## Decisões de planejamento — 14/12/2026
 
 ### P15. Repriorização e adiamento das etapas 8–10
@@ -180,7 +188,7 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Motivo:** corrigir primeiro o defeito relatado de notas, entregar a interface de Preview, então ampliar a diagramação; não antecipar contratos de publicação e importação sem demanda comprovada e decisões do autor.
 
-**Consequências:** a fila acima é a única ordem vigente; o roteiro anterior foi preservado em `docs/history/ROADMAP-HISTORICO.md`. As perguntas P1–P7 permanecem abertas. P14 está registrada na branch separada `feat/preview-ui-6c`; esta decisão usa P15 para evitar colisão entre as mudanças ainda não integradas.
+**Consequências:** a fila acima é a única ordem vigente; o roteiro anterior foi preservado em `docs/history/ROADMAP-HISTORICO.md`. As perguntas P1–P7 permanecem abertas. P14 define a hospedagem local do Viewer; P15 mantém a prioridade e os critérios da interface.
 
 ### P16. Notas de fim — decisão pendente
 
@@ -189,6 +197,22 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 **Definição:** PENDENTE — decisão do autor.
 
 **Consequência:** não implementar notas de fim na Etapa 3.2 até o autor registrar sua semântica e o comportamento esperado.
+
+### P17. Serialização de revisões de snapshots por livro — aceita (2026-12-15)
+
+**Decisão:** toda criação de snapshot adquire `FOR NO KEY UPDATE` na linha do livro antes de ler o manuscrito e alocar a próxima revisão; a leitura de `MAX(revision)` e a inserção permanecem na mesma transação. O lock é por livro, e a constraint única `(bookId, revision)` continua sendo a última barreira de integridade.
+
+**Ordem de locks:** mutações de seções adquirem primeiro o mesmo lock do livro antes de alterar seções e criar eventual snapshot, mantendo uma ordem consistente com restauração e exclusão. Não adicionar migration/schema para essa serialização.
+
+**Retries:** repetir a transação inteira somente para `P2034`, SQLSTATE `40001`/`40P01` encapsulado em `P2010`, ou `P2002` identificado como a constraint de revisão do snapshot. Não repetir outros erros nem operações externas com efeitos colaterais.
+
+**Motivo:** impedir revisões duplicadas e snapshots com conteúdo perdido sob concorrência legítima, sem serializar livros diferentes e preservando conteúdo, tipo, origem, leitura e restauração.
+
+### P18. Encerramento da Etapa 6C e próxima prioridade — aprovada (2026-12-15)
+
+**Decisão:** considerar atendidos os critérios de interface da Etapa 6C após revisão do diff, `pnpm check`, dez ciclos sequenciais aprovados e CI remoto verde no código da integração. O PR #6 é a integração autorizada; a Etapa 7B passa a ser o próximo trabalho prioritário, fazendo 7A somente quando necessário.
+
+**Limites:** esta decisão não conclui P11, P16, TD-04 ou os dez pares restantes do P12 e não declara fidelidade geral do Viewer/PDF.
 
 ### Registro técnico da Etapa 3.2 — notas no editor (2026-12-14)
 

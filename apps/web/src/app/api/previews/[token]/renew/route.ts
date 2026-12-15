@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { requireOwnedBook } from "@/server/books/access";
 import { requestHasBody } from "@/server/previews/preview-http";
 import { getPreviewSessionBookId, PreviewServiceError, renewBookPreview } from "@/server/previews/preview-service";
+import { isRequestOriginAllowed } from "@/server/previews/request-origin";
 
 export const runtime = "nodejs";
 
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 
 export async function POST(request: Request, context: { params: Promise<{ token: string }> }) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "ORIGIN_NOT_ALLOWED" }, { status: 403, headers });
+  if (!isRequestOriginAllowed(request)) return NextResponse.json({ error: "ORIGIN_NOT_ALLOWED" }, { status: 403, headers });
   if (await requestHasBody(request)) return NextResponse.json({ error: "INVALID_REQUEST" }, { status: 400, headers });
   try {
     const { token } = await context.params;

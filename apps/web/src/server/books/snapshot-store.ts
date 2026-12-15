@@ -30,12 +30,17 @@ export function toInputJsonObject(value: unknown): Prisma.InputJsonObject {
   return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, toInputJsonValue(child)]));
 }
 
+export async function lockBookForSnapshotWrites(tx: SnapshotTransaction, bookId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "Book" WHERE "id" = ${bookId} FOR NO KEY UPDATE`;
+}
+
 export async function createSnapshot(
   tx: SnapshotTransaction,
   bookId: string,
   kind: SnapshotKind,
   options: { label?: string; content?: Prisma.InputJsonValue; now?: Date } = {},
 ) {
+  await lockBookForSnapshotWrites(tx, bookId);
   let content = options.content;
   if (content === undefined) {
     const sections: SnapshotSection[] = await tx.bookSection.findMany({
@@ -72,6 +77,7 @@ export async function createSnapshot(
 }
 
 export async function createAutoSnapshotIfDue(tx: SnapshotTransaction, bookId: string, now: Date) {
+  await lockBookForSnapshotWrites(tx, bookId);
   const latest = await tx.manuscriptSnapshot.findFirst({
     where: { bookId, kind: "AUTO" },
     orderBy: [{ createdAt: "desc" }, { revision: "desc" }],
