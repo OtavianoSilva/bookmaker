@@ -1,5 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { ResolvedDesignSchema, resolveDesign, type ResolvedDesign } from "@bookmaker/publication-engine";
+import { ResolvedDesignSchema, ResolvedDesignV2Schema, resolveDesign, upgradeResolvedDesignV2, type ResolvedDesign } from "@bookmaker/publication-engine";
 import type { BookDesignSelection } from "@bookmaker/book-schema";
 import { loadTemplateCatalog } from "../templates/catalog";
 
@@ -13,18 +13,55 @@ export async function createResolvedBookDesign(selection: BookDesignSelection): 
 export async function readResolvedBookDesign(selection: BookDesignSelection, customOptions: unknown): Promise<ResolvedDesign> {
   if (customOptions && typeof customOptions === "object" && !Array.isArray(customOptions)) {
     const options = customOptions as Record<string, unknown>;
-    if (options.schemaVersion === 2) {
+    if (options.schemaVersion === 3) {
       const stored = ResolvedDesignSchema.safeParse(options.resolvedDesign);
-      if (stored.success && stored.data.templateId === selection.templateId && stored.data.formatId === selection.formatId) return stored.data;
+      if (!stored.success) {
+        const details = stored.error.issues.map(({ path, message }) => `${path.join(".") || "resolvedDesign"}: ${message}`).join("; ");
+        throw new Error(`O design resolvido v3 está corrompido: ${details}`);
+      }
+      if (stored.data.templateId !== selection.templateId || stored.data.formatId !== selection.formatId) {
+        throw new Error("O design resolvido v3 não corresponde ao template ou formato selecionado.");
+      }
+      return stored.data;
+    }
+    if (options.schemaVersion === 2) {
+      const stored = ResolvedDesignV2Schema.safeParse(options.resolvedDesign);
+      if (!stored.success) {
+        const details = stored.error.issues.map(({ path, message }) => `${path.join(".") || "resolvedDesign"}: ${message}`).join("; ");
+        throw new Error(`O design resolvido v2 está corrompido: ${details}`);
+      }
+      if (stored.data.templateId !== selection.templateId || stored.data.formatId !== selection.formatId) {
+        throw new Error("O design resolvido v2 não corresponde ao template ou formato selecionado.");
+      }
+      return upgradeResolvedDesignV2(stored.data);
+    }
+    if (options.schemaVersion === 1) {
+      return createResolvedBookDesign(selection);
+    }
+    if ("schemaVersion" in options) {
+      throw new Error(`A versão do design resolvido ${String(options.schemaVersion)} não é suportada.`);
     }
   }
-  // v1 snapshots may contain obsolete theme CSS; resolve from the current catalog in memory.
+  // Dados sem versão são legado v1: resolve pelo catálogo atual.
   return createResolvedBookDesign(selection);
 }
 
-export function resolvedDesignOptions(design: ResolvedDesign): Prisma.InputJsonObject {
+export function resolvedDesignOptions(design: ResolvedDesign, overrides: unknown = {}): Prisma.InputJsonObject {
   return {
-    schemaVersion: design.schemaVersion,
+    schemaVersion: 3,
     resolvedDesign: JSON.parse(JSON.stringify(design)) as Prisma.InputJsonValue,
+    overrides: overrides && typeof overrides === "object" && !Array.isArray(overrides)
+      ? JSON.parse(JSON.stringify(overrides)) as Prisma.InputJsonObject
+      : {},
   };
+}
+
+export function preservedResolvedDesignOptions(current: unknown, design: ResolvedDesign): Prisma.InputJsonObject {
+  if (current && typeof current === "object" && !Array.isArray(current)) {
+    const options = current as Record<string, unknown>;
+    if (options.schemaVersion === 3 && options.overrides && typeof options.overrides === "object" && !Array.isArray(options.overrides)) {
+      return resolvedDesignOptions(design, options.overrides);
+    }
+  }
+  return resolvedDesignOptions(design);
 }

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BookDesignSelectionSchema } from "@bookmaker/book-schema";
-import { ResolvedDesignSchema, listPublicationFontAssets } from "@bookmaker/publication-engine";
+import { parseResolvedDesignCompatible, ResolvedDesignSchema, listPublicationFontAssets } from "@bookmaker/publication-engine";
 import { createPublicationPackage } from "@bookmaker/publication-engine/package";
 import { createVivliostyleRunner, VIVLIOSTYLE_VERSION } from "@bookmaker/publication-engine/runner";
 import { prisma } from "@/lib/prisma";
@@ -143,7 +143,7 @@ async function packageIntact(job: QueuedJob): Promise<boolean> {
   try {
     if (!job.packageKey || !job.contentHash) return false;
     const directory = resolveStorageKey(root(), job.packageKey);
-    const design = ResolvedDesignSchema.parse(job.resolvedDesign);
+    const design = parseResolvedDesignCompatible(job.resolvedDesign);
     const marker = (await readFile(path.join(directory, "content.sha256"), "utf8")).split("\n");
     if (marker[0] !== job.contentHash || !marker[1]) return false;
     return await packageDigest(directory, design) === marker[1];
