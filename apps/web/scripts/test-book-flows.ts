@@ -84,7 +84,12 @@ async function jsonRequest<T>(url: string, method = "GET", body?: unknown) {
 function passed(name: string) { process.stdout.write(`✓ ${name}\n`); }
 
 let createdBookId: string | undefined;
+let concurrentBookId: string | undefined;
 let browser: Browser | undefined;
+async function createTestManualSnapshot(bookId: string) {
+  return prisma.$transaction((tx) => createSnapshot(tx, bookId, "MANUAL"), { isolationLevel: "ReadCommitted" });
+}
+
 try {
   await waitForServer();
 
@@ -1115,6 +1120,154 @@ try {
   }
   passed("versão ausente retorna 404 e erro inesperado na restauração retorna 500");
 
+  const snapshotTestBookId = createdBookId;
+  if (!snapshotTestBookId) throw new Error("Test book was not created.");
+  const orderedSectionsBeforeConcurrency = await prisma.bookSection.findMany({
+    where: { bookId: snapshotTestBookId },
+    orderBy: { position: "asc" },
+    select: { id: true, type: true, title: true, position: true, content: true },
+  });
+  const expectedSnapshotContent = orderedSectionsBeforeConcurrency.map(({ id, type, title, position, content }) => ({
+    id, type, title, position, content,
+  }));
+  const initialSnapshotRevision = (await prisma.manuscriptSnapshot.aggregate({
+    where: { bookId: snapshotTestBookId },
+    _max: { revision: true },
+  }))._max.revision ?? 0;
+  const simultaneousPair = await Promise.all([
+    createTestManualSnapshot(snapshotTestBookId),
+    createTestManualSnapshot(snapshotTestBookId),
+  ]);
+  assert.deepEqual(simultaneousPair.map(({ revision }) => revision).sort((a, b) => a - b), [
+    initialSnapshotRevision + 1,
+    initialSnapshotRevision + 2,
+  ]);
+  for (const snapshot of simultaneousPair) {
+    assert.equal(snapshot.kind, "MANUAL");
+    assert.deepEqual(snapshot.content, expectedSnapshotContent);
+  }
+
+  const afterPairRevision = initialSnapshotRevision + simultaneousPair.length;
+  const simultaneousBatch = await Promise.all(Array.from({ length: 8 }, () => createTestManualSnapshot(snapshotTestBookId)));
+  assert.deepEqual(simultaneousBatch.map(({ revision }) => revision).sort((a, b) => a - b),
+    Array.from({ length: 8 }, (_, index) => afterPairRevision + index + 1));
+  for (const snapshot of simultaneousBatch) {
+    assert.equal(snapshot.kind, "MANUAL");
+    assert.deepEqual(snapshot.content, expectedSnapshotContent);
+  }
+  passed("duas e oito criações simultâneas no mesmo livro preservam conteúdo e revisões únicas");
+
+  const snapshotOwner = await prisma.book.findUnique({ where: { id: snapshotTestBookId }, select: { ownerId: true } });
+  assert.ok(snapshotOwner);
+  const otherSnapshotBook = await prisma.book.create({
+    data: { ownerId: snapshotOwner.ownerId, title: `Livro de concorrência ${Date.now()}`, author: "Bookmaker Flow Test" },
+  });
+  concurrentBookId = otherSnapshotBook.id;
+
+  let releaseBookLock!: () => void;
+  let signalBookLock!: () => void;
+  const waitForRelease = new Promise<void>((resolve) => { releaseBookLock = resolve; });
+  const bookLockAcquired = new Promise<void>((resolve) => { signalBookLock = resolve; });
+  const lockHolder = prisma.$transaction(async (tx) => {
+    const snapshot = await createSnapshot(tx, snapshotTestBookId, "MANUAL");
+    signalBookLock();
+    await waitForRelease;
+    return snapshot;
+  }, { isolationLevel: "ReadCommitted" });
+  await bookLockAcquired;
+  const sameBookWaiter = createTestManualSnapshot(snapshotTestBookId);
+  let otherBookSnapshot: Awaited<ReturnType<typeof createTestManualSnapshot>> | undefined;
+  let otherBookError: unknown;
+  let lockWaitTimeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    otherBookSnapshot = await Promise.race([
+      createTestManualSnapshot(concurrentBookId),
+      new Promise<never>((_, reject) => {
+        lockWaitTimeout = setTimeout(() => reject(new Error("Um livro não deve aguardar o lock de snapshots de outro livro.")), 5_000);
+      }),
+    ]);
+  } catch (error) {
+    otherBookError = error;
+  } finally {
+    if (lockWaitTimeout) clearTimeout(lockWaitTimeout);
+    releaseBookLock();
+  }
+  const [heldSnapshot, waitingSnapshot] = await Promise.all([lockHolder, sameBookWaiter]);
+  if (otherBookError) throw otherBookError;
+  assert.equal(otherBookSnapshot?.bookId, concurrentBookId);
+  assert.equal(heldSnapshot.revision + 1, waitingSnapshot.revision);
+  assert.equal(otherBookSnapshot?.revision, 1);
+  passed("lock de snapshot serializa por livro sem bloquear livros diferentes");
+
+  const baselineBook = await jsonRequest<{ sections: Array<{ id: string; type: string; title: string; position: number; content: unknown }> }>(`/api/books/${snapshotTestBookId}`);
+  assert.equal(baselineBook.response.status, 200);
+  const checkpointBeforeSnapshotConcurrency = await jsonRequest<{ id: string; revision: number; kind: string }>(`${versionsUrl}/manual`, "POST", { label: "Antes da concorrência de snapshots" });
+  assert.equal(checkpointBeforeSnapshotConcurrency.response.status, 201);
+  const revisionBeforeAutosaveRace = (await prisma.manuscriptSnapshot.aggregate({
+    where: { bookId: snapshotTestBookId },
+    _max: { revision: true },
+  }))._max.revision ?? 0;
+  const autoSections = await prisma.bookSection.findMany({
+    where: { bookId: snapshotTestBookId, id: { in: [sections[1].id, sections[2].id] } },
+    select: { id: true, revision: true },
+  });
+  assert.equal(autoSections.length, 2);
+  await prisma.manuscriptSnapshot.updateMany({
+    where: { bookId: snapshotTestBookId, kind: "AUTO" },
+    data: { createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+  });
+  const autosBeforeRace = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
+  const [manualDuringAutosave, firstSectionSave, secondSectionSave] = await Promise.all([
+    jsonRequest<{ id: string; revision: number; kind: string }>(`${versionsUrl}/manual`, "POST", { label: "Manual concorrente com autosave" }),
+    jsonRequest<{ revision: number }>(contentUrl, "PATCH", {
+      sectionId: autoSections[0]!.id,
+      revision: autoSections[0]!.revision,
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "AUTOSAVE-CONCORRENTE-A" }] }] },
+    }),
+    jsonRequest<{ revision: number }>(contentUrl, "PATCH", {
+      sectionId: autoSections[1]!.id,
+      revision: autoSections[1]!.revision,
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "AUTOSAVE-CONCORRENTE-B" }] }] },
+    }),
+  ]);
+  assert.equal(manualDuringAutosave.response.status, 201);
+  assert.equal(manualDuringAutosave.data.kind, "MANUAL");
+  assert.equal(firstSectionSave.response.status, 200);
+  assert.equal(secondSectionSave.response.status, 200);
+  assert.equal(await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } }), autosBeforeRace + 1);
+  const raceSnapshots = await prisma.manuscriptSnapshot.findMany({
+    where: { bookId: snapshotTestBookId, revision: { gt: revisionBeforeAutosaveRace } },
+    orderBy: { revision: "asc" },
+    select: { revision: true, kind: true, label: true },
+  });
+  assert.deepEqual(raceSnapshots.map(({ revision }) => revision), [revisionBeforeAutosaveRace + 1, revisionBeforeAutosaveRace + 2]);
+  assert.equal(raceSnapshots.filter(({ kind }) => kind === "AUTO").length, 1);
+  assert.ok(raceSnapshots.some(({ kind, label }) => kind === "MANUAL" && label === "Manual concorrente com autosave"));
+  const concurrentContent = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${snapshotTestBookId}`);
+  assert.ok(JSON.stringify(concurrentContent.data.sections.find(({ id }) => id === autoSections[0]!.id)?.content).includes("AUTOSAVE-CONCORRENTE-A"));
+  assert.ok(JSON.stringify(concurrentContent.data.sections.find(({ id }) => id === autoSections[1]!.id)?.content).includes("AUTOSAVE-CONCORRENTE-B"));
+  passed("autosaves em seções distintas e ponto manual concorrente criam um AUTO sem perder conteúdo");
+
+  const restoredAfterConcurrency = await jsonRequest<{ sections: Array<{ id: string; type: string; title: string; position: number; content: unknown }> }>(
+    versionsUrl,
+    "POST",
+    { snapshotId: checkpointBeforeSnapshotConcurrency.data.id },
+  );
+  assert.equal(restoredAfterConcurrency.response.status, 200);
+  assert.deepEqual(
+    restoredAfterConcurrency.data.sections.map(({ id, type, title, position, content }) => ({ id, type, title, position, content })),
+    baselineBook.data.sections.map(({ id, type, title, position, content }) => ({ id, type, title, position, content })),
+  );
+  assert.ok(await prisma.manuscriptSnapshot.findFirst({ where: { bookId: snapshotTestBookId, kind: "PRE_RESTORE" } }));
+  const orderedSnapshotRevisions = (await prisma.manuscriptSnapshot.findMany({
+    where: { bookId: snapshotTestBookId },
+    orderBy: { revision: "asc" },
+    select: { revision: true },
+  })).map(({ revision }) => revision);
+  assert.equal(new Set(orderedSnapshotRevisions).size, orderedSnapshotRevisions.length);
+  assert.ok(orderedSnapshotRevisions.every((revision, index) => index === 0 || revision > orderedSnapshotRevisions[index - 1]!));
+  passed("restauração após concorrência recupera conteúdo e ordem; PRE_RESTORE também é único");
+
   const parallelSections: Array<{ id: string }> = [];
   for (let index = 0; index < 10; index++) {
     const added: { response: Response; data: { id: string } } = await jsonRequest<{ id: string }>(`/api/books/${createdBookId}/sections`, "POST", {
@@ -1123,16 +1276,24 @@ try {
     assert.equal(added.response.status, 201);
     parallelSections.push(added.data);
   }
+  await prisma.manuscriptSnapshot.updateMany({
+    where: { bookId: snapshotTestBookId, kind: "AUTO" },
+    data: { createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+  });
+  const autosBeforeParallelSaves = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
   const parallelSectionSaves = await Promise.all(parallelSections.map(({ id }, index) => jsonRequest<{ revision: number }>(contentUrl, "PATCH", {
     sectionId: id, revision: 0, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Seção paralela ${index}` }] }] },
   })));
   assert.ok(parallelSectionSaves.every(({ response }) => response.status === 200), "dez seções diferentes devem salvar em paralelo");
+  assert.equal(await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } }), autosBeforeParallelSaves + 1);
+  const parallelSavedBook = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${snapshotTestBookId}`);
+  for (const [index, section] of parallelSections.entries()) {
+    assert.ok(JSON.stringify(parallelSavedBook.data.sections.find(({ id }) => id === section.id)?.content).includes(`Seção paralela ${index}`));
+  }
   const parallelVersionList = await jsonRequest<Array<{ revision: number }>>(`${versionsUrl}?page=1&pageSize=100`);
   assert.equal(new Set(parallelVersionList.data.map(({ revision }) => revision)).size, parallelVersionList.data.length, "revisões de snapshot devem ser únicas");
-  passed("dez gravações simultâneas em seções diferentes concluem sem colisões de revisão");
+  passed("dez autosaves simultâneos em seções diferentes criam um AUTO e preservam todo o conteúdo");
 
-  const snapshotTestBookId = createdBookId;
-  if (!snapshotTestBookId) throw new Error("Test book was not created.");
   const autoBefore = await prisma.manuscriptSnapshot.count({ where: { bookId: snapshotTestBookId, kind: "AUTO" } });
   const latestAuto = await prisma.manuscriptSnapshot.findFirst({ where: { bookId: snapshotTestBookId, kind: "AUTO" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   const sessionStart = new Date((latestAuto?.createdAt.getTime() ?? Date.now()) + 10 * 60 * 1000);
@@ -1194,6 +1355,7 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  if (concurrentBookId) await prisma.book.delete({ where: { id: concurrentBookId } }).catch(() => undefined);
   if (createdBookId) {
     await fetch(`${baseUrl}/api/books/${createdBookId}`, { method: "DELETE", signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
   }
