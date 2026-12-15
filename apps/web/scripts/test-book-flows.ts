@@ -132,8 +132,8 @@ try {
   assert.deepEqual(savedDesign.data, { templateId: "modern-novel", formatId: "14x21cm" });
   const storedResolvedDesign = await prisma.bookDesign.findUnique({ where: { bookId: createdBookId }, select: { customOptions: true } });
   const storedDesignOptions = storedResolvedDesign?.customOptions as { schemaVersion?: number; resolvedDesign?: { templateId?: string; formatId?: string; schemaVersion?: number; widthMm?: number; themeCss?: string } } | undefined;
-  assert.equal(storedDesignOptions?.schemaVersion, 2);
-  assert.equal(storedDesignOptions?.resolvedDesign?.schemaVersion, 2);
+  assert.equal(storedDesignOptions?.schemaVersion, 3);
+  assert.equal(storedDesignOptions?.resolvedDesign?.schemaVersion, 3);
   assert.equal(storedDesignOptions?.resolvedDesign?.templateId, "modern-novel");
   assert.equal(storedDesignOptions?.resolvedDesign?.formatId, "14x21cm");
   assert.equal(storedDesignOptions?.resolvedDesign?.widthMm, 140);
