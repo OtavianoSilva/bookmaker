@@ -392,7 +392,7 @@ try {
   assert.equal(exitSessionResponse.status(), 201);
   const exitSession = await exitSessionResponse.json() as { documentUrl: string };
   await previewPage.getByTestId("preview-iframe").waitFor({ state: "attached", timeout: 10_000 });
-  await previewPage.close();
+  await previewPage.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
   let exitRevocationStatus = 200;
   for (let attempt = 0; attempt < 20 && exitRevocationStatus !== 404; attempt++) {
     exitRevocationStatus = (await fetch(`${baseUrl}${exitSession.documentUrl}`)).status;
