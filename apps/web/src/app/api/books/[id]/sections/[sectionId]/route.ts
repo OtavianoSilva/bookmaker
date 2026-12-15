@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { createSnapshot } from "@/server/books/snapshot-store";
+import { createSnapshot, lockBookForSnapshotWrites } from "@/server/books/snapshot-store";
 import { requireOwnedBook } from "@/server/books/access";
 import { isPrismaSnapshotRevisionConflict, isPrismaWriteConflict } from "@/server/books/prisma-errors";
 
@@ -19,6 +19,7 @@ export async function PATCH(request: Request, { params }: Context) {
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    await lockBookForSnapshotWrites(tx, id);
     const updated = await tx.bookSection.updateMany({ where: { id: sectionId, bookId: id }, data: { ...parsed.data, revision: { increment: 1 } } });
     if (updated.count) await tx.book.update({ where: { id }, data: { updatedAt: new Date() } });
     const section = updated.count ? await tx.bookSection.findFirst({ where: { id: sectionId, bookId: id }, select: { revision: true } }) : null;

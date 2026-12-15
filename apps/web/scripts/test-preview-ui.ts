@@ -17,6 +17,7 @@ import {
   resolveVivliostyleViewerDirectory,
 } from "../src/server/previews/viewer-assets";
 import { createViewerRequestHandler } from "../src/server/previews/viewer-server";
+import { getPreviewConfig } from "../src/server/previews/preview-config";
 import { isRequestOriginAllowed } from "../src/server/previews/request-origin";
 
 function rawRequest(origin: string, method: string, requestPath: string): Promise<{ status: number; body: Buffer }> {
@@ -39,6 +40,15 @@ function rawRequest(origin: string, method: string, requestPath: string): Promis
 }
 
 async function main() {
+  const originalViewerOrigin = process.env.BOOKMAKER_PREVIEW_VIEWER_ORIGIN;
+  try {
+    process.env.BOOKMAKER_PREVIEW_VIEWER_ORIGIN = "http://127.0.0.1:0";
+    assert.throws(() => getPreviewConfig(), /BOOKMAKER_PREVIEW_VIEWER_ORIGIN/);
+  } finally {
+    if (originalViewerOrigin === undefined) delete process.env.BOOKMAKER_PREVIEW_VIEWER_ORIGIN;
+    else process.env.BOOKMAKER_PREVIEW_VIEWER_ORIGIN = originalViewerOrigin;
+  }
+
   const sameLoopbackRequest = new Request("http://next-internal/api/previews", {
     headers: { Origin: "http://127.0.0.1:3000", Host: "127.0.0.1:3000" },
   });

@@ -236,6 +236,12 @@ try {
   await designPage.getByLabel("Template editorial").selectOption("classic-horror");
   await designPage.locator(".publication-controls .primary-button").click();
   await designPage.getByRole("status").waitFor();
+  await designPage.getByTestId("preview-tab").click();
+  await designPage.getByTestId("preview-idle").waitFor({ timeout: 10_000 });
+  const previewDesignSummary = await designPage.locator(".preview-summary").innerText();
+  assert.ok(previewDesignSummary.includes("A4"), `Preview deve refletir o formato persistido após salvar: ${previewDesignSummary}`);
+  assert.equal(previewDesignSummary.includes("14 × 21"), false, "Preview não deve exibir o design anterior após salvar");
+  await designPage.getByTestId("project-tab").click();
   await designPage.reload({ waitUntil: "domcontentloaded" });
   assert.equal(await designPage.getByLabel("Template editorial").inputValue(), "classic-horror");
   assert.equal(await designPage.locator("#format-selection").inputValue(), "A4");
@@ -1025,6 +1031,13 @@ try {
   const manualCheckpoint = await jsonRequest<{ id: string; kind: string }>(`${versionsUrl}/manual`, "POST", { label: "Antes de reorganizar" });
   assert.equal(manualCheckpoint.response.status, 201);
   assert.equal(manualCheckpoint.data.kind, "MANUAL");
+  const [concurrentReorder, concurrentRestore] = await Promise.all([
+    jsonRequest(`/api/books/${createdBookId}/sections`, "PATCH", { order }),
+    jsonRequest(versionsUrl, "POST", { snapshotId: manualCheckpoint.data.id }),
+  ]);
+  assert.equal(concurrentReorder.response.status, 200);
+  assert.equal(concurrentRestore.response.status, 200);
+  passed("reordenação concorrente com restauração serializa as escritas do mesmo livro");
   const reorder = await jsonRequest(`/api/books/${createdBookId}/sections`, "PATCH", { order });
   assert.equal(reorder.response.status, 200);
   let persisted = await jsonRequest<{ sections: Array<{ id: string; title: string; position: number }> }>(`/api/books/${createdBookId}`);
@@ -1051,6 +1064,19 @@ try {
     content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Texto novo preservado." }] }] },
   });
   assert.equal(newChapter.response.status, 201);
+  const lockOrderRaceSection = await jsonRequest<{ id: string }>(`/api/books/${createdBookId}/sections`, "POST", {
+    type: "CHAPTER", title: "Seção de teste de concorrência", position: 4,
+    content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Conteúdo temporário." }] }] },
+  });
+  assert.equal(lockOrderRaceSection.response.status, 201);
+  const [concurrentRename, concurrentDelete] = await Promise.all([
+    jsonRequest(`/api/books/${createdBookId}/sections/${lockOrderRaceSection.data.id}`, "PATCH", { title: "Renomeada concorrentemente" }),
+    jsonRequest(`/api/books/${createdBookId}/sections/${lockOrderRaceSection.data.id}`, "DELETE"),
+  ]);
+  assert.ok([200, 404].includes(concurrentRename.response.status), `renomear antes ou depois da exclusão deve terminar sem deadlock; recebido ${concurrentRename.response.status}`);
+  assert.equal(concurrentDelete.response.status, 204);
+  assert.equal(await prisma.bookSection.findUnique({ where: { id: lockOrderRaceSection.data.id } }), null);
+  passed("renomeação concorrente com exclusão mantém a ordem de locks do livro");
 
   await prisma.$executeRaw`CREATE OR REPLACE FUNCTION fail_pre_delete_snapshot() RETURNS trigger AS $$ BEGIN IF NEW."kind"::text = 'PRE_DELETE' THEN RAISE EXCEPTION 'simulated PRE_DELETE failure'; END IF; RETURN NEW; END; $$ LANGUAGE plpgsql`;
   await prisma.$executeRaw`CREATE TRIGGER fail_pre_delete_snapshot BEFORE INSERT ON "ManuscriptSnapshot" FOR EACH ROW EXECUTE FUNCTION fail_pre_delete_snapshot()`;

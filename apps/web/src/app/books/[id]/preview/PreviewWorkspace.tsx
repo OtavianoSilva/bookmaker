@@ -65,9 +65,15 @@ export function PreviewWorkspace({ book, viewerOrigin }: Props) {
     const revokeOnExit = (token: string) => {
       if (exitRevocationTokenRef.current === token) return;
       exitRevocationTokenRef.current = token;
-      void fetch(`/api/previews/${token}`, { method: "DELETE", keepalive: true }).catch(() => {
-        console.warn("A sessão será removida pelo TTL do servidor se a revogação ao sair falhar.");
-      });
+      void fetch(`/api/previews/${token}`, { method: "DELETE", keepalive: true })
+        .then((response) => {
+          if (response.status !== 204 && response.status !== 404) {
+            console.warn(`A sessão será removida pelo TTL do servidor se a revogação ao sair falhar (HTTP ${response.status}).`);
+          }
+        })
+        .catch(() => {
+          console.warn("A sessão será removida pelo TTL do servidor se a revogação ao sair falhar.");
+        });
     };
     const onPageHide = () => {
       const activeSession = sessionRef.current;

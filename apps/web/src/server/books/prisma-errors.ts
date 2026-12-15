@@ -4,7 +4,16 @@ export function prismaErrorCode(error: unknown): string | undefined {
 }
 
 export function isPrismaWriteConflict(error: unknown): boolean {
-  return prismaErrorCode(error) === "P2034";
+  const code = prismaErrorCode(error);
+  if (code === "P2034") return true;
+  if (code !== "P2010" || typeof error !== "object" || error === null || !("meta" in error)) return false;
+  const meta = error.meta;
+  if (typeof meta !== "object" || meta === null || !("driverAdapterError" in meta)) return false;
+  const driverError = meta.driverAdapterError;
+  if (typeof driverError !== "object" || driverError === null || !("cause" in driverError)) return false;
+  const cause = driverError.cause;
+  if (typeof cause !== "object" || cause === null || !("originalCode" in cause)) return false;
+  return cause.originalCode === "40001" || cause.originalCode === 40001 || cause.originalCode === "40P01";
 }
 
 export function isPrismaSnapshotRevisionConflict(error: unknown): boolean {
