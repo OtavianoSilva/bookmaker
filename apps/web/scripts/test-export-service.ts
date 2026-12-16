@@ -139,7 +139,6 @@ try {
   assert.equal(queuedV2.status, "QUEUED");
   assert.equal((queuedV2.resolvedDesign as { schemaVersion?: number } | null)?.schemaVersion, 2);
   assert.match(JSON.stringify(queuedV2.resolvedDesign), /queued-v2-marker/);
-  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
   await recoverAndRunExports();
   await prisma.book.update({ where: { id: bookId }, data: { title: "Título alterado depois da fila" } });
   await prisma.bookSection.update({ where: { id: bookId + "-chapter" }, data: {
