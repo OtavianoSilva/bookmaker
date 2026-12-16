@@ -4,11 +4,11 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**P0-3 — Etapa 7B: configurações gerais e overrides locais tipados.** Depende do resolver/schema v2 e da revisão visual da Etapa 6C; fazer 7A somente se 7B exigir. Começar por capitular, cabeçalho/fólio, alinhamento e espaçamento de títulos e quebras/aberturas. Testar resolver, persistência/API, UI e PDF real; sem CSS livre nem overrides arbitrários por nó.
+**Correções da prévia**, na branch `feat/preview-fixes`, antes da Fase B/Etapa 7B. Registrar evidências e a decisão pendente sobre imagens HTTPS em TD-02; não implementar suporte sem aprovação do autor. A 7B só começa após esta etapa.
 
 ## Fase A — inventário e compatibilidade
 
-**Estado: FEITO MAS NÃO VERIFICADO para o gate de estabilidade de fluxos desta revisão.** Inventário em `docs/design-options.md`; P19 registrada em `docs/decisions.md`; resolvedor v3, conversão explícita v2→v3, dados v1 pelo catálogo e erro claro para v2/v3 corrompidos implementados. Overrides são armazenados em chave própria separada do design resolvido e a API preserva a chave ao trocar template/formato. Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou uma vez em 16/12/2026 após corrigir o fixture do job v2. A tentativa de dez ciclos de `pnpm test:flows` parou no ciclo 1/10 por falha na asserção do marcador CSS do fixture; 0 ciclos completos passaram antes da falha. Não declarar o gate 10/10 verificado; TD-09 permanece no backlog. Vivliostyle spike passou em 12/12 PDFs e fidelidade passou nos dois pares executados. Não há migração de banco nesta fase.
+**Estado: FEITO MAS NÃO VERIFICADO para o gate de estabilidade de fluxos desta revisão.** Inventário em `docs/design-options.md`; P19 registrada em `docs/decisions.md`; resolvedor v3, conversão explícita v2→v3, dados v1 pelo catálogo e erro claro para v2/v3 corrompidos implementados. Overrides são armazenados em chave própria separada do design resolvido e a API preserva a chave ao trocar template/formato. PR #7 foi mesclado na `main` em `31538d1`. Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou uma vez em 16/12/2026 após corrigir o fixture do job v2. A tentativa de dez ciclos de `pnpm test:flows` parou no ciclo 1/10 por falha na asserção do marcador CSS do fixture; 0 ciclos completos passaram antes da falha. Não declarar o gate 10/10 verificado; TD-09 permanece no backlog. Vivliostyle spike passou em 12/12 PDFs e fidelidade passou nos dois pares executados. Não há migração de banco nesta fase.
 
 ## Estado por etapa
 
@@ -22,7 +22,8 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6C | Integrada na `main`; merge do PR #6 confirmado no commit `626ba73` | [Etapa 6C](#etapa-6c--preview-funcional) |
-| 7 | Próxima etapa: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
+| Correções da prévia | Em andamento, antes da Fase B | PR #7 mesclado na `main` em `31538d1`; branch `feat/preview-fixes` |
+| 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
