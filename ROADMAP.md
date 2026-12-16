@@ -8,7 +8,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Fase A — inventário e compatibilidade
 
-**Estado: FEITO E VERIFICADO em 15/12/2026.** Inventário em `docs/design-options.md`; P19 registrada em `docs/decisions.md`; resolvedor v3, conversão explícita v2→v3, dados v1 pelo catálogo e erro claro para v2/v3 corrompidos implementados. Overrides são armazenados em chave própria separada do design resolvido e a API preserva a chave ao trocar template/formato. Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou, Vivliostyle spike passou em 12/12 PDFs, fidelidade passou nos dois pares executados e `pnpm test:flows` passou em dez ciclos consecutivos. Não há migração de banco nesta fase.
+**Estado: FEITO MAS NÃO VERIFICADO para o gate de estabilidade de fluxos desta revisão.** Inventário em `docs/design-options.md`; P19 registrada em `docs/decisions.md`; resolvedor v3, conversão explícita v2→v3, dados v1 pelo catálogo e erro claro para v2/v3 corrompidos implementados. Overrides são armazenados em chave própria separada do design resolvido e a API preserva a chave ao trocar template/formato. Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou uma vez em 16/12/2026 após corrigir o fixture do job v2. A tentativa de dez ciclos de `pnpm test:flows` parou no ciclo 1/10 por falha na asserção do marcador CSS do fixture; 0 ciclos completos passaram antes da falha. Não declarar o gate 10/10 verificado; TD-09 permanece no backlog. Vivliostyle spike passou em 12/12 PDFs e fidelidade passou nos dois pares executados. Não há migração de banco nesta fase.
 
 ## Estado por etapa
 
@@ -23,6 +23,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6C | Integrada na `main`; merge do PR #6 confirmado no commit `626ba73` | [Etapa 6C](#etapa-6c--preview-funcional) |
 | 7 | Próxima etapa: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
+| 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 
@@ -52,7 +53,56 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Backlog adiado
 
-Etapas 8A–8E, importação (Etapa 9) e templates do usuário (Etapa 10) ficam adiados até haver **demanda real por livros técnicos/acadêmicos e aprovação explícita das propostas P1–P7**. P1–P7 continuam pendentes; não são aprovação implícita. Outros candidatos futuros permanecem no histórico, sem prioridade comprometida.
+Etapas 8A–8E, importação (Etapa 9) e templates do usuário (Etapa 10) ficam adiados até haver **demanda real por livros técnicos/acadêmicos e aprovação explícita das propostas P1–P7**. P1–P7 continuam pendentes; não são aprovação implícita. A Etapa 7D também fica adiada conforme seu gatilho específico abaixo. Outros candidatos futuros permanecem no histórico, sem prioridade comprometida.
+
+## Etapa 7D: acabamento visual e microinterações
+
+**Estado: adiada.** Voltar quando o gatilho abaixo for atendido.
+
+**Gatilho:** 7B concluída (ou fases descartadas pelo autor), prévia funcionando inclusive com imagens, bugs impeditivos resolvidos e confirmação do autor.
+
+**Gatilho para retomar (todos):** Fases A a E da 7B concluídas ou explicitamente descartadas pelo autor; prévia paginada funcionando para os livros do autor, inclusive com imagens; bugs relatados pelo autor registrados e os que impedem escrever ou exportar resolvidos. Retomar somente com confirmação do autor.
+
+Até lá, os controles novos que a 7B criar (chaves, botões, abas) devem ser componentes compartilhados simples, sem animação, para a 7D aprimorá-los sem retrabalho.
+
+**Objetivo:** deixar o sistema mais bonito e agradável de usar, sem atrapalhar a escrita.
+
+**Onde cada efeito se aplica:**
+
+| Efeito | Onde | Observação |
+|---|---|---|
+| Toggle squash | chaves liga/desliga da diagramação | a chave "amassa" ao alternar |
+| Hold to confirm | excluir livro, remover seção, excluir nota | substitui `window.confirm`; deve funcionar por teclado e permitir cancelar ao soltar |
+| Magnetic buttons | somente tela inicial: criar livro e chamada principal | não usar no editor nem em listas |
+| Tap pill glide | abas Projeto/Prévia e seletores de poucas opções (formato, template) | indicador desliza até a opção ativa |
+| Skeleton handoff | carregamento da biblioteca, histórico e sessão de prévia | o esqueleto tem o formato do conteúdo e faz transição sem salto |
+| Button to progress | gerar PDF, criar sessão de prévia | mostrar apenas estados reais (na fila, gerando, pronto, falhou); sem porcentagem inventada |
+| Origin-aware menu | menus de ações e popovers que substituem `window.prompt` (link, imagem, nota, nome de capítulo) | abrem a partir do ponto que os acionou |
+| Search expand | busca por título e autor na biblioteca | funcionalidade nova, filtro local |
+| Velocity tilt | cartões de livros na biblioteca | leve; desligado em toque |
+| Indicador de salvamento | editor | transição discreta entre salvando, salvo e erro |
+| Resposta ao pressionar | botões em geral | pequena redução de escala |
+| Transições de painéis | navegação do manuscrito, notas, diálogos e blocos expansíveis | curtas e interrompíveis |
+| Estados vazios | biblioteca sem livros, histórico vazio, sem exportações | convite claro à próxima ação |
+
+**Fatias (um PR cada):**
+
+1. 7D.1 Base: tokens de cor, espaçamento, duração e curva em `globals.css`; componentes de botão, chave, abas e popover.
+2. 7D.2 Ações: hold to confirm, origin-aware menu, button to progress, indicador de salvamento.
+3. 7D.3 Carregamento e navegação: skeleton handoff, tap pill glide, transições, estados vazios.
+4. 7D.4 Tela inicial: magnetic buttons, search expand, velocity tilt.
+
+**Regras:**
+
+- CSS e Web Animations; nova dependência só com justificativa e aprovação.
+- Respeitar `prefers-reduced-motion` (sem movimento, mesma função).
+- Tudo operável por teclado, com foco visível e rótulos acessíveis.
+- Nenhuma animação na área de digitação do manuscrito.
+- Não alterar CSS de templates, HTML publicado, prévia paginada nem PDF.
+- Preservar `data-testid`. Testes E2E que hoje aceitam `window.confirm`/`window.prompt` serão adaptados à nova interação, mantendo as mesmas asserções de resultado.
+- Fora do escopo: tema escuro, redesenho da navegação (7A) e novas funcionalidades além da busca na biblioteca.
+
+**Critério de aceite:** cada fatia com E2E das interações que mudam comportamento, teste com movimento reduzido e capturas de tela para aprovação visual do autor antes do merge.
 
 ## Critério de avanço
 
