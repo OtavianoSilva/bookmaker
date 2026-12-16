@@ -129,10 +129,18 @@ try {
       } as never,
     },
   });
+  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: "export-v2-compatibility-test" } });
   const created = await enqueueBookExport(bookId);
+  await prisma.exportJob.update({
+    where: { id: created.id },
+    data: { resolvedDesign: { ...v2CatalogDesign, schemaVersion: 2, themeCss: v2ThemeCss } },
+  });
   const queuedV2 = await prisma.exportJob.findUniqueOrThrow({ where: { id: created.id }, select: { status: true, resolvedDesign: true } });
   assert.equal(queuedV2.status, "QUEUED");
+  assert.equal((queuedV2.resolvedDesign as { schemaVersion?: number } | null)?.schemaVersion, 2);
   assert.match(JSON.stringify(queuedV2.resolvedDesign), /queued-v2-marker/);
+  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
+  await recoverAndRunExports();
   await prisma.book.update({ where: { id: bookId }, data: { title: "Título alterado depois da fila" } });
   await prisma.bookSection.update({ where: { id: bookId + "-chapter" }, data: {
     title: "Capítulo alterado depois da fila",

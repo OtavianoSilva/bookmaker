@@ -7,8 +7,8 @@ import { BookStructure } from "./structure";
 import { BOOK_FORMATS, BookDesignSelectionSchema, DEFAULT_BOOK_DESIGN } from "@bookmaker/book-schema";
 import { loadTemplateCatalog } from "@/server/templates/catalog";
 import { PublicationDesigner } from "./PublicationDesigner";
-import { renderPublicationSection } from "@bookmaker/publication-engine";
-import { readResolvedBookDesign } from "@/server/books/resolved-design";
+import { renderPublicationSection, type ResolvedDesign } from "@bookmaker/publication-engine";
+import { createResolvedBookDesign, InvalidStoredDesignError, readResolvedBookDesign } from "@/server/books/resolved-design";
 import { ExportPanel } from "./ExportPanel";
 import { getPreviewConfig } from "@/server/previews/preview-config";
 import { PreviewWorkspace } from "./preview/PreviewWorkspace";
@@ -32,7 +32,15 @@ export default async function BookPage({
     ? BookDesignSelectionSchema.parse({ templateId: book.design.themeId, formatId: book.design.trimSize })
     : DEFAULT_BOOK_DESIGN;
   const templates = await loadTemplateCatalog();
-  const initialResolvedDesign = await readResolvedBookDesign(design, book.design?.customOptions);
+  let initialResolvedDesign: ResolvedDesign;
+  let designNeedsRepair = false;
+  try {
+    initialResolvedDesign = await readResolvedBookDesign(design, book.design?.customOptions);
+  } catch (error) {
+    if (!(error instanceof InvalidStoredDesignError)) throw error;
+    initialResolvedDesign = await createResolvedBookDesign(design);
+    designNeedsRepair = true;
+  }
   const previewSection = book.sections.find(({ type }) => type === "CHAPTER") ?? book.sections[0];
   const previewSectionHtml = renderPublicationSection({
     id: "preview-chapter",
@@ -47,7 +55,7 @@ export default async function BookPage({
     <section className="detail-header"><p className="eyebrow">PROJETO DO LIVRO</p><h1>{book.title}</h1><p className="detail-byline">por {book.author}</p>{book.description && <p className="detail-description">{book.description}</p>}<BookEditForm book={book} /></section>
     <BookProjectTabs initialTab={query.tab === "preview" ? "preview" : "project"} project={
       <>
-        <PublicationDesigner bookId={book.id} initialDesign={design} initialResolvedDesign={initialResolvedDesign} templates={templates} previewSectionHtml={previewSectionHtml} />
+        <PublicationDesigner bookId={book.id} initialDesign={design} initialResolvedDesign={initialResolvedDesign} designNeedsRepair={designNeedsRepair} templates={templates} previewSectionHtml={previewSectionHtml} />
         <ExportPanel bookId={book.id} />
         <BookStructure bookId={book.id} initialSections={book.sections.map((section) => ({ ...section, content: section.content as { type: "doc"; content: Record<string, unknown>[] } }))} />
       </>

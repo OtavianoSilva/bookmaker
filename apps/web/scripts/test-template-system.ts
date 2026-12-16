@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   BOOK_FORMATS,
   BOOK_TEMPLATE_IDS,
@@ -23,6 +24,12 @@ const manifest = {
     "14x21cm": { top: 19, right: 15, bottom: 19, left: 19 },
     "16x23cm": { top: 20, right: 16, bottom: 20, left: 20 },
   },
+};
+
+const referenceCssHashes: Record<(typeof BOOK_TEMPLATE_IDS)[number], string> = {
+  "classic-novel": "4281b94ace5391998e43578771db178f914c78816226d2d52996b0ce1a3b3108",
+  "modern-novel": "b65796c1cc9e00cbcba0f9c191beb2b8cca589ecd6815d57320258626a4070fd",
+  "classic-horror": "a327c1ee193d72300b4d30f14563f5575ffd11b237abe451608111d7cfc3b3a6",
 };
 
 assert.equal(TemplateManifestSchema.safeParse(manifest).success, true);
@@ -122,13 +129,11 @@ async function testCatalog() {
   }
   assert.equal(new Set(catalog.map(({ themeCss }) => themeCss)).size, 3, "os três templates devem ter estilos diferentes");
   for (const template of catalog) {
-    const designA = resolveDesign({ ...template, formatId: "A5" });
-    const designB = resolveDesign({ ...template, formatId: "A5" });
-    const cssA = generatePublicationCss(designA);
-    const cssB = generatePublicationCss(designB);
-    assert.equal(cssA.success && cssB.success, true);
-    if (cssA.success && cssB.success) {
-      assert.equal(cssA.css, cssB.css, `${template.manifest.id}: CSS sem overrides deve ser determinístico`);
+    const publicationCss = generatePublicationCss(resolveDesign({ ...template, formatId: "A5" }));
+    assert.equal(publicationCss.success, true);
+    if (publicationCss.success) {
+      const hash = createHash("sha256").update(publicationCss.css).digest("hex");
+      assert.equal(hash, referenceCssHashes[template.manifest.id], `${template.manifest.id}: CSS de referência do commit main 626ba73`);
     }
   }
 

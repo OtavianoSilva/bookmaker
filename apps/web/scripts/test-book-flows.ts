@@ -248,6 +248,34 @@ try {
   assert.equal(await preview.getAttribute("data-width-mm"), "210");
   passed("template e formato persistem apos recarregar; a previa muda de dimensao");
 
+  for (const schemaVersion of [2, 3] as const) {
+    const corruptedOptions = { schemaVersion, resolvedDesign: { schemaVersion }, overrides: {} };
+    await prisma.bookDesign.update({
+      where: { bookId: createdBookId },
+      data: { customOptions: corruptedOptions as never },
+    });
+    const corruptedPage = await designPage.goto(`${baseUrl}/books/${createdBookId}`, { waitUntil: "domcontentloaded" });
+    assert.equal(corruptedPage?.status(), 200, `página não deve responder 500 para design v${schemaVersion} corrompido`);
+    await designPage.getByTestId("design-corrupt-warning").waitFor();
+    assert.equal(await designPage.getByRole("button", { name: "Salvar diagramação" }).isEnabled(), true);
+    const unchangedOptions: { customOptions: unknown } = await prisma.bookDesign.findUniqueOrThrow({
+      where: { bookId: createdBookId },
+      select: { customOptions: true },
+    });
+    assert.deepEqual(unchangedOptions.customOptions, corruptedOptions, "abrir o livro não deve substituir o design corrompido");
+    const repairResponse = designPage.waitForResponse((response) =>
+      response.url().endsWith(`/api/books/${createdBookId}/design`) && response.request().method() === "PUT");
+    await designPage.getByRole("button", { name: "Salvar diagramação" }).click();
+    assert.equal((await repairResponse).status(), 200);
+    await designPage.getByRole("status").filter({ hasText: "Configurações salvas." }).waitFor();
+    const repairedOptions: { customOptions: unknown } = await prisma.bookDesign.findUniqueOrThrow({
+      where: { bookId: createdBookId },
+      select: { customOptions: true },
+    });
+    assert.equal((repairedOptions.customOptions as { schemaVersion?: number }).schemaVersion, 3);
+  }
+  passed("design v2/v3 corrompido mantém a página acessível e só é substituído ao salvar explicitamente");
+
   const previewPage = await browser.newPage();
   const previewErrors: string[] = [];
   const previewExternalRequests: string[] = [];

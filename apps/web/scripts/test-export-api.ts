@@ -164,6 +164,27 @@ async function main() {
   const realPdf = Buffer.from(await realDownload.arrayBuffer());
   assert.equal(realPdf.subarray(0, 5).toString("ascii"), "%PDF-");
   assert.ok(realPdf.length > 100);
+
+  for (const schemaVersion of [2, 3] as const) {
+    await prisma.bookDesign.upsert({
+      where: { bookId: ownerBookId },
+      create: {
+        bookId: ownerBookId,
+        themeId: "classic-novel",
+        trimSize: "A5",
+        customOptions: { schemaVersion, resolvedDesign: { schemaVersion }, overrides: {} } as never,
+      },
+      update: {
+        themeId: "classic-novel",
+        trimSize: "A5",
+        customOptions: { schemaVersion, resolvedDesign: { schemaVersion }, overrides: {} } as never,
+      },
+    });
+    const rejectedExport = await jsonRequest<{ error: string }>(`/api/books/${ownerBookId}/exports`, "POST");
+    assert.equal(rejectedExport.response.status, 422, `design v${schemaVersion} corrompido deve retornar 422`);
+    assert.match(rejectedExport.data?.error ?? "", new RegExp(`design resolvido v${schemaVersion} está corrompido`, "i"));
+  }
+  process.stdout.write("✓ exportação rejeita design v2/v3 corrompido com 422 e mensagem clara\n");
   process.stdout.write("✓ API autoriza histórico e estados, oculta detalhes internos e baixa PDF real com segurança\n");
 }
 

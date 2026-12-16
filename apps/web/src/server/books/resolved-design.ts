@@ -3,6 +3,13 @@ import { ResolvedDesignSchema, ResolvedDesignV2Schema, resolveDesign, upgradeRes
 import type { BookDesignSelection } from "@bookmaker/book-schema";
 import { loadTemplateCatalog } from "../templates/catalog";
 
+export class InvalidStoredDesignError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidStoredDesignError";
+  }
+}
+
 export async function createResolvedBookDesign(selection: BookDesignSelection): Promise<ResolvedDesign> {
   const templates = await loadTemplateCatalog();
   const template = templates.find(({ manifest }) => manifest.id === selection.templateId);
@@ -17,10 +24,10 @@ export async function readResolvedBookDesign(selection: BookDesignSelection, cus
       const stored = ResolvedDesignSchema.safeParse(options.resolvedDesign);
       if (!stored.success) {
         const details = stored.error.issues.map(({ path, message }) => `${path.join(".") || "resolvedDesign"}: ${message}`).join("; ");
-        throw new Error(`O design resolvido v3 está corrompido: ${details}`);
+        throw new InvalidStoredDesignError(`O design resolvido v3 está corrompido: ${details}`);
       }
       if (stored.data.templateId !== selection.templateId || stored.data.formatId !== selection.formatId) {
-        throw new Error("O design resolvido v3 não corresponde ao template ou formato selecionado.");
+        throw new InvalidStoredDesignError("O design resolvido v3 não corresponde ao template ou formato selecionado.");
       }
       return stored.data;
     }
@@ -28,10 +35,10 @@ export async function readResolvedBookDesign(selection: BookDesignSelection, cus
       const stored = ResolvedDesignV2Schema.safeParse(options.resolvedDesign);
       if (!stored.success) {
         const details = stored.error.issues.map(({ path, message }) => `${path.join(".") || "resolvedDesign"}: ${message}`).join("; ");
-        throw new Error(`O design resolvido v2 está corrompido: ${details}`);
+        throw new InvalidStoredDesignError(`O design resolvido v2 está corrompido: ${details}`);
       }
       if (stored.data.templateId !== selection.templateId || stored.data.formatId !== selection.formatId) {
-        throw new Error("O design resolvido v2 não corresponde ao template ou formato selecionado.");
+        throw new InvalidStoredDesignError("O design resolvido v2 não corresponde ao template ou formato selecionado.");
       }
       return upgradeResolvedDesignV2(stored.data);
     }
@@ -39,7 +46,7 @@ export async function readResolvedBookDesign(selection: BookDesignSelection, cus
       return createResolvedBookDesign(selection);
     }
     if ("schemaVersion" in options) {
-      throw new Error(`A versão do design resolvido ${String(options.schemaVersion)} não é suportada.`);
+      throw new InvalidStoredDesignError(`A versão do design resolvido ${String(options.schemaVersion)} não é suportada.`);
     }
   }
   // Dados sem versão são legado v1: resolve pelo catálogo atual.

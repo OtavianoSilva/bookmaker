@@ -10,11 +10,12 @@ type Props = {
   bookId: string;
   initialDesign: BookDesignSelection;
   initialResolvedDesign: ResolvedDesign;
+  designNeedsRepair: boolean;
   templates: TemplateAsset[];
   previewSectionHtml: string;
 };
 
-export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesign, templates, previewSectionHtml }: Props) {
+export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesign, designNeedsRepair, templates, previewSectionHtml }: Props) {
   const router = useRouter();
   const [templateId, setTemplateId] = useState<string>(initialDesign.templateId);
   const [formatId, setFormatId] = useState<string>(initialDesign.formatId);
@@ -70,6 +71,7 @@ export function PublicationDesigner({ bookId, initialDesign, initialResolvedDesi
       <div><p className="eyebrow">DIAGRAMAÇÃO</p><h2 id="publication-design-title">Template e formato</h2></div>
       <span className="muted">A prévia mostra uma página do manuscrito.</span>
     </div>
+    {designNeedsRepair && <p className="form-message save-error" role="alert" data-testid="design-corrupt-warning">O design salvo está corrompido. A prévia usa configurações do catálogo sem substituir o que está salvo. Clique em “Salvar diagramação” para gravar explicitamente o design exibido.</p>}
     <div className="publication-designer-layout">
       <div className="publication-controls">
         <label htmlFor="template-selection">Template editorial</label>
