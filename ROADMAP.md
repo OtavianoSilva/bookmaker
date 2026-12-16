@@ -28,11 +28,18 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 
+## Correções da prévia (antes da Fase B)
+
+**Estado: em andamento; branch `feat/preview-fixes`, ainda sem merge.** Base: PR #7 mesclado na `main` pelo commit `31538d1`.
+
+**Verificação local em 2026-12-16:** Node.js `v24.24.0`, pnpm `9.15.9`; o teste do serviço de exportação passou em 20/20 execuções consecutivas; `pnpm check` passou com Chromium do Playwright; `pnpm test:flows` executado em `apps/web` passou em 10/10 ciclos (o alias da raiz chama `pnpm check`). Imagens HTTPS continuam sem suporte na prévia, aguardando decisão do autor conforme TD-02.
+
 ## Fila priorizada
 
-1. **P0-3 — Etapa 7B:** configurações gerais e overrides locais tipados, conforme o escopo do próximo passo.
-2. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
-3. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
+1. **Correções da prévia:** concluir os ajustes antes da Fase B; suporte a imagens HTTPS permanece condicionado à aprovação da política em TD-02.
+2. **P0-3 — Etapa 7B:** configurações gerais e overrides locais tipados, conforme o escopo do próximo passo.
+3. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
+4. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
 
 ## Etapa 6C — Preview funcional
 
