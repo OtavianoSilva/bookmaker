@@ -2,12 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BookDesignSelectionSchema } from "@bookmaker/book-schema";
-import { ResolvedDesignSchema, listPublicationFontAssets } from "@bookmaker/publication-engine";
+import { parseResolvedDesignCompatible, ResolvedDesignSchema, listPublicationFontAssets, type ResolvedDesign } from "@bookmaker/publication-engine";
 import { createPublicationPackage } from "@bookmaker/publication-engine/package";
 import { createVivliostyleRunner, VIVLIOSTYLE_VERSION } from "@bookmaker/publication-engine/runner";
 import { prisma } from "@/lib/prisma";
 import { CURRENT_USER_EMAIL } from "@/server/books/access";
-import { createResolvedBookDesign, readResolvedBookDesign } from "@/server/books/resolved-design";
+import { createResolvedBookDesign, InvalidStoredDesignError, readResolvedBookDesign } from "@/server/books/resolved-design";
 
 const messages: Record<string, string> = {
   INTERRUPTED: "A exportação foi interrompida pela reinicialização do servidor.",
@@ -102,7 +102,13 @@ export async function enqueueBookExport(bookId: string) {
       if (!book) throw new ExportServiceError("BOOK_NOT_FOUND", "Livro não encontrado.");
       if (await tx.exportJob.count({ where: { status: "QUEUED" } }) >= maxQueued) throw new ExportServiceError("QUEUE_FULL", "A fila de exportação atingiu o limite. Tente novamente mais tarde.");
       const selection = BookDesignSelectionSchema.parse({ templateId: book.design?.themeId ?? "classic-novel", formatId: book.design?.trimSize ?? "A5" });
-      const design = book.design ? await readResolvedBookDesign(selection, book.design.customOptions) : await createResolvedBookDesign(selection);
+      let design: ResolvedDesign;
+      try {
+        design = book.design ? await readResolvedBookDesign(selection, book.design.customOptions) : await createResolvedBookDesign(selection);
+      } catch (error) {
+        if (error instanceof InvalidStoredDesignError) throw new ExportServiceError("INVALID_DESIGN", error.message);
+        throw error;
+      }
       const publicationBook = { title: book.title, subtitle: book.subtitle ?? undefined, author: book.author, language: book.language,
         sections: book.sections.map(({ id, type, title, position, content }) => ({ id, type, title, position, content })) };
       const contentHash = createHash("sha256").update(canonical({ book: publicationBook, design })).digest("hex");
@@ -143,7 +149,7 @@ async function packageIntact(job: QueuedJob): Promise<boolean> {
   try {
     if (!job.packageKey || !job.contentHash) return false;
     const directory = resolveStorageKey(root(), job.packageKey);
-    const design = ResolvedDesignSchema.parse(job.resolvedDesign);
+    const design = parseResolvedDesignCompatible(job.resolvedDesign);
     const marker = (await readFile(path.join(directory, "content.sha256"), "utf8")).split("\n");
     if (marker[0] !== job.contentHash || !marker[1]) return false;
     return await packageDigest(directory, design) === marker[1];

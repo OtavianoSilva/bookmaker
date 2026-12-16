@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   BOOK_FORMATS,
   BOOK_TEMPLATE_IDS,
@@ -7,8 +8,9 @@ import {
   parseTemplateManifest,
 } from "@bookmaker/book-schema";
 import { loadTemplateCatalog } from "../src/server/templates/catalog";
-import { readResolvedBookDesign } from "../src/server/books/resolved-design";
-import { compileBookToHtml, renderPublicationSection } from "@bookmaker/publication-engine";
+import { preservedResolvedDesignOptions, readResolvedBookDesign } from "../src/server/books/resolved-design";
+import { upgradeResolvedDesignV2, parseResolvedDesignCompatible } from "@bookmaker/publication-engine";
+import { compileBookToHtml, generatePublicationCss, renderPublicationSection, resolveDesign } from "@bookmaker/publication-engine";
 
 const manifest = {
   id: "classic-novel",
@@ -22,6 +24,12 @@ const manifest = {
     "14x21cm": { top: 19, right: 15, bottom: 19, left: 19 },
     "16x23cm": { top: 20, right: 16, bottom: 20, left: 20 },
   },
+};
+
+const referenceCssHashes: Record<(typeof BOOK_TEMPLATE_IDS)[number], string> = {
+  "classic-novel": "4281b94ace5391998e43578771db178f914c78816226d2d52996b0ce1a3b3108",
+  "modern-novel": "b65796c1cc9e00cbcba0f9c191beb2b8cca589ecd6815d57320258626a4070fd",
+  "classic-horror": "a327c1ee193d72300b4d30f14563f5575ffd11b237abe451608111d7cfc3b3a6",
 };
 
 assert.equal(TemplateManifestSchema.safeParse(manifest).success, true);
@@ -77,9 +85,39 @@ async function testCatalog() {
     schemaVersion: 1,
     resolvedDesign: { schemaVersion: 1, templateId: "classic-novel", formatId: "A5", themeCss: ".book-preview { color: red; }" },
   });
-  assert.equal(staleV1.schemaVersion, 2);
+  assert.equal(staleV1.schemaVersion, 3);
   assert.ok(staleV1.themeCss.includes(".book-publication"));
   assert.doesNotMatch(staleV1.themeCss, /\.book-preview/);
+  const v2 = { ...staleV1, schemaVersion: 2 };
+  const upgraded = upgradeResolvedDesignV2(v2);
+  assert.equal(upgraded.schemaVersion, 3);
+  assert.equal(upgraded.themeCss, staleV1.themeCss);
+  assert.deepEqual(upgraded.manifest, staleV1.manifest);
+  assert.deepEqual(upgraded.typography, staleV1.typography);
+  assert.deepEqual(upgraded.marginsMm, staleV1.marginsMm);
+  assert.equal(parseResolvedDesignCompatible(v2).schemaVersion, 3);
+  const customV2Css = `${staleV1.themeCss}\n.book-publication[data-v2-custom-css=\"preserved\"] { --v2-custom-marker: preserved; }`;
+  const customV2 = await readResolvedBookDesign(
+    { templateId: "classic-novel", formatId: "A5" },
+    { schemaVersion: 2, resolvedDesign: { ...v2, themeCss: customV2Css } },
+  );
+  assert.equal(customV2.themeCss, customV2Css, "livro salvo em v2 deve preservar themeCss fora do catálogo");
+  const customV2PublicationCss = generatePublicationCss(customV2);
+  assert.equal(customV2PublicationCss.success, true);
+  if (customV2PublicationCss.success) {
+    assert.match(customV2PublicationCss.css, /--v2-custom-marker:\s*preserved/, "exportação deve incluir themeCss preservado do v2");
+  }
+  assert.throws(() => upgradeResolvedDesignV2({ ...v2, themeCss: "" }), /v2 está corrompido/i);
+  assert.throws(() => parseResolvedDesignCompatible({ ...staleV1, schemaVersion: 3, widthMm: 999 }), /v3 está corrompido/i);
+  const preserved = preservedResolvedDesignOptions({
+    schemaVersion: 3,
+    resolvedDesign: staleV1,
+    overrides: { book: { typography: { sizePt: 12 } }, section: { "chapter-1": { marginsMm: { left: 18 } } } },
+  }, staleV1);
+  assert.deepEqual(preserved.overrides, {
+    book: { typography: { sizePt: 12 } },
+    section: { "chapter-1": { marginsMm: { left: 18 } } },
+  });
   assert.equal(catalog.length, 3);
   assert.deepEqual(catalog.map(({ manifest: item }) => item.id), BOOK_TEMPLATE_IDS);
   for (const { themeCss } of catalog) {
@@ -90,6 +128,14 @@ async function testCatalog() {
     assert.doesNotMatch(themeCss, /Georgia|Arial|Helvetica|Palatino|Courier|Times|serif|monospace/i, "temas não podem depender de fontes do sistema");
   }
   assert.equal(new Set(catalog.map(({ themeCss }) => themeCss)).size, 3, "os três templates devem ter estilos diferentes");
+  for (const template of catalog) {
+    const publicationCss = generatePublicationCss(resolveDesign({ ...template, formatId: "A5" }));
+    assert.equal(publicationCss.success, true);
+    if (publicationCss.success) {
+      const hash = createHash("sha256").update(publicationCss.css).digest("hex");
+      assert.equal(hash, referenceCssHashes[template.manifest.id], `${template.manifest.id}: CSS de referência do commit main 626ba73`);
+    }
+  }
 
   const parityDocument = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "— Diálogo de prova" }] }] };
   const previewHtml = renderPublicationSection({ id: "chapter-1", type: "CHAPTER", title: "Capítulo", position: 0, content: parityDocument }, "tolerant");
@@ -97,6 +143,11 @@ async function testCatalog() {
     title: "Prova de paridade", author: "Autora", language: "pt-BR",
     sections: [{ id: "chapter", type: "CHAPTER", title: "Capítulo", position: 0, content: parityDocument }],
   });
+  const repeatedCompiledHtml = compileBookToHtml({
+    title: "Prova de paridade", author: "Autora", language: "pt-BR",
+    sections: [{ id: "chapter", type: "CHAPTER", title: "Capítulo", position: 0, content: parityDocument }],
+  });
+  assert.equal(compiledHtml, repeatedCompiledHtml, "HTML sem overrides deve permanecer idêntico entre execuções");
   const regressions: string[] = [];
   for (const { manifest: item, themeCss } of catalog) {
     if (!themeCss.includes(".book-publication")) regressions.push(`${item.id}: tema não seleciona a raiz do HTML compilado`);

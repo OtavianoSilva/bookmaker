@@ -11,6 +11,7 @@ import {
   claimNextExportJob, enqueueBookExport, enforceExportRetention, recoverAndRunExports,
   removeExportFileKeys, resolveStorageKey, transitionExportJob,
 } from "../src/server/exports/export-service";
+import { createResolvedBookDesign, resolvedDesignOptions } from "../src/server/books/resolved-design";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !new URL(databaseUrl).pathname.replace(/^\//, "").endsWith("_test")) {
@@ -109,7 +110,37 @@ try {
   }
   process.stdout.write(`✓ duas reivindicações concorrentes produzem um único job RUNNING (${JSON.stringify(claimDiagnostics.results)})\n`);
 
+  const v2CatalogDesign = await createResolvedBookDesign({ templateId: "classic-novel", formatId: "A5" });
+  const v2ThemeCss = `${v2CatalogDesign.themeCss}\n.book-publication[data-v2-queued-job=\"preserved\"] { --queued-v2-marker: preserved; }`;
+  await prisma.bookDesign.upsert({
+    where: { bookId },
+    create: {
+      bookId,
+      themeId: "classic-novel",
+      trimSize: "A5",
+      customOptions: resolvedDesignOptions({ ...v2CatalogDesign, schemaVersion: 3, themeCss: v2ThemeCss }, {}),
+    },
+    update: {
+      themeId: "classic-novel",
+      trimSize: "A5",
+      customOptions: {
+        schemaVersion: 2,
+        resolvedDesign: { ...v2CatalogDesign, schemaVersion: 2, themeCss: v2ThemeCss },
+      } as never,
+    },
+  });
+  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: "export-v2-compatibility-test" } });
   const created = await enqueueBookExport(bookId);
+  await prisma.exportJob.update({
+    where: { id: created.id },
+    data: { resolvedDesign: { ...v2CatalogDesign, schemaVersion: 2, themeCss: v2ThemeCss } },
+  });
+  const queuedV2 = await prisma.exportJob.findUniqueOrThrow({ where: { id: created.id }, select: { status: true, resolvedDesign: true } });
+  assert.equal(queuedV2.status, "QUEUED");
+  assert.equal((queuedV2.resolvedDesign as { schemaVersion?: number } | null)?.schemaVersion, 2);
+  assert.match(JSON.stringify(queuedV2.resolvedDesign), /queued-v2-marker/);
+  await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
+  await recoverAndRunExports();
   await prisma.book.update({ where: { id: bookId }, data: { title: "Título alterado depois da fila" } });
   await prisma.bookSection.update({ where: { id: bookId + "-chapter" }, data: {
     title: "Capítulo alterado depois da fila",

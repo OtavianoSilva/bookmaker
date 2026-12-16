@@ -96,6 +96,23 @@ As propostas abaixo não são Accepted e não autorizam implementação. Preserv
 
 **Conflito/ponto de atenção:** decisão 2 define precedência template < livro < seção, mas hoje só formato/margens/tipografia são aceitos e não há persistência/API/UI de ajuste de seção. A proposta amplia escopos sem invalidar aquela precedência; overrides por objeto são camada opcional a aprovar. Não representar boolean `false` como ausência de override.
 
+### P19. Diagramação totalmente editável pelo usuário — aprovada (2026-12-15)
+
+**Decisão:** todo controle viável da diagramação deve ser editável pelo usuário; valor definido pelo usuário prevalece sobre o valor herdado.
+
+- Precedência: template < livro < seção/capítulo < objeto editorial.
+- Ausência significa herdar; `false` e `0` são escolhas explícitas.
+- Troca de template/formato ou atualização de CSS de template não apaga nem sobrepõe escolhas do usuário. CSS do tema não vence override por especificidade ou ordem.
+- Mudança no livro não altera seção/capítulo que já tenha valor próprio na propriedade.
+- Se template/formato não suportar um valor, preservar o valor e avisar o usuário; nunca ajustar ou descartar silenciosamente.
+- Toda propriedade oferece Restaurar padrão por item e por nível.
+- Edição limitada a controles tipados/allowlists; sem CSS, HTML ou JavaScript livre.
+- Formato físico continua global no livro.
+- Fontes ficam restritas às famílias empacotadas nesta tarefa.
+- Aprova P4 e autoriza P5, condicionado ao spike da Fase D.
+
+P1–P3, P6, P7, P11–P13 continuam pendentes. P16 permanece pendente.
+
 ### P5. Page Masters e modelo de fólio — pendente
 
 **Proposta:** mestres declarativos para página comum, rosto, abertura de capítulo/parte, referências e anexos definem cabeçalhos/rodapés, visibilidade de fólio, continuidade, reinício permitido, margens/posições e sequência/quebra. Distinguir número impresso, contador lógico, reinício e página física ocupada.
@@ -238,8 +255,8 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 | P1 | PENDENTE — resposta do autor não fornecida | Separação e versionamento perfil/template em 8A | Não implementar; responder à pergunta 1 em “Perguntas para aprovação”. |
 | P2 | PENDENTE — resposta do autor não fornecida | Registry de objetos e extensão semântica em 8B | Manter allowlists atuais; responder à pergunta 2. |
 | P3 | PENDENTE — resposta do autor não fornecida | Matriz verificável de compatibilidade perfil/template | Não declarar capacidades não testadas; deliberar junto com P1. |
-| P4 | PENDENTE — resposta do autor não fornecida | Herança e overrides locais da diagramação | Manter o resolver atual; responder à pergunta 3. |
-| P5 | PENDENTE — resposta do autor não fornecida | Page Masters e semântica de fólio | Não ampliar regras estáticas; responder à pergunta 3. |
+| P4 | APROVADA (P19, 2026-12-15) | Herança e overrides locais da diagramação | Entregar por Fases A–C/E conforme inventário; manter precedência e herança. |
+| P5 | APROVADA COM CONDIÇÃO (P19, 2026-12-15) | Page Masters e semântica de fólio | Implementar somente após spike aprovado da Fase D. |
 | P6 | PENDENTE — resposta do autor não fornecida | Templates imutáveis/versionados e cópias do usuário | Não criar contrato de pacote; responder à pergunta 4. |
 | P7 | PENDENTE — resposta do autor não fornecida | Migração dos tipos editoriais para registry/perfil | Preservar leitura tolerante e não alterar escrita; responder à pergunta 5. |
 | P11 | PENDENTE | Autenticação, isolamento multiusuário e uso público | Manter uso local; exigir decisão e testes com identidades independentes antes de qualquer uso público. |

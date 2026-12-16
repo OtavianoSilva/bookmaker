@@ -37,7 +37,7 @@ export async function POST(_request: Request, { params }: Context) {
     return NextResponse.json(job, { status: 202 });
   } catch (error) {
     if (error instanceof ExportServiceError) {
-      const status = error.code === "BOOK_NOT_FOUND" ? 404 : error.code === "QUEUE_FULL" ? 429 : error.code === "INVALID_DOCUMENT" ? 422 : 500;
+      const status = error.code === "BOOK_NOT_FOUND" ? 404 : error.code === "QUEUE_FULL" ? 429 : ["INVALID_DOCUMENT", "INVALID_DESIGN"].includes(error.code) ? 422 : 500;
       return NextResponse.json({ error: status === 500 ? "Não foi possível solicitar a exportação." : error.message }, { status });
     }
     return NextResponse.json({ error: "Não foi possível solicitar a exportação." }, { status: 500 });

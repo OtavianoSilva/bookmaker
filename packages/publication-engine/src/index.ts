@@ -30,7 +30,7 @@ export const DesignAdjustmentSchema = z.object({
 }).strict();
 export type DesignAdjustment = z.infer<typeof DesignAdjustmentSchema>;
 
-export const ResolvedDesignSchema = z.object({
+export const ResolvedDesignV2Schema = z.object({
   schemaVersion: z.literal(2),
   templateId: TemplateIdSchema,
   formatId: BookFormatIdSchema,
@@ -46,7 +46,49 @@ export const ResolvedDesignSchema = z.object({
   const format = BOOK_FORMATS.find(({ id }) => id === design.formatId);
   if (!format || format.widthMm !== design.widthMm || format.heightMm !== design.heightMm) context.addIssue({ code: "custom", path: ["widthMm"], message: "As dimensões não correspondem ao formato." });
 });
+
+export const ResolvedDesignSchema = z.object({
+  schemaVersion: z.literal(3),
+  templateId: TemplateIdSchema,
+  formatId: BookFormatIdSchema,
+  widthMm: z.number().finite().positive(),
+  heightMm: z.number().finite().positive(),
+  marginsMm: PrintMarginsSchema,
+  typography: TypographySchema,
+  manifest: TemplateManifestSchema,
+  themeCss: z.string().min(1).max(200_000),
+}).strict().superRefine((design, context) => {
+  if (design.templateId !== design.manifest.id) context.addIssue({ code: "custom", path: ["manifest", "id"], message: "O manifesto não corresponde ao template resolvido." });
+  if (!design.manifest.supportedFormats.includes(design.formatId)) context.addIssue({ code: "custom", path: ["formatId"], message: "Formato incompatível com o template." });
+  const format = BOOK_FORMATS.find(({ id }) => id === design.formatId);
+  if (!format || format.widthMm !== design.widthMm || format.heightMm !== design.heightMm) context.addIssue({ code: "custom", path: ["widthMm"], message: "As dimensões não correspondem ao formato." });
+});
+export type ResolvedDesignV2 = z.infer<typeof ResolvedDesignV2Schema>;
 export type ResolvedDesign = z.infer<typeof ResolvedDesignSchema>;
+
+export function upgradeResolvedDesignV2(design: unknown): ResolvedDesign {
+  const parsed = ResolvedDesignV2Schema.safeParse(design);
+  if (!parsed.success) {
+    const details = parsed.error.issues.map(({ path, message }) => `${path.join(".") || "design"}: ${message}`).join("; ");
+    throw new Error(`O design resolvido v2 está corrompido: ${details}`);
+  }
+  return ResolvedDesignSchema.parse({ ...parsed.data, schemaVersion: 3 });
+}
+
+export function parseResolvedDesignCompatible(input: unknown): ResolvedDesign {
+  if (input && typeof input === "object" && !Array.isArray(input) && (input as Record<string, unknown>).schemaVersion === 2) {
+    return upgradeResolvedDesignV2(input);
+  }
+  if (input && typeof input === "object" && !Array.isArray(input) && (input as Record<string, unknown>).schemaVersion === 3) {
+    const parsed = ResolvedDesignSchema.safeParse(input);
+    if (!parsed.success) {
+      const details = parsed.error.issues.map(({ path, message }) => `${path.join(".") || "design"}: ${message}`).join("; ");
+      throw new Error(`O design resolvido v3 está corrompido: ${details}`);
+    }
+    return parsed.data;
+  }
+  throw new Error("O design resolvido precisa usar a versão v2 ou v3.");
+}
 
 const SectionSchema = BookSectionInputSchema.extend({
   id: z.string().trim().min(1).max(128),
@@ -118,7 +160,7 @@ export function resolveDesign(templateInput: TemplateDesign, bookAdjustmentsInpu
   if (!Object.hasOwn(BUNDLED_FONTS, typography.family.split(",", 1)[0]?.trim() ?? "")) throw new Error("A família tipográfica não tem fontes empacotadas para publicação.");
 
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     templateId: manifest.id,
     formatId,
     widthMm: format.widthMm,

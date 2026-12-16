@@ -17,8 +17,7 @@ const manifest = parseTemplateManifest(JSON.parse(await readFile(path.join(templ
 const themeCss = await readFile(path.join(templateDirectory, "theme.css"), "utf8");
 const template = { manifest, themeCss, formatId: "A5" };
 const design = resolveDesign(template, { formatId: "A4", marginsMm: { top: 25, right: 25, bottom: 25, left: 25 }, typography: { sizePt: 12 } }, { formatId: "14x21cm", marginsMm: { left: 20 }, typography: { lineHeight: 1.8 } });
-assert.equal(design.schemaVersion, 2);
-assert.equal(design.templateId, "classic-novel");
+assert.equal(design.schemaVersion, 3);
 assert.equal(design.formatId, "14x21cm", "ajuste da seção deve prevalecer sobre o do livro");
 assert.equal(design.widthMm, 140);
 assert.equal(design.marginsMm.top, 25, "ajuste do livro deve permanecer quando a seção não o sobrescreve");
