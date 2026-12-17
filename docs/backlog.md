@@ -17,6 +17,11 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 - **Descrição:** `assertNoRemoteImages` rejeita qualquer nó `image`, inclusive imagem local. O preview não tem fluxo de upload/armazenamento de mídia identificado. O MIME assume `font/woff2` para todo arquivo que não termine em `.html` ou `.css`. O modelo `Asset` existe, mas não representa por si só um fluxo de ingestão.
 - **Evidência:** `apps/web/src/server/previews/preview-service.ts:211,282-290`; `apps/web/prisma/schema.prisma:87-107`; estado do editor por URL em `README.md:87-97`.
 - **Risco:** livros com imagens não podem ser pré-visualizados e um recurso não suportado pode receber MIME incorreto.
+- **Divergência confirmada:** o editor aceita imagens HTTPS e a exportação as processa, mas a prévia as recusa. Nenhuma solução está aprovada ou implementada; retomar somente após decisão explícita do autor.
+- **Opções e riscos para decisão:**
+  1. Buscar/proxy no servidor durante a criação do pacote: pode oferecer limites e comportamento controlados, mas cria risco de SSRF por URLs, redirecionamentos e DNS rebinding; exige bloqueio de redes privadas, validação de cada destino, timeout e limites de bytes/tipos.
+  2. Carregar a URL HTTPS diretamente no Viewer: menor implementação no servidor, mas expõe requisições e IP do autor a terceiros, permite tracking e conteúdo mutável/indisponível, tornando a prévia não determinística.
+  3. Ingerir mídia em armazenamento local gerenciado: maior controle e determinismo, mas amplia o escopo para upload, validação, limites, persistência, limpeza e migração de dados.
 - **Critério de aceite:** definir política de imagens locais e seus limites de formato/tamanho/armazenamento; validar recursos durante a criação do pacote; substituir o fallback implícito por mapa explícito extensão→MIME, rejeitando extensões desconhecidas com erro claro. Testar imagem válida, inválida e ausente.
 - **Prioridade:** P1; não ampliar o escopo da 6C atual.
 

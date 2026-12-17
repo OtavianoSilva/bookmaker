@@ -111,8 +111,9 @@ async function main() {
   assert.equal(extractPreviewToken("https://evil.invalid/api/previews/abc/document/index.html"), null);
   assert.equal(
     buildViewerIframeUrl("http://127.0.0.1:4173", "http://127.0.0.1:3000", documentUrl),
-    `http://127.0.0.1:4173/#src=http://127.0.0.1:3000${documentUrl}&bookMode=false&renderAllPages=true&spread=false`,
+    `http://127.0.0.1:4173/#src=http://127.0.0.1:3000${documentUrl}&bookMode=false&renderAllPages=true&spread=false&zoom=1`,
   );
+  assert.ok(buildViewerIframeUrl("http://127.0.0.1:4173", "http://127.0.0.1:3000", documentUrl, 0.75).endsWith("&zoom=0.75"));
   assert.throws(() => buildViewerIframeUrl("http://127.0.0.1:3000", "http://127.0.0.1:3000", "/api/other/index.html"));
 
   const session = toPreviewSessionData({

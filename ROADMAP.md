@@ -4,11 +4,11 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**P0-3 — Etapa 7B: configurações gerais e overrides locais tipados.** Depende do resolver/schema v2 e da revisão visual da Etapa 6C; fazer 7A somente se 7B exigir. Começar por capitular, cabeçalho/fólio, alinhamento e espaçamento de títulos e quebras/aberturas. Testar resolver, persistência/API, UI e PDF real; sem CSS livre nem overrides arbitrários por nó.
+**Correções da prévia**, na branch `feat/preview-fixes`, antes da Fase B/Etapa 7B. Registrar evidências e a decisão pendente sobre imagens HTTPS em TD-02; não implementar suporte sem aprovação do autor. A 7B só começa após esta etapa.
 
 ## Fase A — inventário e compatibilidade
 
-**Estado: FEITO MAS NÃO VERIFICADO para o gate de estabilidade de fluxos desta revisão.** Inventário em `docs/design-options.md`; P19 registrada em `docs/decisions.md`; resolvedor v3, conversão explícita v2→v3, dados v1 pelo catálogo e erro claro para v2/v3 corrompidos implementados. Overrides são armazenados em chave própria separada do design resolvido e a API preserva a chave ao trocar template/formato. Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou uma vez em 16/12/2026 após corrigir o fixture do job v2. A tentativa de dez ciclos de `pnpm test:flows` parou no ciclo 1/10 por falha na asserção do marcador CSS do fixture; 0 ciclos completos passaram antes da falha. Não declarar o gate 10/10 verificado; TD-09 permanece no backlog. Vivliostyle spike passou em 12/12 PDFs e fidelidade passou nos dois pares executados. Não há migração de banco nesta fase.
+**Estado: FEITO MAS NÃO VERIFICADO para o gate de estabilidade de fluxos desta revisão.** Inventário em `docs/design-options.md`; P19 registrada em `docs/decisions.md`; resolvedor v3, conversão explícita v2→v3, dados v1 pelo catálogo e erro claro para v2/v3 corrompidos implementados. Overrides são armazenados em chave própria separada do design resolvido e a API preserva a chave ao trocar template/formato. PR #7 foi mesclado na `main` em `31538d1`. Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou uma vez em 16/12/2026 após corrigir o fixture do job v2. A tentativa de dez ciclos de `pnpm test:flows` parou no ciclo 1/10 por falha na asserção do marcador CSS do fixture; 0 ciclos completos passaram antes da falha. Não declarar o gate 10/10 verificado; TD-09 permanece no backlog. Vivliostyle spike passou em 12/12 PDFs e fidelidade passou nos dois pares executados. Não há migração de banco nesta fase.
 
 ## Estado por etapa
 
@@ -22,16 +22,26 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6C | Integrada na `main`; merge do PR #6 confirmado no commit `626ba73` | [Etapa 6C](#etapa-6c--preview-funcional) |
-| 7 | Próxima etapa: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
+| Correções da prévia | Verificadas localmente e com CI verde; PR #8 aguarda merge | PR #7 mesclado na `main` em `31538d1`; branch `feat/preview-fixes` |
+| 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 
+## Correções da prévia (antes da Fase B)
+
+**Estado: FEITO E VERIFICADO localmente e no CI; branch `feat/preview-fixes`, PR #8 ainda sem merge.** Base: PR #7 mesclado na `main` pelo commit `31538d1`.
+
+**Verificação local em 2026-12-17:** Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou; `pnpm test:flows` da raiz passou em 10/10 ciclos consecutivos (cada ciclo executa `pnpm check`). O E2E confirmou a página completa dentro do viewport do Viewer em 1280×900 e 1366×768; a asserção antiga, baseada apenas na altura do iframe, foi substituída por medição dos contêineres da página e do viewport. A falha original reproduzida media a página em 746,7×1056 px e o viewport em 1206×840 px. O Viewer agora recebe zoom numérico calculado pelo formato físico e espaço disponível e o recalcula ao redimensionar; `@vivliostyle/viewer` permanece intacto. O download E2E usa mouse com `scrollIntoViewIfNeeded()` seguido de `click()` e passou.
+
+Capturas finais do E2E: [1280×900](docs/evidence/preview-fixes/preview-viewer-1280x900.png) e [1366×768](docs/evidence/preview-fixes/preview-viewer-1366x768.png). Testes de banco usaram somente bancos `_test`; nenhuma migration, seed ou escrita foi executada no banco de desenvolvimento. CI do commit `fe02fc0` passou em 17/12/2026, run [50079389383](https://github.com/OtavianoSilva/bookmaker/actions/runs/50079389383). Imagens HTTPS continuam sem suporte na prévia e aguardam decisão do autor conforme TD-02.
+
 ## Fila priorizada
 
-1. **P0-3 — Etapa 7B:** configurações gerais e overrides locais tipados, conforme o escopo do próximo passo.
-2. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
-3. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
+1. **Correções da prévia:** concluir os ajustes antes da Fase B; suporte a imagens HTTPS permanece condicionado à aprovação da política em TD-02.
+2. **P0-3 — Etapa 7B:** configurações gerais e overrides locais tipados, conforme o escopo do próximo passo.
+3. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
+4. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
 
 ## Etapa 6C — Preview funcional
 

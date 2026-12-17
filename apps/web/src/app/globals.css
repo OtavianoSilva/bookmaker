@@ -167,7 +167,7 @@ h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
 .preview-state-panel p { margin: 0; }
 .preview-stage { position: relative; min-width: 0; min-height: 580px; margin-top: 16px; background: #e9e7df; border: 1px solid var(--line); }
 .preview-viewer-guidance { margin: 0; padding: 9px 13px; color: var(--muted); background: #faf9f5; border-bottom: 1px solid var(--line); font-size: 11px; }
-.preview-viewer-frame { display: block; width: 100%; height: min(76vh, 960px); min-height: 540px; border: 0; background: #fffefa; }
+.preview-viewer-frame { display: block; width: 100%; height: min(100vh, 960px); min-height: 540px; border: 0; background: #fffefa; }
 .preview-viewer-overlay { position: absolute; z-index: 1; inset: 42px 0 0; display: grid; place-items: center; color: var(--muted); background: #fffefaed; font-size: 13px; }
 .preview-viewer-frame[hidden] { display: none; }
 @media (max-width: 850px) {
