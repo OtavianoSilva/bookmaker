@@ -22,7 +22,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6C | Integrada na `main`; merge do PR #6 confirmado no commit `626ba73` | [Etapa 6C](#etapa-6c--preview-funcional) |
-| Correções da prévia | Verificadas localmente; PR #8 aguarda CI e merge | PR #7 mesclado na `main` em `31538d1`; branch `feat/preview-fixes` |
+| Correções da prévia | Verificadas localmente e com CI verde; PR #8 aguarda merge | PR #7 mesclado na `main` em `31538d1`; branch `feat/preview-fixes` |
 | 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
@@ -30,11 +30,11 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Correções da prévia (antes da Fase B)
 
-**Estado: FEITO E VERIFICADO localmente; branch `feat/preview-fixes`, PR #8 ainda sem merge e aguardando CI remoto.** Base: PR #7 mesclado na `main` pelo commit `31538d1`.
+**Estado: FEITO E VERIFICADO localmente e no CI; branch `feat/preview-fixes`, PR #8 ainda sem merge.** Base: PR #7 mesclado na `main` pelo commit `31538d1`.
 
 **Verificação local em 2026-12-17:** Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou; `pnpm test:flows` da raiz passou em 10/10 ciclos consecutivos (cada ciclo executa `pnpm check`). O E2E confirmou a página completa dentro do viewport do Viewer em 1280×900 e 1366×768; a asserção antiga, baseada apenas na altura do iframe, foi substituída por medição dos contêineres da página e do viewport. A falha original reproduzida media a página em 746,7×1056 px e o viewport em 1206×840 px. O Viewer agora recebe zoom numérico calculado pelo formato físico e espaço disponível e o recalcula ao redimensionar; `@vivliostyle/viewer` permanece intacto. O download E2E usa mouse com `scrollIntoViewIfNeeded()` seguido de `click()` e passou.
 
-Capturas finais do E2E: [1280×900](docs/evidence/preview-fixes/preview-viewer-1280x900.png) e [1366×768](docs/evidence/preview-fixes/preview-viewer-1366x768.png). Testes de banco usaram somente bancos `_test`; nenhuma migration, seed ou escrita foi executada no banco de desenvolvimento. O CI remoto ainda precisa ser consultado após o push. Imagens HTTPS continuam sem suporte na prévia e aguardam decisão do autor conforme TD-02.
+Capturas finais do E2E: [1280×900](docs/evidence/preview-fixes/preview-viewer-1280x900.png) e [1366×768](docs/evidence/preview-fixes/preview-viewer-1366x768.png). Testes de banco usaram somente bancos `_test`; nenhuma migration, seed ou escrita foi executada no banco de desenvolvimento. CI do commit `fe02fc0` passou em 17/12/2026, run [50079389383](https://github.com/OtavianoSilva/bookmaker/actions/runs/50079389383). Imagens HTTPS continuam sem suporte na prévia e aguardam decisão do autor conforme TD-02.
 
 ## Fila priorizada
 
