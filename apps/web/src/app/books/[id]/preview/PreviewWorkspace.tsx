@@ -22,6 +22,8 @@ type Props = {
     sectionCount: number;
     templateName: string;
     formatLabel: string;
+    formatWidthMm: number;
+    formatHeightMm: number;
   };
   viewerOrigin: string;
 };
@@ -45,6 +47,8 @@ export function PreviewWorkspace({ book, viewerOrigin }: Props) {
   const [renewing, setRenewing] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [viewerReload, setViewerReload] = useState(0);
+  const [viewerZoom, setViewerZoom] = useState(1);
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
 
   const sessionRef = useRef<PreviewSessionData | null>(null);
   const exitRevocationTokenRef = useRef<string | null>(null);
@@ -53,8 +57,36 @@ export function PreviewWorkspace({ book, viewerOrigin }: Props) {
 
   const viewerUrl = useMemo(() => {
     if (!session || typeof window === "undefined") return "";
-    return buildViewerIframeUrl(viewerOrigin, window.location.origin, session.documentUrl);
-  }, [session, viewerOrigin]);
+    return buildViewerIframeUrl(viewerOrigin, window.location.origin, session.documentUrl, viewerZoom);
+  }, [session, viewerOrigin, viewerZoom]);
+
+  useEffect(() => {
+    const updateViewerZoom = () => {
+      const stage = previewStageRef.current;
+      if (!stage || stage.clientWidth === 0) return;
+      const compact = window.matchMedia("(max-width: 520px)").matches;
+      const frameHeight = compact
+        ? Math.max(390, window.innerHeight * 0.68)
+        : Math.max(540, Math.min(window.innerHeight, 960));
+      const pageWidth = book.formatWidthMm * 96 / 25.4;
+      const pageHeight = book.formatHeightMm * 96 / 25.4;
+      const availableWidth = stage.clientWidth - 2;
+      const availableHeight = frameHeight - 60;
+      const zoom = Math.min(1, availableWidth / pageWidth, availableHeight / pageHeight);
+      const safeZoom = Math.floor(zoom * 1000) / 1000;
+      setViewerZoom((current) => Math.abs(current - safeZoom) < 0.005 ? current : safeZoom);
+    };
+    const stage = previewStageRef.current;
+    if (!stage) return;
+    const observer = new ResizeObserver(updateViewerZoom);
+    observer.observe(stage);
+    window.addEventListener("resize", updateViewerZoom);
+    updateViewerZoom();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateViewerZoom);
+    };
+  }, [book.formatHeightMm, book.formatWidthMm, lifecycle]);
 
   useEffect(() => {
     if (cleanupTimeoutRef.current !== null) {
@@ -414,7 +446,7 @@ export function PreviewWorkspace({ book, viewerOrigin }: Props) {
     )}
 
     {lifecycle === "active" && session && viewerUrl && (
-      <div className="preview-stage">
+      <div className="preview-stage" ref={previewStageRef}>
         <p className="preview-viewer-guidance" role="note" data-testid="preview-viewer-guidance">
           Navegue pelas páginas com os controles nativos do Viewer. O estado de carregamento e as mensagens internas do documento são responsabilidade dele.
         </p>

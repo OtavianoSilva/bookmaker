@@ -68,6 +68,8 @@ export default async function BookPage({
           sectionCount: book.sections.length,
           templateName: templates.find(({ manifest }) => manifest.id === design.templateId)?.manifest.name ?? design.templateId,
           formatLabel: BOOK_FORMATS.find((item) => item.id === design.formatId)?.label ?? design.formatId,
+          formatWidthMm: BOOK_FORMATS.find((item) => item.id === design.formatId)?.widthMm ?? 210,
+          formatHeightMm: BOOK_FORMATS.find((item) => item.id === design.formatId)?.heightMm ?? 297,
         }}
         viewerOrigin={viewerOrigin}
       />

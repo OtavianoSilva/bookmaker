@@ -79,7 +79,7 @@ export function extractPreviewToken(documentUrl: string): string | null {
   return match?.[1] ?? null;
 }
 
-export function buildViewerIframeUrl(viewerOrigin: string, appOrigin: string, documentUrl: string): string {
+export function buildViewerIframeUrl(viewerOrigin: string, appOrigin: string, documentUrl: string, zoom = 1): string {
   const token = extractPreviewToken(documentUrl);
   if (!token) throw new Error("URL de documento de prévia inválida.");
   const normalizedViewerOrigin = new URL(viewerOrigin).origin;
@@ -88,7 +88,7 @@ export function buildViewerIframeUrl(viewerOrigin: string, appOrigin: string, do
   if (absoluteDocumentUrl.origin !== normalizedAppOrigin || extractPreviewToken(absoluteDocumentUrl.pathname) !== token) {
     throw new Error("URL de documento de prévia inválida.");
   }
-  return `${normalizedViewerOrigin}/#src=${absoluteDocumentUrl.href}&bookMode=false&renderAllPages=true&spread=false`;
+  return `${normalizedViewerOrigin}/#src=${absoluteDocumentUrl.href}&bookMode=false&renderAllPages=true&spread=false&zoom=${zoom}`;
 }
 
 export function toPreviewSessionData(payload: PreviewCreatedResponse | PreviewRenewedResponse): PreviewSessionData | null {

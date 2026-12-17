@@ -373,11 +373,55 @@ try {
   assert.equal(await previewPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "a aba Prévia não deve alargar o viewport móvel");
   const mobileStage = await previewPage.getByTestId("preview-iframe").boundingBox();
   assert.ok(mobileStage && mobileStage.x >= 0 && mobileStage.x + mobileStage.width <= 390, "iframe do Viewer deve caber no viewport móvel");
+  const mobileViewerUrl = await previewPage.getByTestId("preview-iframe").getAttribute("src");
   await previewPage.setViewportSize({ width: 1280, height: 900 });
-  const desktopFrame = await previewPage.getByTestId("preview-iframe").boundingBox();
-  assert.ok(desktopFrame && desktopFrame.height >= 899, `Viewer deve ter altura suficiente para uma página inteira em 1280x900: ${JSON.stringify(desktopFrame)}`);
+  await previewPage.waitForFunction((previousUrl) =>
+    document.querySelector<HTMLIFrameElement>('[data-testid="preview-iframe"]')?.src !== previousUrl, mobileViewerUrl);
+  const desktopViewer = previewPage.frameLocator('[data-testid="preview-iframe"]');
+  await desktopViewer.locator("#vivliostyle-page-slider").waitFor({ timeout: 30_000 });
+  const readDesktopGeometry = () => desktopViewer.locator("#vivliostyle-viewer-viewport").evaluate((viewport) => {
+    const viewportRect = viewport.getBoundingClientRect();
+    const pages = Array.from(document.querySelectorAll("[data-vivliostyle-page-container]"), (page) => {
+      const rect = page.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    }).filter((page) => page.width > 0 && page.height > 0);
+    return { viewport: { y: viewportRect.y, height: viewportRect.height }, pages };
+  });
+  let desktopGeometry = await readDesktopGeometry();
+  for (let attempt = 0; attempt < 120 && desktopGeometry.pages.length === 0; attempt++) {
+    await previewPage.waitForTimeout(100);
+    desktopGeometry = await readDesktopGeometry();
+  }
+  await desktopViewer.locator("#vivliostyle-loading-overlay").waitFor({ state: "hidden", timeout: 30_000 });
+  assert.ok(desktopGeometry.pages.some((page) => page.y >= desktopGeometry.viewport.y
+    && page.y + page.height <= desktopGeometry.viewport.y + desktopGeometry.viewport.height),
+  `página inteira deve caber na área visível do Viewer em 1280x900: ${JSON.stringify(desktopGeometry)}`);
+  const desktopViewerUrl = await previewPage.getByTestId("preview-iframe").getAttribute("src");
   await previewPage.getByTestId("preview-iframe").screenshot({ path: path.join(screenshotDirectory, "preview-viewer-1280x900.png") });
-  passed("Viewer mostra uma página inteira em 1280x900 e permanece contido no viewport móvel");
+  await previewPage.setViewportSize({ width: 1366, height: 768 });
+  await previewPage.waitForFunction((previousUrl) =>
+    document.querySelector<HTMLIFrameElement>('[data-testid="preview-iframe"]')?.src !== previousUrl, desktopViewerUrl);
+  const compactViewer = previewPage.frameLocator('[data-testid="preview-iframe"]');
+  await compactViewer.locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });
+  const readCompactGeometry = () => compactViewer.locator("#vivliostyle-viewer-viewport").evaluate((viewport) => {
+    const viewportRect = viewport.getBoundingClientRect();
+    const pages = Array.from(document.querySelectorAll("[data-vivliostyle-page-container]"), (page) => {
+      const rect = page.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    }).filter((page) => page.width > 0 && page.height > 0);
+    return { viewport: { y: viewportRect.y, height: viewportRect.height }, pages };
+  });
+  let compactGeometry = await readCompactGeometry();
+  for (let attempt = 0; attempt < 120 && compactGeometry.pages.length === 0; attempt++) {
+    await previewPage.waitForTimeout(100);
+    compactGeometry = await readCompactGeometry();
+  }
+  await compactViewer.locator("#vivliostyle-loading-overlay").waitFor({ state: "hidden", timeout: 30_000 });
+  assert.ok(compactGeometry.pages.some((page) => page.y >= compactGeometry.viewport.y
+    && page.y + page.height <= compactGeometry.viewport.y + compactGeometry.viewport.height),
+  `página inteira deve caber na área visível do Viewer em 1366x768: ${JSON.stringify(compactGeometry)}`);
+  await previewPage.getByTestId("preview-iframe").screenshot({ path: path.join(screenshotDirectory, "preview-viewer-1366x768.png") });
+  passed("Viewer mostra uma página inteira em 1280x900 e 1366x768 e permanece contido no viewport móvel");
 
   const renewPreviewWait = previewPage.waitForResponse((response) =>
     response.url().endsWith(`/api/previews/${initialToken}/renew`) && response.request().method() === "POST");
@@ -515,7 +559,8 @@ try {
   await designPage.getByTestId("export-status").filter({ hasText: "Concluída" }).waitFor({ timeout: 180_000 });
   const downloadLink = designPage.getByTestId("export-download").first();
   const downloadWait = designPage.waitForEvent("download");
-  await downloadLink.press("Enter");
+  await downloadLink.scrollIntoViewIfNeeded();
+  await downloadLink.click();
   const download = await downloadWait;
   assert.equal(download.suggestedFilename(), "Fluxo-revisado.pdf");
   const downloadStream = await download.createReadStream();
