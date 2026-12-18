@@ -65,7 +65,7 @@ Overrides ancorados em `.book-publication`, sem `!important`, preservando classe
 
 **Execuções:** `pnpm --filter @bookmaker/publication-engine exec tsx scripts/test-book-typography-computed.ts` falhou antes da correção e passou depois; `pnpm --filter @bookmaker/publication-engine test:fidelity` passou com `classic-novel/A4` usando os cinco overrides (Viewer/PDF 6/6 páginas, geometria 0,5 mm, conteúdo/ordem aprovados); diferenças raster ficaram na faixa diagnóstica `antialiasing-e-rasterizacao`. O harness não mede indentação/espaçamento isoladamente no PDF. `pnpm test:publication-spike` passou 12/12 PDFs sem override, pois o script não oferece gancho para overrides. `pnpm check` falhou primeiro no typecheck, depois no E2E por asserções antigas de `!important`; após corrigir o filtro de valores `null` e fortalecer o E2E com computed styles, passou integralmente. `git diff --check` passou. Node `v24.24.0`, pnpm `9.15.9`; nenhuma escrita no banco de desenvolvimento.
 
-**Commits:** preencher com os SHAs após commit. **CI:** não consultado; `gh` indisponível e a API pública encerrou a conexão.
+**Commits:** registros/plano `0d1033b`, `1f1a185`; correção `f977d97`. **CI:** não consultado; `gh` indisponível e a API pública encerrou a conexão.
 
 Capturas da interface: [1280×900](docs/evidence/phase-b1/publication-designer-1280x900.png) e [1366×768](docs/evidence/phase-b1/publication-designer-1366x768.png).
 
