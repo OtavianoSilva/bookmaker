@@ -132,6 +132,15 @@ h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
 .template-summary span { color: var(--muted); font-size: 10px; }
 .publication-controls > .muted { margin: 0; font-size: 11px; line-height: 1.5; }
 .publication-controls .form-message { margin: 2px 0 0; font-size: 12px; }
+.design-text-controls { display: grid; gap: 12px; margin: 10px 0; padding: 14px; border: 1px solid var(--line); }
+.design-text-controls legend { padding: 0 5px; font-size: 12px; font-weight: 700; }
+.design-option-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 10px; }
+.design-option-row > label { margin: 0; }
+.design-option-row > select, .design-option-row > input:not([type="color"]) { grid-column: 1 / -1; width: 100%; min-height: 34px; padding: 0 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); }
+.design-option-row > input[type="color"] { width: 48px; height: 34px; padding: 2px; background: var(--surface); border: 1px solid var(--line); }
+.design-option-row > .muted { grid-column: 1; font-size: 10px; }
+.design-option-row > button { grid-column: 2; grid-row: 3; justify-self: end; margin: 0; font-size: 10px; }
+.design-text-controls > .secondary-button { justify-self: start; }
 .publication-preview-panel { min-width: 0; padding: 18px; background: var(--surface); border: 1px solid var(--line); }
 .publication-preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 12px; }
 .publication-preview-heading span { color: var(--muted); font-size: 11px; }

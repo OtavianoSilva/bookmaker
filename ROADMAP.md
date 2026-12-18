@@ -4,7 +4,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**Correções da prévia**, na branch `feat/preview-fixes`, antes da Fase B/Etapa 7B. Registrar evidências e a decisão pendente sobre imagens HTTPS em TD-02; não implementar suporte sem aprovação do autor. A 7B só começa após esta etapa.
+**PR da Fase B1 — overrides do texto no nível do livro**, em `feat/book-design-text-b1`, baseada na `main` após o merge do PR #8 (`69fdcce`). A verificação local passou; abrir o PR para CI/revisão. Hifenização permanece fora até spike de suporte. B2 (títulos e elementos) e B3 (margens) serão PRs separados.
 
 ## Fase A — inventário e compatibilidade
 
@@ -22,7 +22,10 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6C | Integrada na `main`; merge do PR #6 confirmado no commit `626ba73` | [Etapa 6C](#etapa-6c--preview-funcional) |
-| Correções da prévia | Verificadas localmente e com CI verde; PR #8 aguarda merge | PR #7 mesclado na `main` em `31538d1`; branch `feat/preview-fixes` |
+| Correções da prévia | Integradas na `main` pelo PR #8 em 17/12/2026 | Merge `69fdcce`; evidência local e CI do commit `fe02fc0` registrada abaixo |
+| Fase B1 — texto no nível do livro | Implementada e verificada localmente em 18/12/2026; CI do PR pendente | Branch `feat/book-design-text-b1`; base `69fdcce` |
+| Fase B2 — títulos e elementos | Planejada; PR separado | Após B1 |
+| Fase B3 — margens | Planejada; PR separado | Após B2 |
 | 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
@@ -30,7 +33,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Correções da prévia (antes da Fase B)
 
-**Estado: FEITO E VERIFICADO localmente e no CI; branch `feat/preview-fixes`, PR #8 ainda sem merge.** Base: PR #7 mesclado na `main` pelo commit `31538d1`.
+**Estado: FEITO E VERIFICADO localmente e no CI; PR #8 integrado na `main` pelo merge `69fdcce`.** Base do PR: PR #7 mesclado na `main` pelo commit `31538d1`.
 
 **Verificação local em 2026-12-17:** Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou; `pnpm test:flows` da raiz passou em 10/10 ciclos consecutivos (cada ciclo executa `pnpm check`). O E2E confirmou a página completa dentro do viewport do Viewer em 1280×900 e 1366×768; a asserção antiga, baseada apenas na altura do iframe, foi substituída por medição dos contêineres da página e do viewport. A falha original reproduzida media a página em 746,7×1056 px e o viewport em 1206×840 px. O Viewer agora recebe zoom numérico calculado pelo formato físico e espaço disponível e o recalcula ao redimensionar; `@vivliostyle/viewer` permanece intacto. O download E2E usa mouse com `scrollIntoViewIfNeeded()` seguido de `click()` e passou.
 
@@ -38,10 +41,24 @@ Capturas finais do E2E: [1280×900](docs/evidence/preview-fixes/preview-viewer-1
 
 ## Fila priorizada
 
-1. **Correções da prévia:** concluir os ajustes antes da Fase B; suporte a imagens HTTPS permanece condicionado à aprovação da política em TD-02.
-2. **P0-3 — Etapa 7B:** configurações gerais e overrides locais tipados, conforme o escopo do próximo passo.
+1. **Fase B1:** revisar o PR e aguardar CI; capturas e resultados locais estão registrados abaixo.
+2. **Fase B2/B3:** títulos e elementos; depois margens, em PRs distintos.
 3. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
 4. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
+
+## Fase B1 — texto no nível do livro
+
+**Estado: FEITO E VERIFICADO localmente em 18/12/2026; PR/CI pendentes.** Base `origin/main` no merge do PR #8 (`69fdcce`). Node.js `v24.24.0`, pnpm `9.15.9`.
+
+- O resolvedor puro aplica template → livro. Os overrides tipográficos são estritos e limitados a famílias empacotadas, faixas numéricas e cores hexadecimais; trocar template/formato preserva escolhas. O storage mantém as outras camadas reservadas na Fase A.
+- A API lê e grava seleção e overrides na mesma transação; campo omitido preserva, `null` restaura uma propriedade e `overrides: {}` restaura todas as escolhas do livro. A UI mostra herança/override e restauração por propriedade e total.
+- A prévia de página reflete alterações não salvas. A aba Prévia paginada usa o design persistido. Preview e PDF empacotam a fonte selecionada.
+- Hifenização não entrou: o suporte do Vivliostyle e a política por idioma não foram confirmados; requer spike. Títulos/elementos (B2) e margens (B3) não foram iniciados.
+- Sem overrides, os hashes CSS dos três templates permaneceram idênticos. Os testes novos falharam contra a engine de `origin/main` por ausência do resolvedor B1 e passaram com a implementação.
+
+Verificações locais: `pnpm check` passou em 10/10 ciclos consecutivos; `pnpm test:publication-spike` validou 12/12 PDFs reais; `pnpm --filter @bookmaker/publication-engine test:fidelity` passou para `classic-novel/A4` e `classic-horror/A5`. CI desta branch ainda não foi consultado. Testes de banco usaram somente bancos `_test`; nenhuma escrita foi feita no banco de desenvolvimento.
+
+Capturas da interface: [1280×900](docs/evidence/phase-b1/publication-designer-1280x900.png) e [1366×768](docs/evidence/phase-b1/publication-designer-1366x768.png).
 
 ## Etapa 6C — Preview funcional
 

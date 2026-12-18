@@ -7,7 +7,12 @@
     "family": "Lora, serif",
     "sizePt": 11,
     "lineHeight": 1.55,
-    "alignment": "justify"
+    "alignment": "justify",
+    "indentEm": 1.25,
+    "paragraphSpacingEm": 0.45,
+    "widows": 2,
+    "orphans": 2,
+    "color": "#28231e"
   },
   "defaultMarginsMm": {
     "A4": { "top": 24, "right": 22, "bottom": 24, "left": 27 },

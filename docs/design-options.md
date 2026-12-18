@@ -24,6 +24,8 @@ Versões conferidas: Vivliostyle CLI `11.6.0` e Vivliostyle Viewer `2.47.0`. Est
 | Órfãs | inteiro 1–3 | T/L/S | 2 fixo | CSS `orphans: 2` confirmado no publication engine | B/C | |
 | Cor do corpo | cor hexadecimal segura | T/L/S/O | #28231e; #2c2224; #263039 | Confirmado no tema | B/C/E | Tema já fornece cor; controle limitado a paleta/cor hexadecimal |
 
+Na B1, hifenização fica explicitamente excluída: suporte do Vivliostyle e política de idioma não foram confirmados; requer spike antes de oferecer controle. As demais propriedades acima entram na B1 em nível de livro. Títulos/elementos e margens ficam para B2 e B3, respectivamente, em PRs separados.
+
 ## Títulos
 
 | Propriedade | Tipo e faixa | Níveis | Atual por template | Vivliostyle / Viewer | Fase | Observação |

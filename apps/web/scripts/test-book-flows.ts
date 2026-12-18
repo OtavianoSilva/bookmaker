@@ -14,6 +14,7 @@ import { validatePdfBuffer } from "../../../packages/publication-engine/scripts/
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const screenshotDirectory = path.resolve(appDirectory, "../..", "artifacts", "preview-fixes");
+const designEvidenceDirectory = path.resolve(appDirectory, "../..", "docs", "evidence", "phase-b1");
 process.env.BOOKMAKER_AUTO_SNAPSHOT_RETENTION = "50";
 
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL não está definida no .env raiz.");
@@ -98,9 +99,9 @@ try {
   const library = await jsonRequest<Array<{ id: string }>>("/api/books");
   assert.equal(library.response.status, 200);
   assert.ok(library.data.some((book) => book.id === "bookmaker-demo-book"), "seed deve aparecer na biblioteca");
-  const demoDesign = await jsonRequest<{ templateId: string; formatId: string }>("/api/books/bookmaker-demo-book/design");
+  const demoDesign = await jsonRequest<{ templateId: string; formatId: string; overrides: unknown }>("/api/books/bookmaker-demo-book/design");
   assert.equal(demoDesign.response.status, 200);
-  assert.deepEqual(demoDesign.data, { templateId: "classic-novel", formatId: "A5" }, "seed deve manter design padrao suportado");
+  assert.deepEqual(demoDesign.data, { templateId: "classic-novel", formatId: "A5", overrides: {} }, "seed deve manter design padrao suportado");
   passed("biblioteca lista os livros da seed");
 
   const invalidBook = await jsonRequest("/api/books", "POST", { title: "", author: "" });
@@ -126,12 +127,12 @@ try {
   assert.ok(detail.data.design, "livro novo deve ter configurações editoriais padrão");
   passed("reabertura recupera os dados persistidos");
 
-  const defaultDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
+  const defaultDesign = await jsonRequest<{ templateId: string; formatId: string; overrides: unknown }>(`/api/books/${createdBookId}/design`);
   assert.equal(defaultDesign.response.status, 200);
-  assert.deepEqual(defaultDesign.data, { templateId: "classic-novel", formatId: "A5" });
-  const savedDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`, "PUT", { templateId: "modern-novel", formatId: "14x21cm" });
+  assert.deepEqual(defaultDesign.data, { templateId: "classic-novel", formatId: "A5", overrides: {} });
+  const savedDesign = await jsonRequest<{ templateId: string; formatId: string; overrides: unknown }>(`/api/books/${createdBookId}/design`, "PUT", { templateId: "modern-novel", formatId: "14x21cm" });
   assert.equal(savedDesign.response.status, 200);
-  assert.deepEqual(savedDesign.data, { templateId: "modern-novel", formatId: "14x21cm" });
+  assert.deepEqual(savedDesign.data, { templateId: "modern-novel", formatId: "14x21cm", overrides: {} });
   const storedResolvedDesign = await prisma.bookDesign.findUnique({ where: { bookId: createdBookId }, select: { customOptions: true } });
   const storedDesignOptions = storedResolvedDesign?.customOptions as { schemaVersion?: number; resolvedDesign?: { templateId?: string; formatId?: string; schemaVersion?: number; widthMm?: number; themeCss?: string } } | undefined;
   assert.equal(storedDesignOptions?.schemaVersion, 3);
@@ -140,8 +141,20 @@ try {
   assert.equal(storedDesignOptions?.resolvedDesign?.formatId, "14x21cm");
   assert.equal(storedDesignOptions?.resolvedDesign?.widthMm, 140);
   assert.ok(storedDesignOptions?.resolvedDesign?.themeCss?.includes(".book-publication"), "o livro deve guardar uma cópia do CSS e das definições do template");
-  const rereadDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
-  assert.deepEqual(rereadDesign.data, savedDesign.data, "template e formato escolhidos devem persistir na API");
+  const overrideSave = await jsonRequest<{ overrides: { typography: { family?: string; indentEm?: number; color?: string } } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { family: "Montserrat", indentEm: 0, color: "#123456" } } });
+  assert.equal(overrideSave.response.status, 200);
+  const templateSwap = await jsonRequest<{ templateId: string; overrides: { typography: { family?: string; indentEm?: number; color?: string } } }>(`/api/books/${createdBookId}/design`, "PUT", { templateId: "classic-horror" });
+  assert.equal(templateSwap.response.status, 200);
+  assert.equal(templateSwap.data.templateId, "classic-horror");
+  assert.deepEqual(templateSwap.data.overrides, { typography: { family: "Montserrat", indentEm: 0, color: "#123456" } }, "trocar o template deve preservar os overrides do livro");
+  const partialOverride = await jsonRequest<{ overrides: { typography: { family?: string; sizePt?: number; indentEm?: number; color?: string } } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { sizePt: 15 } } });
+  assert.deepEqual(partialOverride.data.overrides.typography, { family: "Montserrat", sizePt: 15, indentEm: 0, color: "#123456" }, "campo omitido deve preservar a escolha anterior");
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { extra: true } } })).response.status, 400, "chaves de override desconhecidas devem ser rejeitadas");
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { family: "Georgia" } } })).response.status, 400, "família fora da lista deve ser rejeitada");
+  const restoredOverrides = await jsonRequest<{ overrides: unknown }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: {} });
+  assert.deepEqual(restoredOverrides.data.overrides, {}, "objeto vazio deve restaurar todos os valores herdados");
+  const rereadDesign = await jsonRequest<{ templateId: string; formatId: string; overrides: unknown }>(`/api/books/${createdBookId}/design`);
+  assert.deepEqual(rereadDesign.data, { templateId: "classic-horror", formatId: "14x21cm", overrides: {} }, "template e formato escolhidos devem persistir na API");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { templateId: "unknown-template", formatId: "A5" })).response.status, 400);
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { templateId: "classic-novel", formatId: "A3" })).response.status, 400);
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { templateId: "classic-novel;body{color:red}", formatId: "A5" })).response.status, 400);
@@ -151,9 +164,9 @@ try {
   assert.ok(testOwner);
   const oldBookWithoutDesign = await prisma.book.create({ data: { ownerId: testOwner.ownerId, title: "Livro legado sem design", author: "Teste de upgrade" } });
   try {
-    const oldBookDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${oldBookWithoutDesign.id}/design`);
+  const oldBookDesign = await jsonRequest<{ templateId: string; formatId: string; overrides: unknown }>(`/api/books/${oldBookWithoutDesign.id}/design`);
     assert.equal(oldBookDesign.response.status, 200);
-    assert.deepEqual(oldBookDesign.data, { templateId: "classic-novel", formatId: "A5" });
+    assert.deepEqual(oldBookDesign.data, { templateId: "classic-novel", formatId: "A5", overrides: {} });
     assert.equal(await prisma.bookDesign.findUnique({ where: { bookId: oldBookWithoutDesign.id } }), null);
     const upgradedDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${oldBookWithoutDesign.id}/design`, "PUT", { templateId: "classic-horror", formatId: "16x23cm" });
     assert.equal(upgradedDesign.response.status, 200);
@@ -243,12 +256,52 @@ try {
   assert.equal(await preview.getAttribute("data-width-mm"), "140");
   await designPage.locator("#format-selection").selectOption("A4");
   await designPage.waitForFunction(() => document.querySelector('[data-testid="publication-preview"]')?.getAttribute("data-width-mm") === "210");
+  await designPage.getByTestId("design-family").selectOption("Lora");
+  await designPage.getByTestId("design-size-pt").fill("13");
+  await designPage.getByTestId("design-line-height").fill("1.8");
+  await designPage.getByTestId("design-alignment").selectOption("justify");
+  await designPage.getByTestId("design-indent-em").fill("0.5");
+  await designPage.getByTestId("design-paragraph-spacing-em").fill("0.25");
+  await designPage.getByTestId("design-widows").fill("3");
+  await designPage.getByTestId("design-orphans").fill("1");
+  await designPage.getByTestId("design-text-color").fill("#123456");
+  const editedPreviewHtml = await designPage.locator('[data-testid="publication-preview"] iframe').getAttribute("srcdoc");
+  assert.match(editedPreviewHtml ?? "", /font-family: 'Lora' !important/);
+  assert.match(editedPreviewHtml ?? "", /--book-font-size: 13pt/);
+  assert.match(editedPreviewHtml ?? "", /line-height: 1\.8 !important/);
+  assert.match(editedPreviewHtml ?? "", /text-indent: 0\.5em !important/);
+  assert.match(editedPreviewHtml ?? "", /margin-bottom: 0\.25em !important/);
+  assert.match(editedPreviewHtml ?? "", /widows: 3 !important/);
+  assert.match(editedPreviewHtml ?? "", /orphans: 1 !important/);
+  assert.match(editedPreviewHtml ?? "", /color: #123456 !important/);
+  assert.match(editedPreviewHtml ?? "", /fonts\/lora\//, "prévia deve solicitar os assets da família escolhida");
+  await designPage.getByTestId("restore-design-option-indent").click();
+  assert.equal(await designPage.getByTestId("design-option-state-indent").innerText(), "Herdado: 1.15 em");
+  await designPage.getByTestId("restore-all-design-overrides").click();
+  assert.equal(await designPage.getByTestId("design-option-state-family").innerText(), "Herdado: Cormorant Garamond, serif");
+  await designPage.getByTestId("design-family").selectOption("Lora");
+  await designPage.getByTestId("design-size-pt").fill("13");
+  await designPage.getByTestId("design-line-height").fill("1.8");
+  await designPage.getByTestId("design-alignment").selectOption("justify");
+  await designPage.getByTestId("design-indent-em").fill("0.5");
+  await designPage.getByTestId("design-paragraph-spacing-em").fill("0.25");
+  await designPage.getByTestId("design-widows").fill("3");
+  await designPage.getByTestId("design-orphans").fill("1");
+  await designPage.getByTestId("design-text-color").fill("#123456");
   assert.deepEqual(hydrationErrors, [], `a renderização inicial não deve gerar erros de hidratação: ${hydrationErrors.join(" | ")}`);
   await mkdir(screenshotDirectory, { recursive: true });
-  await designPage.screenshot({ path: path.join(screenshotDirectory, "publication-designer-1280x900.png"), fullPage: true });
+  await mkdir(designEvidenceDirectory, { recursive: true });
+  await designPage.screenshot({ path: path.join(designEvidenceDirectory, "publication-designer-1280x900.png"), fullPage: true });
+  await designPage.setViewportSize({ width: 1366, height: 768 });
+  await designPage.screenshot({ path: path.join(designEvidenceDirectory, "publication-designer-1366x768.png"), fullPage: true });
   await designPage.getByLabel("Template editorial").selectOption("classic-horror");
   await designPage.locator(".publication-controls .primary-button").click();
   await designPage.getByRole("status").waitFor();
+  const persistedTextDesign = await jsonRequest<{ overrides: { typography: Record<string, unknown> } }>(`/api/books/${createdBookId}/design`);
+  assert.deepEqual(persistedTextDesign.data.overrides.typography, {
+    family: "Lora", sizePt: 13, lineHeight: 1.8, alignment: "justify", indentEm: 0.5,
+    paragraphSpacingEm: 0.25, widows: 3, orphans: 1, color: "#123456",
+  }, "salvar deve persistir os overrides da interface mesmo ao trocar template");
   await designPage.getByTestId("preview-tab").click();
   await designPage.getByTestId("preview-idle").waitFor({ timeout: 10_000 });
   const previewDesignSummary = await designPage.locator(".preview-summary").innerText();
@@ -261,8 +314,10 @@ try {
   assert.equal(await preview.getAttribute("data-width-mm"), "210");
   passed("template e formato persistem apos recarregar; a previa muda de dimensao");
 
+  const designOptionsBeforeCorruption = await prisma.bookDesign.findUniqueOrThrow({ where: { bookId: createdBookId }, select: { customOptions: true } });
+  const preservedOverrides = (designOptionsBeforeCorruption.customOptions as { overrides?: unknown }).overrides ?? {};
   for (const schemaVersion of [2, 3] as const) {
-    const corruptedOptions = { schemaVersion, resolvedDesign: { schemaVersion }, overrides: {} };
+    const corruptedOptions = { schemaVersion, resolvedDesign: { schemaVersion }, overrides: preservedOverrides };
     await prisma.bookDesign.update({
       where: { bookId: createdBookId },
       data: { customOptions: corruptedOptions as never },
@@ -323,8 +378,13 @@ try {
   assert.equal(await previewPage.getByTestId("project-tabpanel").isVisible(), false);
   assert.equal(await previewPage.getByTestId("preview-tabpanel").isVisible(), true);
   await previewPage.getByTestId("preview-saved-content-note").waitFor();
-  const previewSavedDesign = await jsonRequest<{ templateId: string; formatId: string }>(`/api/books/${createdBookId}/design`);
-  assert.deepEqual(previewSavedDesign.data, { templateId: "classic-horror", formatId: "A4" }, "abrir a aba Preview não pode salvar automaticamente o formato ainda não persistido");
+  const previewSavedDesign = await jsonRequest<{ templateId: string; formatId: string; overrides: unknown }>(`/api/books/${createdBookId}/design`);
+  assert.deepEqual(previewSavedDesign.data, {
+    templateId: "classic-horror", formatId: "A4", overrides: { typography: {
+      family: "Lora", sizePt: 13, lineHeight: 1.8, alignment: "justify", indentEm: 0.5,
+      paragraphSpacingEm: 0.25, widows: 3, orphans: 1, color: "#123456",
+    } },
+  }, "abrir a aba Preview não pode salvar automaticamente alterações de design");
   passed("aba Prévia integra o Viewer ao projeto e mantém apenas conteúdo e design salvos");
 
   await previewPage.route(`${viewerOrigin}/`, (route) => route.fulfill({ status: 503 }));
@@ -347,6 +407,18 @@ try {
   const createPreviewResponse = await createPreviewWait;
   assert.equal(createPreviewResponse.status(), 201);
   const createdPreview = await createPreviewResponse.json() as { documentUrl: string };
+  const paginatedCssResponse = await fetch(`${baseUrl}/api/previews/${createdPreview.documentUrl.split("/")[3]}/document/publication.css`);
+  assert.equal(paginatedCssResponse.status, 200);
+  const paginatedCss = await paginatedCssResponse.text();
+  assert.match(paginatedCss, /font-family: 'Lora' !important/);
+  assert.match(paginatedCss, /font-size: 13pt !important/);
+  assert.match(paginatedCss, /line-height: 1\.8 !important/);
+  assert.match(paginatedCss, /text-align: justify !important/);
+  assert.match(paginatedCss, /text-indent: 0\.5em !important/);
+  assert.match(paginatedCss, /margin-bottom: 0\.25em !important/);
+  assert.match(paginatedCss, /widows: 3 !important/);
+  assert.match(paginatedCss, /orphans: 1 !important/);
+  assert.match(paginatedCss, /color: #123456 !important/);
   const initialToken = createdPreview.documentUrl.split("/")[3]!;
   const viewerFrame = previewPage.frameLocator('[data-testid="preview-iframe"]');
   await viewerFrame.locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });
@@ -571,7 +643,7 @@ try {
   const exportPdfReport = await validatePdfBuffer(downloadedPdf, {
     widthMm: 210,
     heightMm: 297,
-    expectedFontFamily: "Cormorant Garamond",
+    expectedFontFamily: "Lora",
     chapters: exportChapters,
   });
   assert.ok(exportPdfReport.pageCount > 0);

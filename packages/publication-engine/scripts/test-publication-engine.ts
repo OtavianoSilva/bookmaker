@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseTemplateManifest } from "@bookmaker/book-schema";
-import { compileBookToHtml, generatePublicationCss, renderPublicationSection, resolveDesign } from "../src/index";
+import { applyBookDesignOverrides, compileBookToHtml, generatePublicationCss, listPublicationFontAssets, renderPublicationSection, resolveDesign } from "../src/index";
 
 const packageDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const templateDirectory = path.resolve(packageDirectory, "../../templates/classic-novel");
@@ -16,6 +16,24 @@ assert.equal(enginePackage.exports?.["./runner"], "./src/vivliostyle-runner.ts")
 const manifest = parseTemplateManifest(JSON.parse(await readFile(path.join(templateDirectory, "template.json"), "utf8")) as unknown);
 const themeCss = await readFile(path.join(templateDirectory, "theme.css"), "utf8");
 const template = { manifest, themeCss, formatId: "A5" };
+const inheritedTextDesign = resolveDesign(template);
+assert.equal(inheritedTextDesign.typography.family, "Lora, serif", "família deve herdar do template");
+assert.equal(inheritedTextDesign.typography.indentEm, 1.25, "recuo deve herdar do manifesto");
+assert.equal(generatePublicationCss(applyBookDesignOverrides(inheritedTextDesign, {})).success && generatePublicationCss(applyBookDesignOverrides(inheritedTextDesign, {})).css,
+  generatePublicationCss(inheritedTextDesign).success && generatePublicationCss(inheritedTextDesign).css,
+  "sem overrides, o CSS publicado deve ser byte a byte idêntico");
+const bookTextDesign = applyBookDesignOverrides(inheritedTextDesign, { typography: {
+  family: "Montserrat", sizePt: 12, lineHeight: 1.8, alignment: "left", indentEm: 0,
+  paragraphSpacingEm: 0, widows: 3, orphans: 1, color: "#123456",
+} });
+assert.equal(bookTextDesign.typography.family, "Montserrat");
+assert.equal(bookTextDesign.typography.indentEm, 0, "zero explícito deve prevalecer sobre o tema");
+assert.equal(bookTextDesign.typography.paragraphSpacingEm, 0, "zero explícito deve prevalecer sobre o tema");
+const restoredTextDesign = applyBookDesignOverrides(bookTextDesign, {});
+assert.equal(restoredTextDesign.typography.family, "Lora, serif", "objeto vazio deve restaurar o valor herdado");
+assert.equal(restoredTextDesign.typography.indentEm, 1.25, "restaurar deve recuperar o valor do template");
+assert.throws(() => applyBookDesignOverrides(inheritedTextDesign, { typography: { family: "Georgia" } }), /inválido/);
+assert.throws(() => applyBookDesignOverrides(inheritedTextDesign, { unknown: true }), /inválido/);
 const design = resolveDesign(template, { formatId: "A4", marginsMm: { top: 25, right: 25, bottom: 25, left: 25 }, typography: { sizePt: 12 } }, { formatId: "14x21cm", marginsMm: { left: 20 }, typography: { lineHeight: 1.8 } });
 assert.equal(design.schemaVersion, 3);
 assert.equal(design.formatId, "14x21cm", "ajuste da seção deve prevalecer sobre o do livro");
@@ -127,5 +145,16 @@ if (css.success) {
   assert.match(css.css, /::footnote-marker/);
   assert.match(css.css, /@media screen[\s\S]*\[nota:/);
 }
+const textOverrideCss = generatePublicationCss(bookTextDesign);
+assert.equal(textOverrideCss.success, true);
+if (textOverrideCss.success) {
+  assert.match(textOverrideCss.css, /font-family: 'Montserrat' !important/);
+  assert.match(textOverrideCss.css, /text-indent: 0em !important/);
+  assert.match(textOverrideCss.css, /margin-bottom: 0em !important/);
+  assert.match(textOverrideCss.css, /widows: 3 !important/);
+  assert.match(textOverrideCss.css, /orphans: 1 !important/);
+  assert.match(textOverrideCss.css, /color: #123456 !important/);
+}
+assert.ok(listPublicationFontAssets(bookTextDesign).every((asset) => asset.startsWith("montserrat/")), "PDF deve empacotar a família selecionada");
 
 process.stdout.write("✓ compilador seguro, seções geradas e resolução de design em camadas\n");
