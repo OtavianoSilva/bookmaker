@@ -91,6 +91,14 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 - **Critério de aceite:** redimensionar a janela sem recarregar o documento nem perder a página atual; validar em mais de um tamanho de viewport e manter a navegação pelo Viewer.
 - **Prioridade:** P2.
 
+## TD-11 — Seletores de overrides tipográficos não atingem o HTML publicado
+
+- **Estado:** registrado em 2026-12-18; não corrigido nesta rodada.
+- **Descrição:** `compileBookToHtml` gera `<main class="book-publication">`, mas `buildBookTypographyOverrideCss` direciona indentação, espaçamento, viúvas/órfãs e parte das propriedades de texto a `html body.book-publication`. O `body` real não recebe essa classe.
+- **Evidência:** reprodução por `getComputedStyle` no Chromium sobre HTML e CSS realmente gerados para classic-novel, classic-horror e modern-novel. Com indent 2em, o parágrafo comum manteve o indent do tema (1.25em/1.15em/0); com cor `#123456`, a cor do texto permaneceu a do tema. Família, tamanho e entrelinha propagam pela regra da raiz `.book-publication`. A hipótese da B1.1 de que o override anula abertura/diálogo/separador não foi reproduzida, pois esses seletores tampouco atingem o HTML publicado.
+- **Critério de aceite:** testar computed styles sobre HTML real nos três temas; controles de corpo passam a afetar parágrafos comuns e exceções do tema permanecem; Viewer e PDF gerados do mesmo design mostram a propriedade; CSS sem override mantém os hashes dos três templates.
+- **Prioridade:** P1 antes da implementação B2, que depende de cascata validada.
+
 ## Proposta — job noturno para estabilidade de fluxos
 
 Proposta de workflow futuro, não implementada aqui. Reutilizar do CI existente as versões de Node/pnpm, serviço PostgreSQL e configuração de bancos `_test`; executar dez ciclos sequenciais para registrar falha e número da rodada, sem repetir silenciosamente uma rodada que falhe.

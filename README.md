@@ -1,6 +1,6 @@
 ﻿# Bookmaker
 
-Plataforma local para escrever, organizar e diagramar livros. O projeto é um monólito modular: Next.js atende a aplicação, Prisma persiste os dados em PostgreSQL e o Publication Engine será integrado nas etapas seguintes.
+Plataforma local para escrever, organizar e diagramar livros. O projeto é um monólito modular: Next.js atende a aplicação, Prisma persiste os dados em PostgreSQL e o Publication Engine gera a prévia paginada e os PDFs via Vivliostyle.
 
 ## Requisitos
 
@@ -98,7 +98,7 @@ O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências,
 
 ## Estado do produto
 
-A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. As Etapas 4 e 5 entregam três templates, design resolvido versionado, exportação real pela aplicação e validação automatizada de PDFs. A Etapa 6A é uma prova de conceito; o serviço e a comparação Viewer/PDF da 6B.1–6B.3 estão integrados, com evidência de fidelidade para 2 dos 12 pares. Na base `main`, a aba Prévia da Etapa 6C está integrada ao Viewer local paginado e usa somente conteúdo e design persistidos. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. Consulte o [plano vigente](ROADMAP.md) e o [histórico integral do roteiro](docs/history/ROADMAP-HISTORICO.md).
+A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. As Etapas 4 e 5 entregam três templates, formatos físicos, design resolvido versionado, exportação real pela aplicação e validação automatizada de PDFs; a Fase B amplia a edição do design em PRs sucessivos. A Etapa 6A é uma prova de conceito; o serviço e a comparação Viewer/PDF da 6B.1–6B.3 estão integrados, com evidência de fidelidade para 2 dos 12 pares. Na base `main`, a aba Prévia da Etapa 6C está integrada ao Viewer local paginado e usa somente conteúdo e design persistidos. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. Consulte o [plano vigente](ROADMAP.md) e o [histórico integral do roteiro](docs/history/ROADMAP-HISTORICO.md).
 
 ## Acesso local e segurança antes de uso público
 
