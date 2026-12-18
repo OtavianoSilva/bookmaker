@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { BOOK_FORMATS, type BookFormatId, type BookTemplateId, parseTemplateManifest } from "@bookmaker/book-schema";
 import { compareFidelity, type FidelityObservation } from "../src/fidelity";
-import { resolveDesign } from "../src/index";
+import { applyBookDesignOverrides, resolveDesign } from "../src/index";
 import { createPublicationPackage } from "../src/publication-package";
 import { createVivliostyleRunner } from "../src/vivliostyle-runner";
 import {
@@ -275,7 +275,10 @@ try {
       ]);
       const manifest = parseTemplateManifest(JSON.parse(manifestText) as unknown);
       assert.ok(manifest.supportedFormats.includes(scenario.formatId));
-      const design = resolveDesign({ manifest, themeCss, formatId: scenario.formatId });
+      const resolvedDesign = resolveDesign({ manifest, themeCss, formatId: scenario.formatId });
+      const design = scenario.templateId === "classic-novel" && scenario.formatId === "A4"
+        ? applyBookDesignOverrides(resolvedDesign, { typography: { indentEm: 2, paragraphSpacingEm: 1.25, widows: 3, orphans: 3, color: "#123456" } })
+        : resolvedDesign;
       const pkg = await createPublicationPackage({
         book: scenario.book,
         design,

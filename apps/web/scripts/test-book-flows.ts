@@ -266,14 +266,40 @@ try {
   await designPage.getByTestId("design-orphans").fill("1");
   await designPage.getByTestId("design-text-color").fill("#123456");
   const editedPreviewHtml = await designPage.locator('[data-testid="publication-preview"] iframe').getAttribute("srcdoc");
-  assert.match(editedPreviewHtml ?? "", /font-family: 'Lora' !important/);
+  assert.match(editedPreviewHtml ?? "", /--book-font-family: Lora/);
   assert.match(editedPreviewHtml ?? "", /--book-font-size: 13pt/);
-  assert.match(editedPreviewHtml ?? "", /line-height: 1\.8 !important/);
-  assert.match(editedPreviewHtml ?? "", /text-indent: 0\.5em !important/);
-  assert.match(editedPreviewHtml ?? "", /margin-bottom: 0\.25em !important/);
-  assert.match(editedPreviewHtml ?? "", /widows: 3 !important/);
-  assert.match(editedPreviewHtml ?? "", /orphans: 1 !important/);
-  assert.match(editedPreviewHtml ?? "", /color: #123456 !important/);
+  assert.match(editedPreviewHtml ?? "", /--book-line-height: 1\.8/);
+  assert.match(editedPreviewHtml ?? "", /--book-text-alignment: justify/);
+  assert.match(editedPreviewHtml ?? "", /\.book-publication \{ color: #123456; \}/);
+  assert.match(editedPreviewHtml ?? "", /\.book-publication p:not\(\.chapter-opening-paragraph\):not\(\.dialogue\):not\(\.scene-break\) \{ text-indent: 0\.5em; \}/);
+  assert.match(editedPreviewHtml ?? "", /\.book-publication p:not\(\.scene-break\) \{ margin-bottom: 0\.25em; \}/);
+  assert.match(editedPreviewHtml ?? "", /\.book-publication p \{ widows: 3; orphans: 1; \}/);
+  assert.doesNotMatch(editedPreviewHtml ?? "", /!important|html body\.book-publication/);
+  const livePreviewStyles = await designPage.frameLocator('[data-testid="publication-preview"] iframe').locator(".book-publication").evaluate((root) => {
+    const paragraph = root.querySelector("p:not(.chapter-opening-paragraph):not(.dialogue):not(.scene-break)")!;
+    const rootStyle = getComputedStyle(root);
+    const paragraphStyle = getComputedStyle(paragraph);
+    return {
+      family: rootStyle.fontFamily,
+      size: rootStyle.fontSize,
+      lineHeight: parseFloat(rootStyle.lineHeight) / parseFloat(rootStyle.fontSize),
+      alignment: rootStyle.textAlign,
+      color: paragraphStyle.color,
+      indent: parseFloat(paragraphStyle.textIndent) / parseFloat(paragraphStyle.fontSize),
+      spacing: parseFloat(paragraphStyle.marginBottom) / parseFloat(paragraphStyle.fontSize),
+      widows: paragraphStyle.widows,
+      orphans: paragraphStyle.orphans,
+    };
+  });
+  assert.match(livePreviewStyles.family, /Lora/);
+  assert.ok(Math.abs(parseFloat(livePreviewStyles.size) - 17.3333) < 0.01);
+  assert.ok(Math.abs(livePreviewStyles.lineHeight - 1.8) < 0.01);
+  assert.equal(livePreviewStyles.alignment, "justify");
+  assert.equal(livePreviewStyles.color, "rgb(18, 52, 86)");
+  assert.ok(Math.abs(livePreviewStyles.indent - 0.5) < 0.01);
+  assert.ok(Math.abs(livePreviewStyles.spacing - 0.25) < 0.01);
+  assert.equal(livePreviewStyles.widows, "3");
+  assert.equal(livePreviewStyles.orphans, "1");
   assert.match(editedPreviewHtml ?? "", /fonts\/lora\//, "prévia deve solicitar os assets da família escolhida");
   await designPage.getByTestId("restore-design-option-indent").click();
   assert.equal(await designPage.getByTestId("design-option-state-indent").innerText(), "Herdado: 1.15 em");
@@ -410,15 +436,15 @@ try {
   const paginatedCssResponse = await fetch(`${baseUrl}/api/previews/${createdPreview.documentUrl.split("/")[3]}/document/publication.css`);
   assert.equal(paginatedCssResponse.status, 200);
   const paginatedCss = await paginatedCssResponse.text();
-  assert.match(paginatedCss, /font-family: 'Lora' !important/);
-  assert.match(paginatedCss, /font-size: 13pt !important/);
-  assert.match(paginatedCss, /line-height: 1\.8 !important/);
-  assert.match(paginatedCss, /text-align: justify !important/);
-  assert.match(paginatedCss, /text-indent: 0\.5em !important/);
-  assert.match(paginatedCss, /margin-bottom: 0\.25em !important/);
-  assert.match(paginatedCss, /widows: 3 !important/);
-  assert.match(paginatedCss, /orphans: 1 !important/);
-  assert.match(paginatedCss, /color: #123456 !important/);
+  assert.match(paginatedCss, /--book-font-family: Lora/);
+  assert.match(paginatedCss, /--book-font-size: 13pt/);
+  assert.match(paginatedCss, /--book-line-height: 1\.8/);
+  assert.match(paginatedCss, /--book-text-alignment: justify/);
+  assert.match(paginatedCss, /\.book-publication \{ color: #123456; \}/);
+  assert.match(paginatedCss, /\.book-publication p:not\(\.chapter-opening-paragraph\):not\(\.dialogue\):not\(\.scene-break\) \{ text-indent: 0\.5em; \}/);
+  assert.match(paginatedCss, /\.book-publication p:not\(\.scene-break\) \{ margin-bottom: 0\.25em; \}/);
+  assert.match(paginatedCss, /\.book-publication p \{ widows: 3; orphans: 1; \}/);
+  assert.doesNotMatch(paginatedCss, /!important|html body\.book-publication/);
   const initialToken = createdPreview.documentUrl.split("/")[3]!;
   const viewerFrame = previewPage.frameLocator('[data-testid="preview-iframe"]');
   await viewerFrame.locator("#vivliostyle-viewer-viewport").waitFor({ timeout: 30_000 });

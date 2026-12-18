@@ -91,6 +91,14 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 - **Critério de aceite:** redimensionar a janela sem recarregar o documento nem perder a página atual; validar em mais de um tamanho de viewport e manter a navegação pelo Viewer.
 - **Prioridade:** P2.
 
+## TD-11 — Seletores de overrides tipográficos não atingem o HTML publicado
+
+- **Estado:** resolvido em B1.1 (2026-12-18).
+- **Descrição:** `compileBookToHtml` gera `<main class="book-publication">`, mas `buildBookTypographyOverrideCss` direciona indentação, espaçamento, viúvas/órfãs e parte das propriedades de texto a `html body.book-publication`. O `body` real não recebe essa classe.
+- **Evidência:** `packages/publication-engine/scripts/test-book-typography-computed.ts` mede computed styles no Chromium sobre `compileBookToHtml` + `generatePublicationCss` para os três templates. A execução negativa falhou antes da correção (indent 1.25em, espaçamento 0.45em, widows/orphans 2 e cor do tema); a positiva confirmou 2em, 1.25em, 3/3 e `#123456`, preservando exceções temáticas. `pnpm check`, spike e fidelity registrados no ROADMAP após execução desta rodada.
+- **Critério de aceite:** atendido localmente. O par existente `classic-novel/A4` com overrides passou: 6 páginas em ambos, dimensões dentro de 0,5 mm e conteúdo/ordem sem divergências; screenshots têm faixa diagnóstica `antialiasing-e-rasterizacao`. O harness não mede text-indent/margin-bottom isoladamente no PDF rasterizado.
+- **Prioridade:** resolvido; a B2 depende do contrato de cascata documentado em P20.
+
 ## Proposta — job noturno para estabilidade de fluxos
 
 Proposta de workflow futuro, não implementada aqui. Reutilizar do CI existente as versões de Node/pnpm, serviço PostgreSQL e configuração de bancos `_test`; executar dez ciclos sequenciais para registrar falha e número da rodada, sem repetir silenciosamente uma rodada que falhe.

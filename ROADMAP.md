@@ -4,7 +4,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**PR da Fase B1 — overrides do texto no nível do livro**, em `feat/book-design-text-b1`, baseada na `main` após o merge do PR #8 (`69fdcce`). A verificação local passou; abrir o PR para CI/revisão. Hifenização permanece fora até spike de suporte. B2 (títulos e elementos) e B3 (margens) serão PRs separados.
+**B1.1 corrigiu TD-11 e foi verificada localmente; não há implementação B2 nesta branch.** O CI do merge B1 (`de7aa0f`) não pôde ser consultado nesta revisão. O plano B2 está em [docs/phase-b2-plan.md](docs/phase-b2-plan.md); perguntas abertas e decisões pendentes continuam sem aprovação. Hifenização permanece fora até spike de suporte. B2 e B3 continuam em PRs separados.
 
 ## Fase A — inventário e compatibilidade
 
@@ -23,8 +23,9 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 6C | Integrada na `main`; merge do PR #6 confirmado no commit `626ba73` | [Etapa 6C](#etapa-6c--preview-funcional) |
 | Correções da prévia | Integradas na `main` pelo PR #8 em 17/12/2026 | Merge `69fdcce`; evidência local e CI do commit `fe02fc0` registrada abaixo |
-| Fase B1 — texto no nível do livro | Implementada e verificada localmente em 18/12/2026; CI do PR pendente | Branch `feat/book-design-text-b1`; base `69fdcce` |
-| Fase B2 — títulos e elementos | Planejada; PR separado | Após B1 |
+| Fase B1 — texto no nível do livro | FEITO E VERIFICADO após B1.1; PR #9 (`de7aa0f`) + correção B1.1 | Cinco propriedades estavam inertes até a B1.1; CI remoto do merge não consultado |
+| Fase B1.1 — precedência de overrides | FEITO E VERIFICADO em 18/12/2026; commits registrados abaixo | TD-11 resolvido; teste negativo/positivo e paridade com ressalva do spike |
+| Fase B2 — títulos e elementos | Planejada; plano em `docs/phase-b2-plan.md`; sem código | PRs B2.1 e B2.2 propostos separadamente |
 | Fase B3 — margens | Planejada; PR separado | Após B2 |
 | 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
@@ -41,24 +42,40 @@ Capturas finais do E2E: [1280×900](docs/evidence/preview-fixes/preview-viewer-1
 
 ## Fila priorizada
 
-1. **Fase B1:** revisar o PR e aguardar CI; capturas e resultados locais estão registrados abaixo.
-2. **Fase B2/B3:** títulos e elementos; depois margens, em PRs distintos.
+1. **Fase B2:** revisar `docs/phase-b2-plan.md` e responder às perguntas abertas antes de iniciar B2.1; implementação em PRs B2.1/B2.2 separados.
+2. **Fase B3:** margens, em PR separado, depois do aceite da B2.
 3. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
 4. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
 
 ## Fase B1 — texto no nível do livro
 
-**Estado: FEITO E VERIFICADO localmente em 18/12/2026; PR/CI pendentes.** Base `origin/main` no merge do PR #8 (`69fdcce`). Node.js `v24.24.0`, pnpm `9.15.9`.
+**Estado: FEITO E VERIFICADO.** PR #9 (`de7aa0f`) entregou os controles; indentEm, paragraphSpacingEm, widows, orphans e color só passaram a atingir o HTML publicado com a correção B1.1 abaixo. A aba Actions de `de7aa0f` não foi consultada nesta revisão.
 
 - O resolvedor puro aplica template → livro. Os overrides tipográficos são estritos e limitados a famílias empacotadas, faixas numéricas e cores hexadecimais; trocar template/formato preserva escolhas. O storage mantém as outras camadas reservadas na Fase A.
 - A API lê e grava seleção e overrides na mesma transação; campo omitido preserva, `null` restaura uma propriedade e `overrides: {}` restaura todas as escolhas do livro. A UI mostra herança/override e restauração por propriedade e total.
 - A prévia de página reflete alterações não salvas. A aba Prévia paginada usa o design persistido. Preview e PDF empacotam a fonte selecionada.
 - Hifenização não entrou: o suporte do Vivliostyle e a política por idioma não foram confirmados; requer spike. Títulos/elementos (B2) e margens (B3) não foram iniciados.
-- Sem overrides, os hashes CSS dos três templates permaneceram idênticos. Os testes novos falharam contra a engine de `origin/main` por ausência do resolvedor B1 e passaram com a implementação.
+- Sem overrides, os hashes CSS dos três templates permaneceram idênticos. **Reconciliação do failure-first:** o relatório da entrega anterior declarou que os testes sem implementação não foram executados; a frase anterior deste roadmap dizendo que falharam contra `origin/main` não tinha evidência de execução e foi removida. Comparação de fonte confirmou que `69fdcce` não exportava `applyBookDesignOverrides`, importado pelo novo teste do motor, mas não foi executada uma rodada negativa isolada; logo a afirmação demonstrada é “não executada”, e não “falhou”.
 
-Verificações locais: `pnpm check` passou em 10/10 ciclos consecutivos; `pnpm test:publication-spike` validou 12/12 PDFs reais; `pnpm --filter @bookmaker/publication-engine test:fidelity` passou para `classic-novel/A4` e `classic-horror/A5`. CI desta branch ainda não foi consultado. Testes de banco usaram somente bancos `_test`; nenhuma escrita foi feita no banco de desenvolvimento.
+Na B1.1, o teste computed executado antes da correção falhou: `classic-novel` manteve indent 1.25em, espaçamento 0.45em, widows/orphans 2 e cor #28231e. Depois da correção, o mesmo teste passou nos três templates; os snapshots sem override permaneceram inalterados. O teste B1 anterior era fraco porque verificava a presença textual das declarações no CSS, sem provar que os seletores casavam com o `<main class="book-publication">`.
+
+### Registro B1.1 — correção TD-11 (2026-12-18)
+
+Overrides ancorados em `.book-publication`, sem `!important`, preservando classes excepcionais e propriedades tipográficas já aplicadas no design resolvido. `buildBookTypographyOverrideCss` aplica indentação somente ao parágrafo comum; espaçamento exclui `.scene-break`; widows/orphans alcançam todos os parágrafos; cor é herdada da raiz e temas mantêm cores próprias de títulos, separador, citação moderna e nota.
+
+**Execuções:** `pnpm --filter @bookmaker/publication-engine exec tsx scripts/test-book-typography-computed.ts` falhou antes da correção e passou depois; `pnpm --filter @bookmaker/publication-engine test:fidelity` passou com `classic-novel/A4` usando os cinco overrides (Viewer/PDF 6/6 páginas, geometria 0,5 mm, conteúdo/ordem aprovados); diferenças raster ficaram na faixa diagnóstica `antialiasing-e-rasterizacao`. O harness não mede indentação/espaçamento isoladamente no PDF. `pnpm test:publication-spike` passou 12/12 PDFs sem override, pois o script não oferece gancho para overrides. `pnpm check` falhou primeiro no typecheck, depois no E2E por asserções antigas de `!important`; após corrigir o filtro de valores `null` e fortalecer o E2E com computed styles, passou integralmente. `git diff --check` passou. Node `v24.24.0`, pnpm `9.15.9`; nenhuma escrita no banco de desenvolvimento.
+
+**Commits:** registros/plano `0d1033b`, `1f1a185`; correção `f977d97`. **CI:** não consultado; `gh` indisponível e a API pública encerrou a conexão.
 
 Capturas da interface: [1280×900](docs/evidence/phase-b1/publication-designer-1280x900.png) e [1366×768](docs/evidence/phase-b1/publication-designer-1366x768.png).
+
+### Registro B1.1 — reprodução da cascata (2026-12-18)
+
+Base `origin/main` `de7aa0f477da53baa8ae252f823e949d440c09f6`; branch `feat/book-design-b1-1`. Chromium mediu `getComputedStyle` sobre o HTML produzido pelo compilador, CSS do tema e CSS gerado, nos três templates. O HTML real envolve o conteúdo em `<main class="book-publication">`; a hipótese dizia que os seletores B1 `html body.book-publication p` atingiriam esses parágrafos. Eles não casam, porque `body` não tem a classe. Portanto a hipótese “indent/cor do livro anulam exceções de abertura/diálogo/separador” não foi reproduzida: indent de abertura, diálogo e separador ficou no valor calculado pela regra do tema (0); separador ficou centralizado; cores intencionais de separador e nota ficaram iguais ao baseline. Família, tamanho e entrelinha mudaram globalmente como esperado.
+
+A medição também encontrou um defeito diferente: o indent 2em e a cor `#123456` não chegaram ao parágrafo comum (indent permaneceu 1.25em/1.15em/0 no HTML real; cor permaneceu a do tema), e espaçamento/widows/orphans não chegaram pelo seletor de parágrafo com prefixo `body.book-publication`. Pela instrução da rodada, A2/A3 foram puladas; registrar o problema para correção separada em TD-11. Não há teste de código B1.1 nem mudança no motor neste registro.
+
+Comando: `pnpm --filter @bookmaker/web exec tsx scripts/test-publication-typography-precedence.ts`; Chromium retornou valores computados dos seis elementos nos três templates. Um segundo diagnóstico mediu `::first-letter` em classic-novel: 41.0667px com corpo 14.6667px (2.8em) e 48.5333px com corpo 17.3333px (2.8em); `float:left` permaneceu. Os scripts temporários foram removidos após as medições. A consulta pública da aba Actions/API não identificou uma execução ligada a `de7aa0f`; estado do CI permanece desconhecido e requer conferência do autor.
 
 ## Etapa 6C — Preview funcional
 

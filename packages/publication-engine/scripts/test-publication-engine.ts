@@ -148,12 +148,11 @@ if (css.success) {
 const textOverrideCss = generatePublicationCss(bookTextDesign);
 assert.equal(textOverrideCss.success, true);
 if (textOverrideCss.success) {
-  assert.match(textOverrideCss.css, /font-family: 'Montserrat' !important/);
-  assert.match(textOverrideCss.css, /text-indent: 0em !important/);
-  assert.match(textOverrideCss.css, /margin-bottom: 0em !important/);
-  assert.match(textOverrideCss.css, /widows: 3 !important/);
-  assert.match(textOverrideCss.css, /orphans: 1 !important/);
-  assert.match(textOverrideCss.css, /color: #123456 !important/);
+  assert.match(textOverrideCss.css, /\.book-publication \{ color: #123456; \}/);
+  assert.match(textOverrideCss.css, /\.book-publication p:not\(\.chapter-opening-paragraph\):not\(\.dialogue\):not\(\.scene-break\) \{ text-indent: 0em; \}/);
+  assert.match(textOverrideCss.css, /\.book-publication p:not\(\.scene-break\) \{ margin-bottom: 0em; \}/);
+  assert.match(textOverrideCss.css, /\.book-publication p \{ widows: 3; orphans: 1; \}/);
+  assert.doesNotMatch(textOverrideCss.css, /!important|html body\.book-publication/);
 }
 assert.ok(listPublicationFontAssets(bookTextDesign).every((asset) => asset.startsWith("montserrat/")), "PDF deve empacotar a família selecionada");
 
