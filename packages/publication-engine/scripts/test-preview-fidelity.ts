@@ -72,6 +72,7 @@ const scenarios: FidelityScenario[] = [
             type: "doc",
             content: [
               { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: index === 0 ? "A trilha" : "A estação" }] },
+              ...(index === 0 ? [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "Referência secundária" }] }] : []),
               {
                 type: "paragraph",
                 content: [{
@@ -277,7 +278,13 @@ try {
       assert.ok(manifest.supportedFormats.includes(scenario.formatId));
       const resolvedDesign = resolveDesign({ manifest, themeCss, formatId: scenario.formatId });
       const design = scenario.templateId === "classic-novel" && scenario.formatId === "A4"
-        ? applyBookDesignOverrides(resolvedDesign, { typography: { indentEm: 2, paragraphSpacingEm: 1.25, widows: 3, orphans: 3, color: "#123456" } })
+        ? applyBookDesignOverrides(resolvedDesign, {
+          headings: {
+            h1: { family: "Lora", sizePt: 18, weight: 700, case: "uppercase", trackingEm: 0.1, alignment: "center", spaceBeforeEm: 1.3, spaceAfterEm: 0.7, color: "#123456" },
+            h2: { family: "Montserrat", sizePt: 20, weight: 600, case: "none", trackingEm: 0.05, alignment: "right", spaceBeforeEm: 0.4, spaceAfterEm: 1.2, color: "#654321" },
+            h3: { family: "Cormorant Garamond", sizePt: 14, weight: 400, case: "none", trackingEm: -0.05, alignment: "left", spaceBeforeEm: 0.5, spaceAfterEm: 0.6, color: "#abcdef" },
+          },
+        })
         : resolvedDesign;
       const pkg = await createPublicationPackage({
         book: scenario.book,

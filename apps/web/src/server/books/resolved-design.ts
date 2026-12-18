@@ -75,7 +75,7 @@ export function preservedResolvedDesignOptions(current: unknown, design: Resolve
     const oldBookOverrides = oldOverrides.book && typeof oldOverrides.book === "object" && !Array.isArray(oldOverrides.book)
       ? oldOverrides.book as Record<string, unknown>
       : {};
-    const otherBookOverrides = Object.fromEntries(Object.entries(oldBookOverrides).filter(([key]) => key !== "typography"));
+    const otherBookOverrides = Object.fromEntries(Object.entries(oldBookOverrides).filter(([key]) => key !== "typography" && key !== "headings"));
     const nextBookOverrides = {
       ...otherBookOverrides,
       ...(Object.keys(parsedOverrides).length ? parsedOverrides : {}),
@@ -110,7 +110,10 @@ export function readBookDesignOverrides(customOptions: unknown): BookDesignOverr
   const book = stored.book && typeof stored.book === "object" && !Array.isArray(stored.book)
     ? stored.book as Record<string, unknown>
     : stored;
-  const parsed = BookDesignOverridesSchema.safeParse(Object.hasOwn(book, "typography") ? { typography: book.typography } : {});
+  const parsed = BookDesignOverridesSchema.safeParse({
+    ...(Object.hasOwn(book, "typography") ? { typography: book.typography } : {}),
+    ...(Object.hasOwn(book, "headings") ? { headings: book.headings } : {}),
+  });
   if (!parsed.success) throw new InvalidStoredDesignError("Os overrides tipográficos salvos estão corrompidos.");
   return parsed.data;
 }

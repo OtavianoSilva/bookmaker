@@ -14,6 +14,11 @@
     "orphans": 2,
     "color": "#2c2224"
   },
+  "headings": {
+    "h1": { "family": "inherit", "sizePt": 22, "weight": 600, "case": "uppercase", "trackingEm": 0.035, "alignment": "inherit", "spaceBeforeEm": 2.4, "spaceAfterEm": 1.7, "color": "#542d38" },
+    "h2": { "family": "inherit", "sizePt": 16.5, "weight": 600, "case": "none", "trackingEm": 0.035, "alignment": "inherit", "spaceBeforeEm": 1.8, "spaceAfterEm": 1, "color": "#542d38" },
+    "h3": { "family": "inherit", "sizePt": 12.87, "weight": 600, "case": "none", "trackingEm": 0.035, "alignment": "inherit", "spaceBeforeEm": 1, "spaceAfterEm": 1, "color": "#542d38" }
+  },
   "defaultMarginsMm": {
     "A4": { "top": 25, "right": 22, "bottom": 25, "left": 28 },
     "A5": { "top": 21, "right": 16, "bottom": 21, "left": 23 },
