@@ -90,7 +90,7 @@ As propostas abaixo não são Accepted e não autorizam implementação. Preserv
 
 **Conflito/ponto de atenção:** manifesto atual só lista formatos, tipografia e margens; não inferir retroativamente suporte acadêmico/técnico dos templates oficiais. A compatibilidade física de formato continua independente da compatibilidade semântica.
 
-### P4. Cascata de customização e exceções locais — pendente
+### P4. Cascata de customização e exceções locais — aprovada (P19, 2026-12-15)
 
 **Proposta:** herança template → livro → seção/capítulo → objeto editorial quando apropriado. Campo override distingue `inherit` de override explícito ativo/inativo/valor; UI permite restaurar padrão. Resolver puro e snapshot versionado. Formato físico permanece propriedade global na primeira versão.
 
@@ -241,6 +241,18 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Evidência:** teste computed no Chromium com HTML real do compilador nos três templates, snapshots CSS sem override e paridade Viewer/PDF da rodada B1.1. Esta decisão técnica não aprova decisões pendentes P1–P7.
 
+### D-a. Controles independentes de títulos (2026-12-18)
+
+**Decisão aprovada por Otaviano:** h1, h2 e h3 têm controles independentes. O estado inicial herda os valores do template; campo ausente mantém o comportamento atual.
+
+### D-b. Alinhamento de títulos (2026-12-18)
+
+**Decisão aprovada por Otaviano:** o alinhamento de cada título aceita somente `inherit`, `left`, `center` ou `right`. `justify` não é permitido para títulos.
+
+### D-c. Estado do registro P4 (2026-12-18)
+
+**Decisão aprovada por Otaviano:** o cabeçalho de P4 reflete a aprovação já declarada em P19. O conteúdo e o escopo de P4 não foram ampliados por esta reconciliação.
+
 ### Registro técnico da Etapa 3.2 — notas no editor (2026-12-14)
 
 **Notas editoriais:** manuscrito e margem compartilham a mesma coluna de rolagem. As posições são calculadas no contexto do painel e atualizadas após mutações ou redimensionamento, com `MutationObserver`, `ResizeObserver` e `requestAnimationFrame`; a rolagem nativa move âncoras e cartões juntos, sem atualizações React por evento.
@@ -273,4 +285,4 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 | P12 | PENDENTE | Aceite geral de fidelidade Viewer/PDF e condições de distribuição | O CI já executa `test:fidelity` em `classic-novel/A4` e `classic-horror/A5`; métricas visuais são diagnósticas, não gate. Recomenda-se bloquear dimensões físicas (tolerância proposta de 0,5 mm), páginas, conteúdo/ordem, recursos esperados e ausência de tráfego externo em cada par executado; manter diffs visuais informativos até estabilidade multiplataforma. Adicionar progressivamente os dez pares restantes; eles não bloqueiam a interface 6C, mas a matriz completa é necessária para alegar fidelidade geral. A política aguarda aprovação. |
 | P13 | PENDENTE | Suporte a conteúdo matemático | Não incluir matemática até avaliar renderer local, dependências, licenças e testes sem rede. |
 
-**Resposta do autor sobre P1–P7:** nenhuma resposta às cinco perguntas foi incluída nesta solicitação; todas continuam pendentes e não aprovadas.
+**Estado das propostas P1–P7:** P4 está aprovada conforme P19. As propostas P1–P3 e P6–P7 continuam pendentes, sem resposta nesta rodada. D-a/D-b tratam somente dos controles de títulos da B2.1 e não aprovam perguntas pendentes de elementos editoriais.

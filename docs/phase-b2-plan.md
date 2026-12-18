@@ -1,6 +1,6 @@
 # Plano da Fase B2 — títulos e elementos editoriais
 
-**Estado:** plano para revisão; nenhuma implementação B2 foi iniciada nem autorizada por este documento. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
+**Estado:** B2.1 (títulos h1–h3) entregue e verificada localmente em 2026-12-18, commit `cf7e040`; CI remoto não consultado. B2.2 (elementos editoriais) continua planejada e não iniciada. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
 
 ## Objetivo
 
@@ -8,12 +8,12 @@ Permitir que a autora ajuste, por controles tipados e herdáveis, a hierarquia d
 
 ## Fatos do código e pré-condições
 
-- Os três manifestos têm tipografia e margens, mas não declaram um bloco de títulos ou elementos. `theme.css` contém regras diferentes para `h1`, `h2` e `h3`; h3 em boa parte herda os valores do renderer/navegador. Não converter defaults implícitos em números sem primeiro capturar o CSS computado no Chromium e Vivliostyle fixados.
+- Após B2.1, os três manifestos declaram defaults tipados para `h1`–`h3`; o bloco de elementos continua ausente e pertence à B2.2. `theme.css` contém regras diferentes para os títulos; defaults implícitos foram medidos em computed style no Chromium antes da normalização. O par de fidelidade com overrides passou no renderer PDF fixado, sem ampliar a matriz.
 - A tipografia base do manifesto é 11 pt. A família do título atualmente herda o corpo. O CSS atual dá ao clássico peso 400 em h1; horror e moderno dão peso 600 ao conjunto h1–h3. Horror transforma h1 em maiúsculas; o tema moderno define `letter-spacing: -.025em` em h1 e horror `.035em` em h1–h3. As margens de h1/h2 diferem; h3 não tem regra explícita de margem nos temas.
 - A abertura é detectada no compilador e recebe `.chapter-opening-paragraph`; diálogo e separador também são `<p>` (`p.dialogue`, `p.scene-break`). Citações são `<blockquote>`, listas usam `ul/ol/li`, e nota de rodapé é `span.footnote`.
 - O capitular é uma regra condicional fixa a `templateId === "classic-novel"` em `packages/publication-engine/src/index.ts`, com `float:left` e `font-size:2.8em`.
-- O armazenamento atual é `BookDesign.customOptions` JSON: `schemaVersion: 3`, `resolvedDesign` e `overrides`; B1 grava `overrides.book.typography`. A B2 deve acrescentar as chaves irmãs `headings` e `elements` em `overrides.book`, sem migration se a estrutura JSON bastar.
-- P19 exige ausência como herança, `false`/`0` explícitos, preservação em troca de tema/formato, aviso para valores não suportados, controles fechados e nenhuma regra de tema vencendo um override. A seção P4 ainda tem cabeçalho “pendente”, embora P19 diga que aprova P4; reconciliar o registro antes de implementar escopos locais. Este plano não presume aprovação de nenhuma decisão pendente.
+- O armazenamento atual é `BookDesign.customOptions` JSON: `schemaVersion: 3`, `resolvedDesign` e `overrides`; B1 grava `overrides.book.typography` e B2.1 grava `overrides.book.headings`. A B2.2 acrescentará `elements` em `overrides.book`, sem migration se a estrutura JSON bastar.
+- P19 exige ausência como herança, `false`/`0` explícitos, preservação em troca de tema/formato, aviso para valores não suportados, controles fechados e nenhuma regra de tema vencendo um override. O cabeçalho de P4 foi reconciliado com a aprovação registrada em P19; isso não amplia seu escopo. Decisões D-a/D-b registram controles independentes h1–h3 e alinhamento de título sem `justify`. Decisões de elementos editoriais seguem pendentes para B2.2.
 - B1.1 resolveu TD-11: o HTML real usa `<main class="book-publication">`; overrides ancoram nessa raiz e respeitam exceções por classe, sem `!important`. Definição de parágrafo comum e ordem template → livro/tipografia → livro/títulos-elementos → seção estão em P20. B2 deve preservar esse contrato e testar computed styles no HTML compilado.
 
 ## Fora do escopo
@@ -36,7 +36,7 @@ Em todas as linhas, a ausência herda o valor do tema. As faixas abaixo são pro
 | h1/h2/h3 — peso | enum `400/600/700` | h1 `400`; h2/h3 UA `700` | `600` em h1–h3 | `600` em h1–h3 | pesos computados correspondem ao controle e aos assets disponíveis |
 | h1/h2/h3 — caixa | enum `none/uppercase` | `none` | h1 `uppercase`; h2/h3 `none` | `none` | texto visual muda sem alterar texto/âncora semântica |
 | h1/h2/h3 — tracking | -0.10–0.20 em | h1–h3 herdado/normal (0) | `.035em` | h1 `-.025em`; h2/h3 herdado/normal | `letter-spacing` computado respeita herança e override explícito |
-| h1/h2/h3 — alinhamento | enum `inherit/justify/left/right/center` | corpo `justify` | corpo `justify` | corpo `left` | computed style por nível; herança volta ao tema ao restaurar |
+| h1/h2/h3 — alinhamento | enum `inherit/left/center/right` | corpo `justify` | corpo `justify` | corpo `left` | computed style por nível; herança volta ao tema ao restaurar; `justify` não é override permitido |
 | h1/h2/h3 — espaço antes/depois | 0–4 em, campos separados | h1 `2.2/1.8`; h2 `1.8/1`; h3 UA `1/1` | h1 `2.4/1.7`; h2 `1.8/1`; h3 UA `1/1` | h1 `1.8/1.2`; h2 `1.5/.8`; h3 UA `1/1` | geometria do título medida em HTML/PDF; nenhum nível não editado muda |
 | h1/h2/h3 — cor | `inherit` ou `#RRGGBB` validado | `#29231d` | `#542d38` | `#172b3a` | cor computada no nível selecionado; aceitar apenas hex estrito |
 
@@ -91,15 +91,15 @@ As listas de símbolos e os enums de estilo são recomendações, não aprovaç�
 
 ## Divisão sugerida de PRs
 
-1. **B2.1 — Títulos:** inventário/normalização dos defaults computed; schema opcional `headings` no manifesto; resolver, API/UI por h1/h2/h3; HTML computed tests e PDF real; snapshots sem override e paridade no par já existente. Não tocar nos controles de elementos.
+1. **B2.1 — Títulos — entregue localmente em 2026-12-18:** inventário/normalização dos defaults computed; schema opcional `headings` no manifesto; resolver, API/UI por h1/h2/h3; HTML computed tests e PDF real; snapshots sem override e paridade no par já existente. Evidência e limites no registro B2.1 do ROADMAP. Não tocar nos controles de elementos.
 2. **B2.2 — Elementos:** declarar defaults tipados no manifesto; mover capitular para manifesto (`enabled` + `none/float`) sem alterar CSS default; adicionar citação, lista, separador, diálogo e nota; UI/API/resolver, computed tests e PDF real; reutilizar a matriz de fidelidade existente.
 
 B2.2 depende da cascata e contrato JSON estabilizados em B2.1. Margens, escopo por seção e objetos individuais continuam fora; não abrir B3 até aceite e revisão da B2.
 
 ## Perguntas para Otaviano
 
-1. Para h1/h2/h3, aprova controles independentes por nível? **Recomendação:** sim, pois os temas já diferem por nível; manter “herdar” como default e evitar uma escala automática nesta primeira versão.
+1. Para h1/h2/h3, aprova controles independentes por nível? **Respondida em D-a (2026-12-18):** sim, um grupo por nível, herança como estado inicial; campo ausente mantém comportamento atual.
 2. Quais símbolos fechados deve oferecer o separador? **Recomendação:** iniciar só com `* * *`, `*` e `—`; adicionar ornamento apenas se existir glifo/fonte testado nos três templates.
 3. A nota de rodapé pode ter visibilidade desligada no livro? **Recomendação:** não nesta fase; preservá-la no conteúdo e controlar somente apresentação, para não ocultar informação editorial sem preflight explícito.
 4. Capitular deve ser editável como booleano mais `none/float`? **Recomendação:** sim, preservar o default clássico atual (`true/float`) e permitir restaurar; os outros temas começam `false/none`.
-5. O alinhamento de citações e títulos deve admitir `center/right`? **Recomendação:** manter enums fechados `inherit/justify/left/center/right`; validar cada opção no PDF e marcar incompatibilidade quando um template não tiver suporte comprovado.
+5. O alinhamento de citações e títulos deve admitir `center/right`? **Respondida somente para títulos em D-b (2026-12-18):** `inherit/left/center/right`; `justify` não é override válido. A decisão de alinhamento de citações continua pendente para B2.2; nenhuma decisão de elementos foi aprovada.

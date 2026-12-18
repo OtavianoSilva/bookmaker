@@ -91,6 +91,14 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 - **Critério de aceite:** redimensionar a janela sem recarregar o documento nem perder a página atual; validar em mais de um tamanho de viewport e manter a navegação pelo Viewer.
 - **Prioridade:** P2.
 
+## TD-12 — Hifenização ainda sem suporte/política confirmados
+
+- **Estado:** aberto; não tratado na B2.1.
+- **Descrição:** suporte da hifenização pelo Vivliostyle e política por idioma ainda não foram confirmados por spike; nenhum controle está exposto.
+- **Evidência:** limite registrado na seção Fase B1 do `ROADMAP.md`; a B2.1 não adiciona regras de hifenização.
+- **Critério de aceite:** validar suporte no renderer fixado e definir comportamento por idioma antes de expor controle; medir PDF e Viewer com fixtures sem depender de rede.
+- **Prioridade:** P2; exige spike separado.
+
 ## TD-11 — Seletores de overrides tipográficos não atingem o HTML publicado
 
 - **Estado:** resolvido em B1.1 (2026-12-18).
