@@ -4,7 +4,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**B1.1 corrigiu TD-11 e foi verificada localmente; não há implementação B2 nesta branch.** O CI do merge B1 (`de7aa0f`) não pôde ser consultado nesta revisão. O plano B2 está em [docs/phase-b2-plan.md](docs/phase-b2-plan.md); perguntas abertas e decisões pendentes continuam sem aprovação. Hifenização permanece fora até spike de suporte. B2 e B3 continuam em PRs separados.
+**B1.1 corrigiu TD-11 e B2.1 foi implementada e verificada localmente nesta branch; B2.2 não foi iniciada.** O CI remoto da B2.1 não foi consultado. O plano B2 está em [docs/phase-b2-plan.md](docs/phase-b2-plan.md); perguntas abertas de elementos editoriais e demais decisões pendentes continuam sem aprovação. Hifenização permanece fora até spike de suporte. B2.2 e B3 continuam em etapas separadas.
 
 ## Fase A — inventário e compatibilidade
 
@@ -25,7 +25,8 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | Correções da prévia | Integradas na `main` pelo PR #8 em 17/12/2026 | Merge `69fdcce`; evidência local e CI do commit `fe02fc0` registrada abaixo |
 | Fase B1 — texto no nível do livro | FEITO E VERIFICADO após B1.1; PR #9 (`de7aa0f`) + correção B1.1 | Cinco propriedades estavam inertes até a B1.1; CI remoto do merge não consultado |
 | Fase B1.1 — precedência de overrides | FEITO E VERIFICADO em 18/12/2026; commits registrados abaixo | TD-11 resolvido; teste negativo/positivo e paridade com ressalva do spike |
-| Fase B2 — títulos e elementos | Planejada; plano em `docs/phase-b2-plan.md`; sem código | PRs B2.1 e B2.2 propostos separadamente |
+| Fase B2.1 — títulos h1–h3 | Implementada e verificada localmente em 18/12/2026; CI não consultado | Registro abaixo; B2.2 segue separada |
+| Fase B2.2 — elementos editoriais | Planejada; sem implementação | Não iniciada |
 | Fase B3 — margens | Planejada; PR separado | Após B2 |
 | 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
@@ -54,7 +55,7 @@ Capturas finais do E2E: [1280×900](docs/evidence/preview-fixes/preview-viewer-1
 - O resolvedor puro aplica template → livro. Os overrides tipográficos são estritos e limitados a famílias empacotadas, faixas numéricas e cores hexadecimais; trocar template/formato preserva escolhas. O storage mantém as outras camadas reservadas na Fase A.
 - A API lê e grava seleção e overrides na mesma transação; campo omitido preserva, `null` restaura uma propriedade e `overrides: {}` restaura todas as escolhas do livro. A UI mostra herança/override e restauração por propriedade e total.
 - A prévia de página reflete alterações não salvas. A aba Prévia paginada usa o design persistido. Preview e PDF empacotam a fonte selecionada.
-- Hifenização não entrou: o suporte do Vivliostyle e a política por idioma não foram confirmados; requer spike. Títulos/elementos (B2) e margens (B3) não foram iniciados.
+- Hifenização não entrou: o suporte do Vivliostyle e a política por idioma não foram confirmados; requer spike. Elementos editoriais (B2.2) e margens (B3) não foram iniciados.
 - Sem overrides, os hashes CSS dos três templates permaneceram idênticos. **Reconciliação do failure-first:** o relatório da entrega anterior declarou que os testes sem implementação não foram executados; a frase anterior deste roadmap dizendo que falharam contra `origin/main` não tinha evidência de execução e foi removida. Comparação de fonte confirmou que `69fdcce` não exportava `applyBookDesignOverrides`, importado pelo novo teste do motor, mas não foi executada uma rodada negativa isolada; logo a afirmação demonstrada é “não executada”, e não “falhou”.
 
 Na B1.1, o teste computed executado antes da correção falhou: `classic-novel` manteve indent 1.25em, espaçamento 0.45em, widows/orphans 2 e cor #28231e. Depois da correção, o mesmo teste passou nos três templates; os snapshots sem override permaneceram inalterados. O teste B1 anterior era fraco porque verificava a presença textual das declarações no CSS, sem provar que os seletores casavam com o `<main class="book-publication">`.
@@ -68,6 +69,22 @@ Overrides ancorados em `.book-publication`, sem `!important`, preservando classe
 **Commits:** registros/plano `0d1033b`, `1f1a185`; correção `f977d97`. **CI:** não consultado; `gh` indisponível e a API pública encerrou a conexão.
 
 Capturas da interface: [1280×900](docs/evidence/phase-b1/publication-designer-1280x900.png) e [1366×768](docs/evidence/phase-b1/publication-designer-1366x768.png).
+
+## Fase B2.1 — tipografia de títulos h1–h3
+
+**Estado: FEITO E VERIFICADO LOCALMENTE em 18/12/2026. CI remoto não consultado.** Base `origin/main` `9d6c1ce`; branch `feat/book-design-b2-1`. O escopo inclui defaults medidos/normalizados, schema opcional `headings`, overrides no nível do livro, resolver, API e três grupos de controles, testes computed e validação PDF/fidelidade. B2.2 (elementos editoriais), B3 (margens), escopos locais, Tiptap e migrations permanecem fora.
+
+**Evidência de testes:** execução negativa de `pnpm --filter @bookmaker/publication-engine exec tsx scripts/test-book-headings-computed.ts` contra a base atual falhou: os três manifestos rejeitavam a chave opcional `headings` (`manifestos devem aceitar o schema opcional headings`). Após a implementação, `pnpm --filter @bookmaker/publication-engine test:unit` passou, incluindo medições computadas por nível, rejeições Zod, compatibilidade com manifesto antigo, regressões B1 e snapshots byte a byte. `test-book-typography-computed.ts` mede também a mídia `print` (classic-novel/A4): indent ~2em, espaçamento ~1.25em, widows/orphans 3 e cor #123456.
+
+**Implementação e preservação:** CSS de overrides de títulos ancora em `.book-publication`, sem `!important`; cada seletor h1/h2/h3 afeta somente seu nível. Família/fonte WOFF2 é empacotada para cada família escolhida. Os três templates mantêm os hashes de CSS sem override; campos omitidos/herdados conservam o comportamento anterior. Decisões aprovadas D-a/D-b/D-c estão em `docs/decisions.md`; P4 foi somente reconciliada com P19.
+
+**Verificação local (18/12/2026):** `pnpm check` passou integralmente após corrigir falhas iniciais em typecheck (predicate de família), lint (variável não usada) e E2E (o próprio teste restaurava os headings antes da asserção de persistência; fluxo corrigido e repetido com sucesso). `pnpm test:flows` passou 10/10 ciclos consecutivos, exit code 0. `pnpm test:publication-spike` passou 12/12 PDFs reais sem overrides; o script não oferece gancho para receber overrides. `pnpm --filter @bookmaker/publication-engine test:fidelity` passou: o par `classic-novel/A4` com headings mediu 5 páginas em ambos, geometria dentro de 0,5 mm, conteúdo/ordem, fontes, TOC e fólios equivalentes; o par existente `classic-horror/A5` também passou sem alterar a matriz. O E2E exportou PDF A4 real de 4 páginas com Lora incorporada. `git diff --check` passou. Node `v24.24.0`, pnpm `9.15.9`; os testes de banco usaram apenas `_test`. Nenhuma migration, seed ou escrita no banco de desenvolvimento foi executada. A sequência de dez ciclos é necessária porque overrides novos são persistidos em `customOptions` JSON, embora não haja migration.
+
+**Failure-first e compatibilidade:** antes da implementação, `pnpm --filter @bookmaker/publication-engine exec tsx scripts/test-book-headings-computed.ts` falhou nos três manifestos porque o schema estrito rejeitava a chave opcional `headings`. Depois, o teste computed passou nos três templates, rejeitando `justify`, hex inválido, faixas/enums desconhecidos e injeção, medindo independência dos níveis, alinhamentos e elementos de regressão. Manifesto legado sem `headings` preserva CSS gerado byte a byte; snapshots dos três templates sem override passaram. O teste B1.1 também mediu indent/espaçamento/widows/orphans/cor em mídia `print` no Chromium.
+
+**Commit de implementação:** `cf7e040` (`Add book heading typography overrides`), sobre a base `origin/main` `9d6c1ce`. **CI:** não consultado; conferir a aba Actions antes de integração. Não declarar execução remota aprovada.
+
+**Limites:** `test:publication-spike` não oferece parâmetro para overrides; o PDF com overrides é coberto pelo par existente de fidelidade. Isso não amplia a matriz nem representa fidelidade geral; TD-03/P12 seguem pendentes. Hifenização segue pendente de spike e política por idioma. TD-10 não foi alterado.
 
 ### Registro B1.1 — reprodução da cascata (2026-12-18)
 

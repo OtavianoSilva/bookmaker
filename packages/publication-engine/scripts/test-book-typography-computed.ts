@@ -88,6 +88,23 @@ try {
       assert.equal(computed.dropcap.float, "left", "classic-novel: capitular flutua");
       assert.ok(Math.abs(computed.dropcap.sizeRatio - 2.8) < 0.01, "classic-novel: capitular permanece proporcional em 2.8em");
     }
+    await page.emulateMedia({ media: "print" });
+    const printStyles = await page.evaluate(() => {
+      const paragraph = getComputedStyle(document.querySelector("p:not(.chapter-opening-paragraph):not(.dialogue):not(.scene-break)")!);
+      return {
+        indent: parseFloat(paragraph.textIndent) / parseFloat(paragraph.fontSize),
+        spacing: parseFloat(paragraph.marginBottom) / parseFloat(paragraph.fontSize),
+        widows: paragraph.widows,
+        orphans: paragraph.orphans,
+        color: paragraph.color,
+      };
+    });
+    assert.ok(Math.abs(printStyles.indent - 2) < 0.01, `${templateId}: print indent 2em`);
+    assert.ok(Math.abs(printStyles.spacing - 1.25) < 0.01, `${templateId}: print spacing 1.25em`);
+    assert.equal(printStyles.widows, "3", `${templateId}: print widows`);
+    assert.equal(printStyles.orphans, "3", `${templateId}: print orphans`);
+    assert.equal(printStyles.color, "rgb(18, 52, 86)", `${templateId}: print color`);
+    process.stdout.write(`${templateId} print ${JSON.stringify(printStyles)}\n`);
     await page.close();
 
     const resolvedTypographyDesign = applyBookDesignOverrides(resolveDesign({ manifest, themeCss, formatId: "A5" }), {

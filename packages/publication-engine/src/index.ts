@@ -33,8 +33,25 @@ const BookTextTypographyOverridesSchema = z.object({
   orphans: z.number().int().min(1).max(3).nullable().optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
 }).strict();
+const BookHeadingLevelOverridesSchema = z.object({
+  family: z.enum(["inherit", ...BUNDLED_FONT_FAMILIES]).nullable().optional(),
+  sizePt: z.number().finite().min(9).max(36).nullable().optional(),
+  weight: z.union([z.literal(400), z.literal(600), z.literal(700)]).nullable().optional(),
+  case: z.enum(["none", "uppercase"]).nullable().optional(),
+  trackingEm: z.number().finite().min(-0.1).max(0.2).nullable().optional(),
+  alignment: z.enum(["inherit", "left", "center", "right"]).nullable().optional(),
+  spaceBeforeEm: z.number().finite().min(0).max(4).nullable().optional(),
+  spaceAfterEm: z.number().finite().min(0).max(4).nullable().optional(),
+  color: z.union([z.literal("inherit"), z.string().regex(/^#[0-9a-fA-F]{6}$/)]).nullable().optional(),
+}).strict();
+const BookHeadingOverridesSchema = z.object({
+  h1: BookHeadingLevelOverridesSchema.optional(),
+  h2: BookHeadingLevelOverridesSchema.optional(),
+  h3: BookHeadingLevelOverridesSchema.optional(),
+}).strict();
 export const BookDesignOverridesSchema = z.object({
   typography: BookTextTypographyOverridesSchema.optional(),
+  headings: BookHeadingOverridesSchema.optional(),
 }).strict();
 export type BookDesignOverrides = z.infer<typeof BookDesignOverridesSchema>;
 
@@ -235,9 +252,19 @@ export function applyBookDesignOverrides(designInput: unknown, overridesInput: u
     } else Object.assign(typography, { [key]: value });
   }
   const normalized = Object.fromEntries(Object.entries(typographyOverrides).filter(([, value]) => value !== null && value !== undefined));
-  const bookOverrides = Object.keys(normalized).length ? { typography: normalized } : undefined;
+  const normalizedHeadings: NonNullable<BookDesignOverrides["headings"]> = {};
+  for (const level of ["h1", "h2", "h3"] as const) {
+    const values = overrides.headings?.[level];
+    if (!values) continue;
+    const entries = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined && value !== "inherit"));
+    if (Object.keys(entries).length) Object.assign(normalizedHeadings, { [level]: entries });
+  }
+  const bookOverrides: BookDesignOverrides = {
+    ...(Object.keys(normalized).length ? { typography: normalized } : {}),
+    ...(Object.keys(normalizedHeadings).length ? { headings: normalizedHeadings } : {}),
+  };
   const result = { ...design, typography };
-  if (bookOverrides) Object.assign(result, { bookOverrides });
+  if (Object.keys(bookOverrides).length) Object.assign(result, { bookOverrides });
   else delete (result as { bookOverrides?: BookDesignOverrides }).bookOverrides;
   return ResolvedDesignSchema.parse(result);
 }
@@ -249,7 +276,9 @@ export function generatePublicationCss(input: unknown): { success: true; css: st
   const base = buildTemplateCss(design);
   if (!base.success) return base;
   const { family, sizePt, lineHeight, alignment } = design.typography;
-  const fontCss = buildBundledFontCss(family);
+  const headingFamilies = Object.values(design.bookOverrides?.headings ?? {})
+    .flatMap(({ family: headingFamily }) => headingFamily && headingFamily !== "inherit" ? [headingFamily] : []);
+  const fontCss = [...new Set([family, ...headingFamilies])].map(buildBundledFontCss).filter(Boolean).join("\n");
   const dropCapCss = design.templateId === "classic-novel"
     ? ".book-publication .chapter-opening-paragraph::first-letter { float: left; font-size: 2.8em; line-height: .85; padding: .08em .08em 0 0; }"
     : "";
@@ -283,7 +312,29 @@ body.book-publication { margin: 0; }
 @page contents { @bottom-center { content: counter(page); } }
 @page chapter { @bottom-center { content: counter(page); } }`;
   const overrideCss = buildBookTypographyOverrideCss(design.bookOverrides?.typography);
-  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}\n${dropCapCss}${overrideCss ? `\n${overrideCss}` : ""}` };
+  const headingOverrideCss = buildBookHeadingOverrideCss(design.bookOverrides?.headings);
+  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}\n${dropCapCss}${overrideCss ? `\n${overrideCss}` : ""}${headingOverrideCss ? `\n${headingOverrideCss}` : ""}` };
+}
+
+function buildBookHeadingOverrideCss(overrides: BookDesignOverrides["headings"]): string {
+  if (!overrides) return "";
+  const rules = (["h1", "h2", "h3"] as const).flatMap((level) => {
+    const value = overrides[level];
+    if (!value) return [];
+    const declarations = [
+      value.family && value.family !== "inherit" ? `font-family: '${value.family}'` : "",
+      value.sizePt !== undefined && value.sizePt !== null ? `font-size: ${value.sizePt}pt` : "",
+      value.weight !== undefined && value.weight !== null ? `font-weight: ${value.weight}` : "",
+      value.case ? `text-transform: ${value.case}` : "",
+      value.trackingEm !== undefined && value.trackingEm !== null ? `letter-spacing: ${value.trackingEm}em` : "",
+      value.alignment && value.alignment !== "inherit" ? `text-align: ${value.alignment}` : "",
+      value.spaceBeforeEm !== undefined && value.spaceBeforeEm !== null ? `margin-top: ${value.spaceBeforeEm}em` : "",
+      value.spaceAfterEm !== undefined && value.spaceAfterEm !== null ? `margin-bottom: ${value.spaceAfterEm}em` : "",
+      value.color && value.color !== "inherit" ? `color: ${value.color}` : "",
+    ].filter(Boolean);
+    return declarations.length ? [`.book-publication ${level} { ${declarations.join("; ")}; }`] : [];
+  });
+  return rules.join("\n");
 }
 
 function buildBookTypographyOverrideCss(overrides: BookDesignOverrides["typography"]): string {
@@ -326,12 +377,15 @@ function buildBundledFontCss(familyWithFallback: string): string {
 export function listPublicationFontAssets(input: unknown): string[] {
   const parsed = ResolvedDesignSchema.safeParse(input);
   if (!parsed.success) throw new Error("O design resolvido é inválido.");
-  const family = parsed.data.typography.family.split(",", 1)[0]?.trim() ?? "";
-  const directory = BUNDLED_FONTS[family as keyof typeof BUNDLED_FONTS];
-  if (!directory) throw new Error("A família tipográfica não tem fontes empacotadas para publicação.");
-  return ["latin", "latin-ext"].flatMap((subset) => [400, 700].flatMap((weight) => ["normal", "italic"].map((style) =>
+  const families = [
+    parsed.data.typography.family.split(",", 1)[0]?.trim() ?? "",
+    ...Object.values(parsed.data.bookOverrides?.headings ?? {}).flatMap(({ family }) => family && family !== "inherit" ? [family] : []),
+  ];
+  const directories = [...new Set(families)].map((family) => BUNDLED_FONTS[family as keyof typeof BUNDLED_FONTS]);
+  if (directories.some((directory) => !directory)) throw new Error("A família tipográfica não tem fontes empacotadas para publicação.");
+  return [...new Set(directories)].flatMap((directory) => ["latin", "latin-ext"].flatMap((subset) => [400, 700].flatMap((weight) => ["normal", "italic"].map((style) =>
     `${directory}/${subset}-${weight}-${style}.woff2`,
-  )));
+  ))));
 }
 
 function buildTemplateCss(design: ResolvedDesign): { success: true; css: string } | { success: false; error: string } {

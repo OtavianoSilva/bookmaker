@@ -151,6 +151,15 @@ try {
   assert.deepEqual(partialOverride.data.overrides.typography, { family: "Montserrat", sizePt: 15, indentEm: 0, color: "#123456" }, "campo omitido deve preservar a escolha anterior");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { extra: true } } })).response.status, 400, "chaves de override desconhecidas devem ser rejeitadas");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { family: "Georgia" } } })).response.status, 400, "família fora da lista deve ser rejeitada");
+  const headingOverride = await jsonRequest<{ overrides: { headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h1: { sizePt: 20, alignment: "center" }, h2: { color: "#123456" } } } });
+  assert.equal(headingOverride.response.status, 200);
+  const partialHeadingOverride = await jsonRequest<{ overrides: { headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h2: { weight: 600 } } } });
+  assert.deepEqual(partialHeadingOverride.data.overrides.headings, { h1: { sizePt: 20, alignment: "center" }, h2: { color: "#123456", weight: 600 } }, "atualização parcial de h2 preserva h1 e as outras propriedades do nível");
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h1: { alignment: "justify" } } } })).response.status, 400, "justify não é permitido nos títulos");
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h1: { color: "#12345z" } } } })).response.status, 400, "cor malformada do título deve ser rejeitada");
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h3: { sizePt: 37 } } } })).response.status, 400, "tamanho fora da faixa deve ser rejeitado");
+  const resetHeadingProperty = await jsonRequest<{ overrides: { headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h2: { color: null } } } });
+  assert.deepEqual(resetHeadingProperty.data.overrides.headings, { h1: { sizePt: 20, alignment: "center" }, h2: { weight: 600 } }, "null restaura apenas a propriedade de h2");
   const restoredOverrides = await jsonRequest<{ overrides: unknown }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: {} });
   assert.deepEqual(restoredOverrides.data.overrides, {}, "objeto vazio deve restaurar todos os valores herdados");
   const rereadDesign = await jsonRequest<{ templateId: string; formatId: string; overrides: unknown }>(`/api/books/${createdBookId}/design`);
@@ -219,6 +228,8 @@ try {
       ? { type: "doc", content: [
         { type: "paragraph", content: [{ type: "text", text: `${exportChapters[chapterIndex]!.title} abre nesta página.` }] },
         { type: "paragraph", content: [{ type: "text", text: exportChapters[chapterIndex]!.marker }] },
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Subtítulo de teste dois" }] },
+        { type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "Subtítulo de teste três" }] },
       ] }
       : { type: "doc", content: [] };
     const result: { response: Response; data: { id: string; title: string; position: number } } = await jsonRequest<{ id: string; title: string; position: number }>(`/api/books/${createdBookId}/sections`, "POST", {
@@ -300,6 +311,49 @@ try {
   assert.ok(Math.abs(livePreviewStyles.spacing - 0.25) < 0.01);
   assert.equal(livePreviewStyles.widows, "3");
   assert.equal(livePreviewStyles.orphans, "1");
+  assert.equal(await designPage.getByTestId("heading-h1-alignment").inputValue(), "inherit");
+  assert.equal(await designPage.getByTestId("heading-h2-family").inputValue(), "inherit");
+  for (const [level, values] of Object.entries({
+    h1: { family: "Lora", sizePt: "18", weight: "700", case: "uppercase", trackingEm: "0.1", alignment: "center", before: "1.3", after: "0.7", color: "#123456" },
+    h2: { family: "Montserrat", sizePt: "20", weight: "600", case: "none", trackingEm: "0.05", alignment: "right", before: "0.4", after: "1.2", color: "#654321" },
+    h3: { family: "Cormorant Garamond", sizePt: "14", weight: "400", case: "uppercase", trackingEm: "-0.05", alignment: "left", before: "0.5", after: "0.6", color: "#abcdef" },
+  })) {
+    await designPage.getByTestId(`heading-${level}-family`).selectOption(values.family);
+    await designPage.getByTestId(`heading-${level}-size-pt`).fill(values.sizePt);
+    await designPage.getByTestId(`heading-${level}-weight`).selectOption(values.weight);
+    await designPage.getByTestId(`heading-${level}-case`).selectOption(values.case);
+    await designPage.getByTestId(`heading-${level}-tracking-em`).fill(values.trackingEm);
+    await designPage.getByTestId(`heading-${level}-alignment`).selectOption(values.alignment);
+    await designPage.getByTestId(`heading-${level}-space-before-em`).fill(values.before);
+    await designPage.getByTestId(`heading-${level}-space-after-em`).fill(values.after);
+    await designPage.getByTestId(`heading-${level}-color`).fill(values.color);
+  }
+  await designPage.getByTestId("heading-h2-alignment").selectOption("inherit");
+  const liveHeadingStyles = await designPage.frameLocator('[data-testid="publication-preview"] iframe').locator(".book-publication").evaluate((root) => {
+    const h1 = getComputedStyle(root.querySelector("h1")!);
+    const h2 = getComputedStyle(root.querySelector("h2")!);
+    const h3 = getComputedStyle(root.querySelector("h3")!);
+    return [h1, h2, h3].map((style) => ({ family: style.fontFamily, sizePt: parseFloat(style.fontSize) * 0.75, weight: style.fontWeight, casing: style.textTransform,
+      trackingEm: style.letterSpacing === "normal" ? 0 : parseFloat(style.letterSpacing) / parseFloat(style.fontSize), alignment: style.textAlign,
+      before: parseFloat(style.marginTop) / parseFloat(style.fontSize), after: parseFloat(style.marginBottom) / parseFloat(style.fontSize), color: style.color }));
+  });
+  const expectedHeadingStyles = [
+    { family: /Lora/, sizePt: 18, weight: "700", casing: "uppercase", trackingEm: 0.1, alignment: "center", before: 1.3, after: 0.7, color: "rgb(18, 52, 86)" },
+    { family: /Montserrat/, sizePt: 20, weight: "600", casing: "none", trackingEm: 0.05, alignment: "justify", before: 0.4, after: 1.2, color: "rgb(101, 67, 33)" },
+    { family: /Cormorant Garamond/, sizePt: 14, weight: "400", casing: "uppercase", trackingEm: -0.05, alignment: "left", before: 0.5, after: 0.6, color: "rgb(171, 205, 239)" },
+  ];
+  for (const [index, expected] of expectedHeadingStyles.entries()) {
+    const actual = liveHeadingStyles[index]!;
+    assert.match(actual.family, expected.family);
+    assert.ok(Math.abs(actual.sizePt - expected.sizePt) < 0.02);
+    assert.equal(actual.weight, expected.weight);
+    assert.equal(actual.casing, expected.casing);
+    assert.ok(Math.abs(actual.trackingEm - expected.trackingEm) < 0.01);
+    assert.equal(actual.alignment, expected.alignment);
+    assert.ok(Math.abs(actual.before - expected.before) < 0.01);
+    assert.ok(Math.abs(actual.after - expected.after) < 0.01);
+    assert.equal(actual.color, expected.color);
+  }
   assert.match(editedPreviewHtml ?? "", /fonts\/lora\//, "prévia deve solicitar os assets da família escolhida");
   await designPage.getByTestId("restore-design-option-indent").click();
   assert.equal(await designPage.getByTestId("design-option-state-indent").innerText(), "Herdado: 1.15 em");
@@ -314,6 +368,21 @@ try {
   await designPage.getByTestId("design-widows").fill("3");
   await designPage.getByTestId("design-orphans").fill("1");
   await designPage.getByTestId("design-text-color").fill("#123456");
+  for (const [level, values] of Object.entries({
+    h1: { family: "Lora", sizePt: "18", weight: "700", case: "uppercase", trackingEm: "0.1", alignment: "center", before: "1.3", after: "0.7", color: "#123456" },
+    h2: { family: "Montserrat", sizePt: "20", weight: "600", case: "none", trackingEm: "0.05", alignment: "inherit", before: "0.4", after: "1.2", color: "#654321" },
+    h3: { family: "Cormorant Garamond", sizePt: "14", weight: "400", case: "uppercase", trackingEm: "-0.05", alignment: "left", before: "0.5", after: "0.6", color: "#abcdef" },
+  })) {
+    await designPage.getByTestId(`heading-${level}-family`).selectOption(values.family);
+    await designPage.getByTestId(`heading-${level}-size-pt`).fill(values.sizePt);
+    await designPage.getByTestId(`heading-${level}-weight`).selectOption(values.weight);
+    await designPage.getByTestId(`heading-${level}-case`).selectOption(values.case);
+    await designPage.getByTestId(`heading-${level}-tracking-em`).fill(values.trackingEm);
+    await designPage.getByTestId(`heading-${level}-alignment`).selectOption(values.alignment);
+    await designPage.getByTestId(`heading-${level}-space-before-em`).fill(values.before);
+    await designPage.getByTestId(`heading-${level}-space-after-em`).fill(values.after);
+    await designPage.getByTestId(`heading-${level}-color`).fill(values.color);
+  }
   assert.deepEqual(hydrationErrors, [], `a renderização inicial não deve gerar erros de hidratação: ${hydrationErrors.join(" | ")}`);
   await mkdir(screenshotDirectory, { recursive: true });
   await mkdir(designEvidenceDirectory, { recursive: true });
@@ -323,11 +392,16 @@ try {
   await designPage.getByLabel("Template editorial").selectOption("classic-horror");
   await designPage.locator(".publication-controls .primary-button").click();
   await designPage.getByRole("status").waitFor();
-  const persistedTextDesign = await jsonRequest<{ overrides: { typography: Record<string, unknown> } }>(`/api/books/${createdBookId}/design`);
+  const persistedTextDesign = await jsonRequest<{ overrides: { typography: Record<string, unknown>; headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`);
   assert.deepEqual(persistedTextDesign.data.overrides.typography, {
     family: "Lora", sizePt: 13, lineHeight: 1.8, alignment: "justify", indentEm: 0.5,
     paragraphSpacingEm: 0.25, widows: 3, orphans: 1, color: "#123456",
   }, "salvar deve persistir os overrides da interface mesmo ao trocar template");
+  assert.deepEqual(persistedTextDesign.data.overrides.headings, {
+    h1: { family: "Lora", sizePt: 18, weight: 700, case: "uppercase", trackingEm: 0.1, alignment: "center", spaceBeforeEm: 1.3, spaceAfterEm: 0.7, color: "#123456" },
+    h2: { family: "Montserrat", sizePt: 20, weight: 600, case: "none", trackingEm: 0.05, spaceBeforeEm: 0.4, spaceAfterEm: 1.2, color: "#654321" },
+    h3: { family: "Cormorant Garamond", sizePt: 14, weight: 400, case: "uppercase", trackingEm: -0.05, alignment: "left", spaceBeforeEm: 0.5, spaceAfterEm: 0.6, color: "#abcdef" },
+  }, "a API deve persistir overrides independentes e remover o alinhamento herdado de h2");
   await designPage.getByTestId("preview-tab").click();
   await designPage.getByTestId("preview-idle").waitFor({ timeout: 10_000 });
   const previewDesignSummary = await designPage.locator(".preview-summary").innerText();
@@ -409,6 +483,10 @@ try {
     templateId: "classic-horror", formatId: "A4", overrides: { typography: {
       family: "Lora", sizePt: 13, lineHeight: 1.8, alignment: "justify", indentEm: 0.5,
       paragraphSpacingEm: 0.25, widows: 3, orphans: 1, color: "#123456",
+    }, headings: {
+      h1: { family: "Lora", sizePt: 18, weight: 700, case: "uppercase", trackingEm: 0.1, alignment: "center", spaceBeforeEm: 1.3, spaceAfterEm: 0.7, color: "#123456" },
+      h2: { family: "Montserrat", sizePt: 20, weight: 600, case: "none", trackingEm: 0.05, spaceBeforeEm: 0.4, spaceAfterEm: 1.2, color: "#654321" },
+      h3: { family: "Cormorant Garamond", sizePt: 14, weight: 400, case: "uppercase", trackingEm: -0.05, alignment: "left", spaceBeforeEm: 0.5, spaceAfterEm: 0.6, color: "#abcdef" },
     } },
   }, "abrir a aba Preview não pode salvar automaticamente alterações de design");
   passed("aba Prévia integra o Viewer ao projeto e mantém apenas conteúdo e design salvos");

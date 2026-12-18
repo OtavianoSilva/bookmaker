@@ -14,6 +14,8 @@ type Props = {
   templates: TemplateAsset[];
   previewSectionHtml: string;
 };
+type HeadingLevel = "h1" | "h2" | "h3";
+type HeadingProperty = "family" | "sizePt" | "weight" | "case" | "trackingEm" | "alignment" | "spaceBeforeEm" | "spaceAfterEm" | "color";
 
 export function PublicationDesigner({ bookId, initialDesign, initialOverrides, designNeedsRepair, templates, previewSectionHtml }: Props) {
   const router = useRouter();
@@ -52,6 +54,36 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
       const typography = { ...(current.typography ?? {}) };
       delete typography[key];
       return Object.keys(typography).length ? { ...current, typography } : {};
+    });
+  }
+
+  function setHeadingOverride(level: HeadingLevel, key: HeadingProperty, value: string | number) {
+    if (value === "inherit") {
+      restoreHeadingOverride(level, key);
+      return;
+    }
+    setOverrides((current) => ({
+      ...current,
+      headings: {
+        ...(current.headings ?? {}),
+        [level]: { ...(current.headings?.[level] ?? {}), [key]: value },
+      },
+    }));
+    setMessage("");
+    setError("");
+  }
+
+  function restoreHeadingOverride(level: HeadingLevel, key: HeadingProperty) {
+    setOverrides((current) => {
+      const headings = { ...(current.headings ?? {}) };
+      const levelValues = { ...(headings[level] ?? {}) } as Record<string, unknown>;
+      delete levelValues[key];
+      if (Object.keys(levelValues).length) headings[level] = levelValues as NonNullable<BookDesignOverrides["headings"]>[typeof level];
+      else delete headings[level];
+      if (Object.keys(headings).length) return { ...current, headings };
+      const restored = { ...current };
+      delete restored.headings;
+      return restored;
     });
   }
 
@@ -132,8 +164,53 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
           <DesignOptionRow id="color" label="Cor do texto" inherited={inheritedDesign.typography.color ?? "#000000"} overridden={overrides.typography?.color !== undefined} onRestore={() => restoreTypographyOverride("color")}>
             <input aria-label="Cor do corpo do texto" data-testid="design-text-color" type="color" value={resolvedDesign.typography.color ?? "#000000"} onChange={(event) => setTypographyOverride("color", event.currentTarget.value)} />
           </DesignOptionRow>
-          <button type="button" className="secondary-button" data-testid="restore-all-design-overrides" disabled={!overrides.typography || Object.keys(overrides.typography).length === 0} onClick={() => setOverrides({})}>Restaurar tudo</button>
+          <button type="button" className="secondary-button" data-testid="restore-all-design-overrides" disabled={Object.keys(overrides).length === 0} onClick={() => setOverrides({})}>Restaurar tudo</button>
         </fieldset>}
+        {inheritedDesign && template?.manifest.headings && <div className="book-heading-controls" data-testid="book-heading-controls">
+          {(["h1", "h2", "h3"] as const).map((level) => {
+            const inherited = template.manifest.headings![level];
+            const value = overrides.headings?.[level];
+            const headingColor = value?.color && value.color !== "inherit" ? value.color : inherited.color !== "inherit" ? inherited.color : inheritedDesign.typography.color ?? "#000000";
+            return <fieldset className="design-text-controls" key={level} data-testid={`heading-controls-${level}`}>
+              <legend>Título {level}</legend>
+              <DesignOptionRow id={`heading-${level}-family`} label="Família" inherited={inherited.family} overridden={value?.family !== undefined} onRestore={() => restoreHeadingOverride(level, "family")}>
+                <select aria-label={`Família ${level}`} data-testid={`heading-${level}-family`} value={value?.family ?? "inherit"} onChange={(event) => setHeadingOverride(level, "family", event.currentTarget.value)}>
+                  <option value="inherit">Herdar do template</option>{BUNDLED_FONT_FAMILIES.map((familyName) => <option key={familyName} value={familyName}>{familyName}</option>)}
+                </select>
+              </DesignOptionRow>
+              <DesignOptionRow id={`heading-${level}-size`} label="Tamanho (pt)" inherited={`${inherited.sizePt} pt`} overridden={value?.sizePt !== undefined} onRestore={() => restoreHeadingOverride(level, "sizePt")}>
+                <input aria-label={`Tamanho ${level} em pontos`} data-testid={`heading-${level}-size-pt`} type="number" min="9" max="36" step="0.5" value={value?.sizePt ?? inherited.sizePt} onChange={(event) => setHeadingOverride(level, "sizePt", Number(event.currentTarget.value))} />
+              </DesignOptionRow>
+              <DesignOptionRow id={`heading-${level}-weight`} label="Peso" inherited={String(inherited.weight)} overridden={value?.weight !== undefined} onRestore={() => restoreHeadingOverride(level, "weight")}>
+                <select aria-label={`Peso ${level}`} data-testid={`heading-${level}-weight`} value={value?.weight ?? inherited.weight} onChange={(event) => setHeadingOverride(level, "weight", Number(event.currentTarget.value))}>
+                  <option value="400">400</option><option value="600">600</option><option value="700">700</option>
+                </select>
+              </DesignOptionRow>
+              <DesignOptionRow id={`heading-${level}-case`} label="Caixa" inherited={inherited.case === "uppercase" ? "Maiúsculas" : "Normal"} overridden={value?.case !== undefined} onRestore={() => restoreHeadingOverride(level, "case")}>
+                <select aria-label={`Caixa ${level}`} data-testid={`heading-${level}-case`} value={value?.case ?? inherited.case} onChange={(event) => setHeadingOverride(level, "case", event.currentTarget.value)}>
+                  <option value="none">Normal</option><option value="uppercase">Maiúsculas</option>
+                </select>
+              </DesignOptionRow>
+              <DesignOptionRow id={`heading-${level}-tracking`} label="Tracking (em)" inherited={`${inherited.trackingEm} em`} overridden={value?.trackingEm !== undefined} onRestore={() => restoreHeadingOverride(level, "trackingEm")}>
+                <input aria-label={`Tracking ${level} em`} data-testid={`heading-${level}-tracking-em`} type="number" min="-0.1" max="0.2" step="0.005" value={value?.trackingEm ?? inherited.trackingEm} onChange={(event) => setHeadingOverride(level, "trackingEm", Number(event.currentTarget.value))} />
+              </DesignOptionRow>
+              <DesignOptionRow id={`heading-${level}-alignment`} label="Alinhamento" inherited="Herdar do template" overridden={value?.alignment !== undefined} onRestore={() => restoreHeadingOverride(level, "alignment")}>
+                <select aria-label={`Alinhamento ${level}`} data-testid={`heading-${level}-alignment`} value={value?.alignment ?? "inherit"} onChange={(event) => setHeadingOverride(level, "alignment", event.currentTarget.value)}>
+                  <option value="inherit">Herdar do template</option><option value="left">À esquerda</option><option value="center">Centralizado</option><option value="right">À direita</option>
+                </select>
+              </DesignOptionRow>
+              <DesignOptionRow id={`heading-${level}-before`} label="Espaço antes (em)" inherited={`${inherited.spaceBeforeEm} em`} overridden={value?.spaceBeforeEm !== undefined} onRestore={() => restoreHeadingOverride(level, "spaceBeforeEm")}>
+                <input aria-label={`Espaço antes de ${level} em`} data-testid={`heading-${level}-space-before-em`} type="number" min="0" max="4" step="0.05" value={value?.spaceBeforeEm ?? inherited.spaceBeforeEm} onChange={(event) => setHeadingOverride(level, "spaceBeforeEm", Number(event.currentTarget.value))} />
+              </DesignOptionRow>
+              <DesignOptionRow id={`heading-${level}-after`} label="Espaço depois (em)" inherited={`${inherited.spaceAfterEm} em`} overridden={value?.spaceAfterEm !== undefined} onRestore={() => restoreHeadingOverride(level, "spaceAfterEm")}>
+                <input aria-label={`Espaço depois de ${level} em`} data-testid={`heading-${level}-space-after-em`} type="number" min="0" max="4" step="0.05" value={value?.spaceAfterEm ?? inherited.spaceAfterEm} onChange={(event) => setHeadingOverride(level, "spaceAfterEm", Number(event.currentTarget.value))} />
+              </DesignOptionRow>
+              <DesignOptionRow id={`heading-${level}-color`} label="Cor" inherited={inherited.color} overridden={value?.color !== undefined} onRestore={() => restoreHeadingOverride(level, "color")}>
+                <input aria-label={`Cor ${level}`} data-testid={`heading-${level}-color`} type="color" value={headingColor} onChange={(event) => setHeadingOverride(level, "color", event.currentTarget.value)} />
+              </DesignOptionRow>
+            </fieldset>;
+          })}
+        </div>}
         <button className="primary-button" type="button" disabled={saving || !preview.success} onClick={() => void saveDesign()}>{saving ? "Salvando…" : "Salvar diagramação"}</button>
         {message && <p className="form-message" role="status">{message}</p>}
         {error && <p className="form-message save-error" role="alert">{error}</p>}

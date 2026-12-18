@@ -21,6 +21,18 @@ export const PrintMarginsSchema = z.object({
 }).strict();
 
 const FontFamilySchema = z.string().min(1).max(100).regex(/^[A-Za-z0-9 ,"'-]+$/);
+const HeadingStyleSchema = z.object({
+  family: z.enum(["inherit", "Cormorant Garamond", "Lora", "Montserrat"]),
+  sizePt: z.number().finite().min(9).max(36),
+  weight: z.union([z.literal(400), z.literal(600), z.literal(700)]),
+  case: z.enum(["none", "uppercase"]),
+  trackingEm: z.number().finite().min(-0.1).max(0.2),
+  alignment: z.enum(["inherit", "left", "center", "right"]),
+  spaceBeforeEm: z.number().finite().min(0).max(4),
+  spaceAfterEm: z.number().finite().min(0).max(4),
+  color: z.union([z.literal("inherit"), z.string().regex(/^#[0-9a-fA-F]{6}$/)]),
+}).strict();
+const HeadingManifestSchema = z.object({ h1: HeadingStyleSchema, h2: HeadingStyleSchema, h3: HeadingStyleSchema }).strict();
 
 export const TemplateManifestSchema = z.object({
   id: TemplateIdSchema,
@@ -38,6 +50,7 @@ export const TemplateManifestSchema = z.object({
     orphans: z.number().int().min(1).max(3).optional(),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   }).strict(),
+  headings: HeadingManifestSchema.optional(),
   defaultMarginsMm: z.record(BookFormatIdSchema, PrintMarginsSchema),
 }).strict();
 
