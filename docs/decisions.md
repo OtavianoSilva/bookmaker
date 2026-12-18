@@ -231,6 +231,16 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 **Limites:** esta decisão não conclui P11, P16, TD-04 ou os dez pares restantes do P12 e não declara fidelidade geral do Viewer/PDF.
 
+### P20. Cascata de tipografia no HTML publicado — decisão técnica (2026-12-18)
+
+**Ordem de camadas:** template → livro/tipografia → livro/títulos-elementos → seção. Cada camada posterior só substitui propriedades dentro do seu escopo.
+
+**Regra:** CSS de overrides usa `.book-publication` como âncora, é emitido depois do CSS do tema e resolve precedência por especificidade e ordem; não usar `!important`. Exceções do template permanecem delimitadas por classe semântica, incluindo `.chapter-opening-paragraph`, `.dialogue`, `.scene-break`, cores próprias de `.footnote`, títulos, citações e quaisquer blocos com cor explícita.
+
+**Parágrafo comum:** elemento `p` descendente de `.book-publication` que não tenha as classes `.chapter-opening-paragraph`, `.dialogue` ou `.scene-break`. Override de indentação aplica-se somente a esse conjunto; espaçamento exclui `.scene-break`; viúvas/órfãs alcançam todos os parágrafos. Cor do corpo é definida na raiz para herança, sem vencer cores próprias dos elementos.
+
+**Evidência:** teste computed no Chromium com HTML real do compilador nos três templates, snapshots CSS sem override e paridade Viewer/PDF da rodada B1.1. Esta decisão técnica não aprova decisões pendentes P1–P7.
+
 ### Registro técnico da Etapa 3.2 — notas no editor (2026-12-14)
 
 **Notas editoriais:** manuscrito e margem compartilham a mesma coluna de rolagem. As posições são calculadas no contexto do painel e atualizadas após mutações ou redimensionamento, com `MutationObserver`, `ResizeObserver` e `requestAnimationFrame`; a rolagem nativa move âncoras e cartões juntos, sem atualizações React por evento.

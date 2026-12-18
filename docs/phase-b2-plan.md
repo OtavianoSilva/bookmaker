@@ -14,7 +14,7 @@ Permitir que a autora ajuste, por controles tipados e herdáveis, a hierarquia d
 - O capitular é uma regra condicional fixa a `templateId === "classic-novel"` em `packages/publication-engine/src/index.ts`, com `float:left` e `font-size:2.8em`.
 - O armazenamento atual é `BookDesign.customOptions` JSON: `schemaVersion: 3`, `resolvedDesign` e `overrides`; B1 grava `overrides.book.typography`. A B2 deve acrescentar as chaves irmãs `headings` e `elements` em `overrides.book`, sem migration se a estrutura JSON bastar.
 - P19 exige ausência como herança, `false`/`0` explícitos, preservação em troca de tema/formato, aviso para valores não suportados, controles fechados e nenhuma regra de tema vencendo um override. A seção P4 ainda tem cabeçalho “pendente”, embora P19 diga que aprova P4; reconciliar o registro antes de implementar escopos locais. Este plano não presume aprovação de nenhuma decisão pendente.
-- A reprodução B1.1 identificou que o HTML publicado usa `<main class="book-publication">`, enquanto os seletores B1 de indentação/cor procuram `body.book-publication`; consultar TD-11. A arquitetura de cascata da B2 deve testar o HTML real e não repetir seletores ancorados a um body que não recebe a classe.
+- B1.1 resolveu TD-11: o HTML real usa `<main class="book-publication">`; overrides ancoram nessa raiz e respeitam exceções por classe, sem `!important`. Definição de parágrafo comum e ordem template → livro/tipografia → livro/títulos-elementos → seção estão em P20. B2 deve preservar esse contrato e testar computed styles no HTML compilado.
 
 ## Fora do escopo
 

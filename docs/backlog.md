@@ -93,11 +93,11 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 
 ## TD-11 — Seletores de overrides tipográficos não atingem o HTML publicado
 
-- **Estado:** registrado em 2026-12-18; não corrigido nesta rodada.
+- **Estado:** resolvido em B1.1 (2026-12-18).
 - **Descrição:** `compileBookToHtml` gera `<main class="book-publication">`, mas `buildBookTypographyOverrideCss` direciona indentação, espaçamento, viúvas/órfãs e parte das propriedades de texto a `html body.book-publication`. O `body` real não recebe essa classe.
-- **Evidência:** reprodução por `getComputedStyle` no Chromium sobre HTML e CSS realmente gerados para classic-novel, classic-horror e modern-novel. Com indent 2em, o parágrafo comum manteve o indent do tema (1.25em/1.15em/0); com cor `#123456`, a cor do texto permaneceu a do tema. Família, tamanho e entrelinha propagam pela regra da raiz `.book-publication`. A hipótese da B1.1 de que o override anula abertura/diálogo/separador não foi reproduzida, pois esses seletores tampouco atingem o HTML publicado.
-- **Critério de aceite:** testar computed styles sobre HTML real nos três temas; controles de corpo passam a afetar parágrafos comuns e exceções do tema permanecem; Viewer e PDF gerados do mesmo design mostram a propriedade; CSS sem override mantém os hashes dos três templates.
-- **Prioridade:** P1 antes da implementação B2, que depende de cascata validada.
+- **Evidência:** `packages/publication-engine/scripts/test-book-typography-computed.ts` mede computed styles no Chromium sobre `compileBookToHtml` + `generatePublicationCss` para os três templates. A execução negativa falhou antes da correção (indent 1.25em, espaçamento 0.45em, widows/orphans 2 e cor do tema); a positiva confirmou 2em, 1.25em, 3/3 e `#123456`, preservando exceções temáticas. `pnpm check`, spike e fidelity registrados no ROADMAP após execução desta rodada.
+- **Critério de aceite:** atendido localmente. O par existente `classic-novel/A4` com overrides passou: 6 páginas em ambos, dimensões dentro de 0,5 mm e conteúdo/ordem sem divergências; screenshots têm faixa diagnóstica `antialiasing-e-rasterizacao`. O harness não mede text-indent/margin-bottom isoladamente no PDF rasterizado.
+- **Prioridade:** resolvido; a B2 depende do contrato de cascata documentado em P20.
 
 ## Proposta — job noturno para estabilidade de fluxos
 

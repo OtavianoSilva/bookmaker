@@ -288,24 +288,26 @@ body.book-publication { margin: 0; }
 
 function buildBookTypographyOverrideCss(overrides: BookDesignOverrides["typography"]): string {
   if (!overrides) return "";
-  const declarations: string[] = [];
-  if (overrides.family) declarations.push(`font-family: '${overrides.family}' !important`);
-  if (overrides.sizePt !== undefined) declarations.push(`font-size: ${overrides.sizePt}pt !important`);
-  if (overrides.lineHeight !== undefined) declarations.push(`line-height: ${overrides.lineHeight} !important`);
-  if (overrides.alignment) declarations.push(`text-align: ${overrides.alignment} !important`);
-  if (overrides.color) declarations.push(`color: ${overrides.color} !important`);
-  const bodyRule = declarations.length
-    ? `html body.book-publication, html body.book-publication p, html body.book-publication li, html body.book-publication blockquote, html body.book-publication pre, html body.book-publication code { ${declarations.join("; ")}; }`
-    : "";
-  const paragraphDeclarations: string[] = [];
-  if (overrides.indentEm !== undefined) paragraphDeclarations.push(`text-indent: ${overrides.indentEm}em !important`);
-  if (overrides.paragraphSpacingEm !== undefined) paragraphDeclarations.push(`margin-bottom: ${overrides.paragraphSpacingEm}em !important`);
-  if (overrides.widows !== undefined) paragraphDeclarations.push(`widows: ${overrides.widows} !important`);
-  if (overrides.orphans !== undefined) paragraphDeclarations.push(`orphans: ${overrides.orphans} !important`);
-  const paragraphRule = paragraphDeclarations.length
-    ? `html body.book-publication p { ${paragraphDeclarations.join("; ")}; }`
-    : "";
-  return [bodyRule, paragraphRule].filter(Boolean).join("\n");
+  const declarations = (values: Array<[string, string | number | null | undefined]>) =>
+    values.filter((entry): entry is [string, string | number] => entry[1] !== undefined && entry[1] !== null)
+      .map(([property, value]) => `${property}: ${value}`).join("; ");
+  const common = declarations([
+    ["text-indent", overrides.indentEm === undefined ? undefined : `${overrides.indentEm}em`],
+  ]);
+  const paragraphs = declarations([
+    ["margin-bottom", overrides.paragraphSpacingEm === undefined ? undefined : `${overrides.paragraphSpacingEm}em`],
+  ]);
+  const pagination = declarations([
+    ["widows", overrides.widows],
+    ["orphans", overrides.orphans],
+  ]);
+  const rootColor = overrides.color === undefined ? "" : `\n.book-publication { color: ${overrides.color}; }`;
+  const paragraphRules = [
+    common ? `.book-publication p:not(.chapter-opening-paragraph):not(.dialogue):not(.scene-break) { ${common}; }` : "",
+    paragraphs ? `.book-publication p:not(.scene-break) { ${paragraphs}; }` : "",
+    pagination ? `.book-publication p { ${pagination}; }` : "",
+  ].filter(Boolean).join("\n");
+  return [rootColor, paragraphRules].filter(Boolean).join("\n");
 }
 
 function buildBundledFontCss(familyWithFallback: string): string {
