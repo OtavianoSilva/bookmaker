@@ -15,18 +15,56 @@ import { z } from "zod";
 
 export const PUBLICATION_ENGINE_VERSION = "0.1.0";
 
+export const BUNDLED_FONT_FAMILIES = ["Cormorant Garamond", "Lora", "Montserrat"] as const;
+const BUNDLED_FONTS = {
+  "Cormorant Garamond": "cormorant-garamond",
+  Lora: "lora",
+  Montserrat: "montserrat",
+} as const;
+
+const BookTextTypographyOverridesSchema = z.object({
+  family: z.enum(BUNDLED_FONT_FAMILIES).nullable().optional(),
+  sizePt: z.number().finite().min(9).max(16).nullable().optional(),
+  lineHeight: z.number().finite().min(1.2).max(2.2).nullable().optional(),
+  alignment: z.enum(["justify", "left"]).nullable().optional(),
+  indentEm: z.number().finite().min(0).max(3).nullable().optional(),
+  paragraphSpacingEm: z.number().finite().min(0).max(2).nullable().optional(),
+  widows: z.number().int().min(1).max(3).nullable().optional(),
+  orphans: z.number().int().min(1).max(3).nullable().optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+}).strict();
+export const BookDesignOverridesSchema = z.object({
+  typography: BookTextTypographyOverridesSchema.optional(),
+}).strict();
+export type BookDesignOverrides = z.infer<typeof BookDesignOverridesSchema>;
+
 const TypographySchema = z.object({
   family: z.string().min(1).max(100).regex(/^[A-Za-z0-9 ,"'-]+$/),
   sizePt: z.number().finite().min(9).max(16),
   lineHeight: z.number().finite().min(1.2).max(2.2),
   alignment: z.enum(["justify", "left"]),
+  indentEm: z.number().finite().min(0).max(3).optional(),
+  paragraphSpacingEm: z.number().finite().min(0).max(2).optional(),
+  widows: z.number().int().min(1).max(3).optional(),
+  orphans: z.number().int().min(1).max(3).optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 }).strict();
 
-const TypographyOverrideSchema = TypographySchema.partial().strict();
+const DesignTypographyOverrideSchema = z.object({
+  family: z.enum(BUNDLED_FONT_FAMILIES).optional(),
+  sizePt: z.number().finite().min(9).max(16).optional(),
+  lineHeight: z.number().finite().min(1.2).max(2.2).optional(),
+  alignment: z.enum(["justify", "left"]).optional(),
+  indentEm: z.number().finite().min(0).max(3).optional(),
+  paragraphSpacingEm: z.number().finite().min(0).max(2).optional(),
+  widows: z.number().int().min(1).max(3).optional(),
+  orphans: z.number().int().min(1).max(3).optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+}).strict();
 export const DesignAdjustmentSchema = z.object({
   formatId: BookFormatIdSchema.optional(),
   marginsMm: PrintMarginsSchema.partial().strict().optional(),
-  typography: TypographyOverrideSchema.optional(),
+  typography: DesignTypographyOverrideSchema.optional(),
 }).strict();
 export type DesignAdjustment = z.infer<typeof DesignAdjustmentSchema>;
 
@@ -57,6 +95,7 @@ export const ResolvedDesignSchema = z.object({
   typography: TypographySchema,
   manifest: TemplateManifestSchema,
   themeCss: z.string().min(1).max(200_000),
+  bookOverrides: BookDesignOverridesSchema.optional(),
 }).strict().superRefine((design, context) => {
   if (design.templateId !== design.manifest.id) context.addIssue({ code: "custom", path: ["manifest", "id"], message: "O manifesto não corresponde ao template resolvido." });
   if (!design.manifest.supportedFormats.includes(design.formatId)) context.addIssue({ code: "custom", path: ["formatId"], message: "Formato incompatível com o template." });
@@ -159,6 +198,7 @@ export function resolveDesign(templateInput: TemplateDesign, bookAdjustmentsInpu
   }, "Tipografia");
   if (!Object.hasOwn(BUNDLED_FONTS, typography.family.split(",", 1)[0]?.trim() ?? "")) throw new Error("A família tipográfica não tem fontes empacotadas para publicação.");
 
+  const bookTypographyOverrides = book.typography;
   return {
     schemaVersion: 3,
     templateId: manifest.id,
@@ -169,7 +209,37 @@ export function resolveDesign(templateInput: TemplateDesign, bookAdjustmentsInpu
     typography,
     manifest,
     themeCss: templateInput.themeCss,
+    ...(bookTypographyOverrides && Object.keys(bookTypographyOverrides).length > 0
+      ? { bookOverrides: { typography: bookTypographyOverrides } }
+      : {}),
   };
+}
+
+export function applyBookDesignOverrides(designInput: unknown, overridesInput: unknown): ResolvedDesign {
+  const design = parseResolvedDesignCompatible(designInput);
+  const overrides = parseOrThrow(BookDesignOverridesSchema, overridesInput ?? {}, "Overrides do livro");
+  const typographyOverrides = overrides.typography ?? {};
+  const inherited = design.manifest.typography;
+  const typography = { ...design.typography };
+  for (const key of Object.keys(design.bookOverrides?.typography ?? {}) as Array<keyof NonNullable<BookDesignOverrides["typography"]>>) {
+    const inheritedValue = inherited[key as keyof typeof inherited];
+    if (inheritedValue === undefined) delete typography[key as keyof typeof typography];
+    else Object.assign(typography, { [key]: inheritedValue });
+  }
+  for (const key of Object.keys(typographyOverrides) as Array<keyof typeof typographyOverrides>) {
+    const value = typographyOverrides[key];
+    if (value === null || value === undefined) {
+      const inheritedValue = inherited[key as keyof typeof inherited];
+      if (inheritedValue === undefined) delete typography[key as keyof typeof typography];
+      else Object.assign(typography, { [key]: inheritedValue });
+    } else Object.assign(typography, { [key]: value });
+  }
+  const normalized = Object.fromEntries(Object.entries(typographyOverrides).filter(([, value]) => value !== null && value !== undefined));
+  const bookOverrides = Object.keys(normalized).length ? { typography: normalized } : undefined;
+  const result = { ...design, typography };
+  if (bookOverrides) Object.assign(result, { bookOverrides });
+  else delete (result as { bookOverrides?: BookDesignOverrides }).bookOverrides;
+  return ResolvedDesignSchema.parse(result);
 }
 
 export function generatePublicationCss(input: unknown): { success: true; css: string } | { success: false; error: string } {
@@ -212,14 +282,31 @@ body.book-publication { margin: 0; }
 @page title { @bottom-center { content: none; } }
 @page contents { @bottom-center { content: counter(page); } }
 @page chapter { @bottom-center { content: counter(page); } }`;
-  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}\n${dropCapCss}` };
+  const overrideCss = buildBookTypographyOverrideCss(design.bookOverrides?.typography);
+  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}\n${dropCapCss}${overrideCss ? `\n${overrideCss}` : ""}` };
 }
 
-const BUNDLED_FONTS = {
-  "Cormorant Garamond": "cormorant-garamond",
-  Lora: "lora",
-  Montserrat: "montserrat",
-} as const;
+function buildBookTypographyOverrideCss(overrides: BookDesignOverrides["typography"]): string {
+  if (!overrides) return "";
+  const declarations: string[] = [];
+  if (overrides.family) declarations.push(`font-family: '${overrides.family}' !important`);
+  if (overrides.sizePt !== undefined) declarations.push(`font-size: ${overrides.sizePt}pt !important`);
+  if (overrides.lineHeight !== undefined) declarations.push(`line-height: ${overrides.lineHeight} !important`);
+  if (overrides.alignment) declarations.push(`text-align: ${overrides.alignment} !important`);
+  if (overrides.color) declarations.push(`color: ${overrides.color} !important`);
+  const bodyRule = declarations.length
+    ? `html body.book-publication, html body.book-publication p, html body.book-publication li, html body.book-publication blockquote, html body.book-publication pre, html body.book-publication code { ${declarations.join("; ")}; }`
+    : "";
+  const paragraphDeclarations: string[] = [];
+  if (overrides.indentEm !== undefined) paragraphDeclarations.push(`text-indent: ${overrides.indentEm}em !important`);
+  if (overrides.paragraphSpacingEm !== undefined) paragraphDeclarations.push(`margin-bottom: ${overrides.paragraphSpacingEm}em !important`);
+  if (overrides.widows !== undefined) paragraphDeclarations.push(`widows: ${overrides.widows} !important`);
+  if (overrides.orphans !== undefined) paragraphDeclarations.push(`orphans: ${overrides.orphans} !important`);
+  const paragraphRule = paragraphDeclarations.length
+    ? `html body.book-publication p { ${paragraphDeclarations.join("; ")}; }`
+    : "";
+  return [bodyRule, paragraphRule].filter(Boolean).join("\n");
+}
 
 function buildBundledFontCss(familyWithFallback: string): string {
   const family = familyWithFallback.split(",", 1)[0]?.trim() ?? "";

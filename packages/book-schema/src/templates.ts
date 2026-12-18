@@ -32,6 +32,11 @@ export const TemplateManifestSchema = z.object({
     sizePt: z.number().finite().min(9).max(16),
     lineHeight: z.number().finite().min(1.2).max(2.2),
     alignment: z.enum(["justify", "left"]),
+    indentEm: z.number().finite().min(0).max(3).optional(),
+    paragraphSpacingEm: z.number().finite().min(0).max(2).optional(),
+    widows: z.number().int().min(1).max(3).optional(),
+    orphans: z.number().int().min(1).max(3).optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   }).strict(),
   defaultMarginsMm: z.record(BookFormatIdSchema, PrintMarginsSchema),
 }).strict();

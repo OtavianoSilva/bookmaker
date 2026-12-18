@@ -7,7 +7,12 @@
     "family": "Montserrat, sans-serif",
     "sizePt": 11,
     "lineHeight": 1.7,
-    "alignment": "left"
+    "alignment": "left",
+    "indentEm": 0,
+    "paragraphSpacingEm": 0.9,
+    "widows": 2,
+    "orphans": 2,
+    "color": "#263039"
   },
   "defaultMarginsMm": {
     "A4": { "top": 25, "right": 24, "bottom": 25, "left": 24 },

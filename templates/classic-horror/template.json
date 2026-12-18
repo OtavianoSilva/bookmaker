@@ -7,7 +7,12 @@
     "family": "Cormorant Garamond, serif",
     "sizePt": 11,
     "lineHeight": 1.6,
-    "alignment": "justify"
+    "alignment": "justify",
+    "indentEm": 1.15,
+    "paragraphSpacingEm": 0.5,
+    "widows": 2,
+    "orphans": 2,
+    "color": "#2c2224"
   },
   "defaultMarginsMm": {
     "A4": { "top": 25, "right": 22, "bottom": 25, "left": 28 },

@@ -1,37 +1,84 @@
 import { NextResponse } from "next/server";
+import { BookDesignOverridesSchema, type BookDesignOverrides } from "@bookmaker/publication-engine";
 import { BookDesignSelectionSchema, DEFAULT_BOOK_DESIGN } from "@bookmaker/book-schema";
 import { prisma } from "@/lib/prisma";
 import { requireOwnedBook } from "@/server/books/access";
-import { createResolvedBookDesign, preservedResolvedDesignOptions } from "@/server/books/resolved-design";
+import { createResolvedBookDesign, InvalidStoredDesignError, preservedResolvedDesignOptions, readBookDesignOverrides } from "@/server/books/resolved-design";
+import { z } from "zod";
 
 type Context = { params: Promise<{ id: string }> };
+const DesignPutSchema = z.object({
+  templateId: BookDesignSelectionSchema.shape.templateId.optional(),
+  formatId: BookDesignSelectionSchema.shape.formatId.optional(),
+  overrides: BookDesignOverridesSchema.optional(),
+}).strict();
+
+function mergeOverrides(current: BookDesignOverrides, patch: BookDesignOverrides): BookDesignOverrides {
+  if (Object.keys(patch).length === 0) return {};
+  const typography = { ...(current.typography ?? {}) } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(patch.typography ?? {})) {
+    if (value === null) delete typography[key];
+    else if (value !== undefined) typography[key] = value;
+  }
+  return Object.keys(typography).length ? { typography } as BookDesignOverrides : {};
+}
 
 export async function GET(_request: Request, { params }: Context) {
   const { id } = await params;
-  const book = await requireOwnedBook(id);
+  const access = await requireOwnedBook(id);
+  if (!access) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  const book = await prisma.book.findFirst({
+    where: { id, ownerId: access.ownerId },
+    select: { design: { select: { themeId: true, trimSize: true, customOptions: true } } },
+  });
   if (!book) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
-
-  const design = await prisma.bookDesign.findUnique({ where: { bookId: id }, select: { themeId: true, trimSize: true } });
-  if (!design) return NextResponse.json(DEFAULT_BOOK_DESIGN);
-  const parsed = BookDesignSelectionSchema.safeParse({ templateId: design.themeId, formatId: design.trimSize });
-  if (!parsed.success) return NextResponse.json({ error: "O design salvo para este livro contém um template ou formato inválido." }, { status: 500 });
-  return NextResponse.json(parsed.data);
+  const selection = BookDesignSelectionSchema.parse({
+    templateId: book.design?.themeId ?? DEFAULT_BOOK_DESIGN.templateId,
+    formatId: book.design?.trimSize ?? DEFAULT_BOOK_DESIGN.formatId,
+  });
+  let overrides: BookDesignOverrides;
+  try { overrides = readBookDesignOverrides(book.design?.customOptions); }
+  catch (error) {
+    if (error instanceof InvalidStoredDesignError) return NextResponse.json({ error: error.message }, { status: 500 });
+    throw error;
+  }
+  return NextResponse.json({ ...selection, overrides });
 }
 
 export async function PUT(request: Request, { params }: Context) {
   const { id } = await params;
-  const book = await requireOwnedBook(id);
-  if (!book) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+  const access = await requireOwnedBook(id);
+  if (!access) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
 
-  const parsed = BookDesignSelectionSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Escolha um template e um formato disponíveis." }, { status: 400 });
-  const resolvedDesign = await createResolvedBookDesign(parsed.data);
-  const current = await prisma.bookDesign.findUnique({ where: { bookId: id }, select: { customOptions: true } });
-  const design = await prisma.bookDesign.upsert({
-    where: { bookId: id },
-    create: { bookId: id, themeId: parsed.data.templateId, trimSize: parsed.data.formatId, customOptions: preservedResolvedDesignOptions(null, resolvedDesign) },
-    update: { themeId: parsed.data.templateId, trimSize: parsed.data.formatId, customOptions: preservedResolvedDesignOptions(current?.customOptions, resolvedDesign) },
-    select: { themeId: true, trimSize: true },
-  });
-  return NextResponse.json({ templateId: design.themeId, formatId: design.trimSize });
+  const parsed = DesignPutSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "As configurações de diagramação são inválidas." }, { status: 400 });
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const book = await tx.book.findFirst({
+        where: { id, ownerId: access.ownerId },
+        select: { design: { select: { themeId: true, trimSize: true, customOptions: true } } },
+      });
+      if (!book) return null;
+      const selection = BookDesignSelectionSchema.parse({
+        templateId: parsed.data.templateId ?? book.design?.themeId ?? DEFAULT_BOOK_DESIGN.templateId,
+        formatId: parsed.data.formatId ?? book.design?.trimSize ?? DEFAULT_BOOK_DESIGN.formatId,
+      });
+      const currentOverrides = readBookDesignOverrides(book.design?.customOptions);
+      const overrides = parsed.data.overrides === undefined
+        ? currentOverrides
+        : mergeOverrides(currentOverrides, parsed.data.overrides);
+      const resolvedDesign = await createResolvedBookDesign(selection);
+      const updated = await tx.bookDesign.upsert({
+        where: { bookId: id },
+        create: { bookId: id, themeId: selection.templateId, trimSize: selection.formatId, customOptions: preservedResolvedDesignOptions(null, resolvedDesign, overrides) },
+        update: { themeId: selection.templateId, trimSize: selection.formatId, customOptions: preservedResolvedDesignOptions(book.design?.customOptions, resolvedDesign, overrides) },
+        select: { themeId: true, trimSize: true },
+      });
+      return { templateId: updated.themeId, formatId: updated.trimSize, overrides };
+    }, { isolationLevel: "Serializable", timeout: 10_000 });
+    if (!result) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+    return NextResponse.json(result);
+  } catch {
+    return NextResponse.json({ error: "Não foi possível salvar as configurações de diagramação." }, { status: 400 });
+  }
 }

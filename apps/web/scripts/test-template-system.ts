@@ -118,6 +118,19 @@ async function testCatalog() {
     book: { typography: { sizePt: 12 } },
     section: { "chapter-1": { marginsMm: { left: 18 } } },
   });
+  const templateSwapOptions = preservedResolvedDesignOptions({
+    schemaVersion: 3, resolvedDesign: staleV1,
+    overrides: { book: { marginsMm: { left: 19 }, typography: { sizePt: 12 } }, section: { "chapter-1": { marginsMm: { left: 18 } } } },
+  }, staleV1, { typography: { family: "Lora" } });
+  assert.deepEqual(templateSwapOptions.overrides, {
+    book: { marginsMm: { left: 19 }, typography: { family: "Lora" } },
+    section: { "chapter-1": { marginsMm: { left: 18 } } },
+  }, "atualizar tipografia do livro deve preservar outras camadas de override reservadas");
+  const resetBookTypography = preservedResolvedDesignOptions(templateSwapOptions, staleV1, {});
+  assert.deepEqual(resetBookTypography.overrides, {
+    book: { marginsMm: { left: 19 } },
+    section: { "chapter-1": { marginsMm: { left: 18 } } },
+  }, "restaurar tipografia não deve descartar outras escolhas salvas no livro ou seção");
   assert.equal(catalog.length, 3);
   assert.deepEqual(catalog.map(({ manifest: item }) => item.id), BOOK_TEMPLATE_IDS);
   for (const { themeCss } of catalog) {

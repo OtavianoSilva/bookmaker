@@ -83,6 +83,14 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 - **Critério de aceite:** reproduzir a requisição com logs HTTP/tempo e separar falha de processo, porta, servidor e cliente; corrigir a causa raiz ou tornar o setup determinístico sem ocultar falhas ou remover asserções.
 - **Prioridade:** P1; acompanhar antes de declarar estabilidade 10/10 desta Fase.
 
+## TD-10 — Redimensionamento recarrega o Viewer na aba Prévia
+
+- **Estado:** registrado durante a Fase B1; sem correção nesta entrega.
+- **Descrição:** redimensionar a janela enquanto a aba Prévia está aberta recarrega o Viewer e retorna à página 1.
+- **Impacto:** a pessoa perde a posição de leitura durante o ajuste da janela.
+- **Critério de aceite:** redimensionar a janela sem recarregar o documento nem perder a página atual; validar em mais de um tamanho de viewport e manter a navegação pelo Viewer.
+- **Prioridade:** P2.
+
 ## Proposta — job noturno para estabilidade de fluxos
 
 Proposta de workflow futuro, não implementada aqui. Reutilizar do CI existente as versões de Node/pnpm, serviço PostgreSQL e configuração de bancos `_test`; executar dez ciclos sequenciais para registrar falha e número da rodada, sem repetir silenciosamente uma rodada que falhe.
