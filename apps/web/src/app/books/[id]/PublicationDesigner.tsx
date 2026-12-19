@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { BOOK_FORMATS, type BookDesignSelection } from "@bookmaker/book-schema";
 import { applyBookDesignOverrides, BUNDLED_FONT_FAMILIES, generatePublicationCss, resolveDesign, type BookDesignOverrides } from "@bookmaker/publication-engine";
@@ -139,10 +139,10 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
             </select>
           </DesignOptionRow>
           <DesignOptionRow id="size" label="Tamanho" inherited={`${inheritedDesign.typography.sizePt} pt`} overridden={overrides.typography?.sizePt !== undefined} onRestore={() => restoreTypographyOverride("sizePt")}>
-            <input aria-label="Tamanho do corpo em pontos" data-testid="design-size-pt" type="number" min="9" max="16" step="0.5" value={resolvedDesign.typography.sizePt} onChange={(event) => setTypographyOverride("sizePt", Number(event.currentTarget.value))} />
+            <NumericInput aria-label="Tamanho do corpo em pontos" data-testid="design-size-pt" value={resolvedDesign.typography.sizePt} min={9} max={16} step={0.5} onValidChange={(value) => setTypographyOverride("sizePt", value)} />
           </DesignOptionRow>
           <DesignOptionRow id="line-height" label="Entrelinha" inherited={String(inheritedDesign.typography.lineHeight)} overridden={overrides.typography?.lineHeight !== undefined} onRestore={() => restoreTypographyOverride("lineHeight")}>
-            <input aria-label="Entrelinha" data-testid="design-line-height" type="number" min="1.2" max="2.2" step="0.05" value={resolvedDesign.typography.lineHeight} onChange={(event) => setTypographyOverride("lineHeight", Number(event.currentTarget.value))} />
+            <NumericInput aria-label="Entrelinha" data-testid="design-line-height" value={resolvedDesign.typography.lineHeight} min={1.2} max={2.2} step={0.05} onValidChange={(value) => setTypographyOverride("lineHeight", value)} />
           </DesignOptionRow>
           <DesignOptionRow id="alignment" label="Alinhamento" inherited={inheritedDesign.typography.alignment === "justify" ? "Justificado" : "À esquerda"} overridden={overrides.typography?.alignment !== undefined} onRestore={() => restoreTypographyOverride("alignment")}>
             <select aria-label="Alinhamento do corpo" data-testid="design-alignment" value={resolvedDesign.typography.alignment} onChange={(event) => setTypographyOverride("alignment", event.currentTarget.value)}>
@@ -150,16 +150,16 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
             </select>
           </DesignOptionRow>
           <DesignOptionRow id="indent" label="Recuo da primeira linha" inherited={`${inheritedDesign.typography.indentEm ?? 0} em`} overridden={overrides.typography?.indentEm !== undefined} onRestore={() => restoreTypographyOverride("indentEm")}>
-            <input aria-label="Recuo da primeira linha em em" data-testid="design-indent-em" type="number" min="0" max="3" step="0.05" value={resolvedDesign.typography.indentEm ?? 0} onChange={(event) => setTypographyOverride("indentEm", Number(event.currentTarget.value))} />
+            <NumericInput aria-label="Recuo da primeira linha em em" data-testid="design-indent-em" value={resolvedDesign.typography.indentEm ?? 0} min={0} max={3} step={0.05} onValidChange={(value) => setTypographyOverride("indentEm", value)} />
           </DesignOptionRow>
           <DesignOptionRow id="spacing" label="Espaço entre parágrafos" inherited={`${inheritedDesign.typography.paragraphSpacingEm ?? 0} em`} overridden={overrides.typography?.paragraphSpacingEm !== undefined} onRestore={() => restoreTypographyOverride("paragraphSpacingEm")}>
-            <input aria-label="Espaço entre parágrafos em em" data-testid="design-paragraph-spacing-em" type="number" min="0" max="2" step="0.05" value={resolvedDesign.typography.paragraphSpacingEm ?? 0} onChange={(event) => setTypographyOverride("paragraphSpacingEm", Number(event.currentTarget.value))} />
+            <NumericInput aria-label="Espaço entre parágrafos em em" data-testid="design-paragraph-spacing-em" value={resolvedDesign.typography.paragraphSpacingEm ?? 0} min={0} max={2} step={0.05} onValidChange={(value) => setTypographyOverride("paragraphSpacingEm", value)} />
           </DesignOptionRow>
           <DesignOptionRow id="widows" label="Viúvas" inherited={String(inheritedDesign.typography.widows ?? 2)} overridden={overrides.typography?.widows !== undefined} onRestore={() => restoreTypographyOverride("widows")}>
-            <input aria-label="Mínimo de linhas viúvas" data-testid="design-widows" type="number" min="1" max="3" step="1" value={resolvedDesign.typography.widows ?? 2} onChange={(event) => setTypographyOverride("widows", Number(event.currentTarget.value))} />
+            <NumericInput aria-label="Mínimo de linhas viúvas" data-testid="design-widows" value={resolvedDesign.typography.widows ?? 2} min={1} max={3} step={1} integer onValidChange={(value) => setTypographyOverride("widows", value)} />
           </DesignOptionRow>
           <DesignOptionRow id="orphans" label="Órfãs" inherited={String(inheritedDesign.typography.orphans ?? 2)} overridden={overrides.typography?.orphans !== undefined} onRestore={() => restoreTypographyOverride("orphans")}>
-            <input aria-label="Mínimo de linhas órfãs" data-testid="design-orphans" type="number" min="1" max="3" step="1" value={resolvedDesign.typography.orphans ?? 2} onChange={(event) => setTypographyOverride("orphans", Number(event.currentTarget.value))} />
+            <NumericInput aria-label="Mínimo de linhas órfãs" data-testid="design-orphans" value={resolvedDesign.typography.orphans ?? 2} min={1} max={3} step={1} integer onValidChange={(value) => setTypographyOverride("orphans", value)} />
           </DesignOptionRow>
           <DesignOptionRow id="color" label="Cor do texto" inherited={inheritedDesign.typography.color ?? "#000000"} overridden={overrides.typography?.color !== undefined} onRestore={() => restoreTypographyOverride("color")}>
             <input aria-label="Cor do corpo do texto" data-testid="design-text-color" type="color" value={resolvedDesign.typography.color ?? "#000000"} onChange={(event) => setTypographyOverride("color", event.currentTarget.value)} />
@@ -179,7 +179,7 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
                 </select>
               </DesignOptionRow>
               <DesignOptionRow id={`heading-${level}-size`} label="Tamanho (pt)" inherited={`${inherited.sizePt} pt`} overridden={value?.sizePt !== undefined} onRestore={() => restoreHeadingOverride(level, "sizePt")}>
-                <input aria-label={`Tamanho ${level} em pontos`} data-testid={`heading-${level}-size-pt`} type="number" min="9" max="36" step="0.5" value={value?.sizePt ?? inherited.sizePt} onChange={(event) => setHeadingOverride(level, "sizePt", Number(event.currentTarget.value))} />
+                <NumericInput aria-label={`Tamanho ${level} em pontos`} data-testid={`heading-${level}-size-pt`} value={value?.sizePt ?? inherited.sizePt} min={9} max={36} step={0.5} onValidChange={(number) => setHeadingOverride(level, "sizePt", number)} />
               </DesignOptionRow>
               <DesignOptionRow id={`heading-${level}-weight`} label="Peso" inherited={String(inherited.weight)} overridden={value?.weight !== undefined} onRestore={() => restoreHeadingOverride(level, "weight")}>
                 <select aria-label={`Peso ${level}`} data-testid={`heading-${level}-weight`} value={value?.weight ?? inherited.weight} onChange={(event) => setHeadingOverride(level, "weight", Number(event.currentTarget.value))}>
@@ -192,7 +192,7 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
                 </select>
               </DesignOptionRow>
               <DesignOptionRow id={`heading-${level}-tracking`} label="Tracking (em)" inherited={`${inherited.trackingEm} em`} overridden={value?.trackingEm !== undefined} onRestore={() => restoreHeadingOverride(level, "trackingEm")}>
-                <input aria-label={`Tracking ${level} em`} data-testid={`heading-${level}-tracking-em`} type="number" min="-0.1" max="0.2" step="0.005" value={value?.trackingEm ?? inherited.trackingEm} onChange={(event) => setHeadingOverride(level, "trackingEm", Number(event.currentTarget.value))} />
+                <NumericInput aria-label={`Tracking ${level} em`} data-testid={`heading-${level}-tracking-em`} value={value?.trackingEm ?? inherited.trackingEm} min={-0.1} max={0.2} step={0.005} onValidChange={(number) => setHeadingOverride(level, "trackingEm", number)} />
               </DesignOptionRow>
               <DesignOptionRow id={`heading-${level}-alignment`} label="Alinhamento" inherited="Herdar do template" overridden={value?.alignment !== undefined} onRestore={() => restoreHeadingOverride(level, "alignment")}>
                 <select aria-label={`Alinhamento ${level}`} data-testid={`heading-${level}-alignment`} value={value?.alignment ?? "inherit"} onChange={(event) => setHeadingOverride(level, "alignment", event.currentTarget.value)}>
@@ -200,10 +200,10 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
                 </select>
               </DesignOptionRow>
               <DesignOptionRow id={`heading-${level}-before`} label="Espaço antes (em)" inherited={`${inherited.spaceBeforeEm} em`} overridden={value?.spaceBeforeEm !== undefined} onRestore={() => restoreHeadingOverride(level, "spaceBeforeEm")}>
-                <input aria-label={`Espaço antes de ${level} em`} data-testid={`heading-${level}-space-before-em`} type="number" min="0" max="4" step="0.05" value={value?.spaceBeforeEm ?? inherited.spaceBeforeEm} onChange={(event) => setHeadingOverride(level, "spaceBeforeEm", Number(event.currentTarget.value))} />
+                <NumericInput aria-label={`Espaço antes de ${level} em`} data-testid={`heading-${level}-space-before-em`} value={value?.spaceBeforeEm ?? inherited.spaceBeforeEm} min={0} max={4} step={0.05} onValidChange={(number) => setHeadingOverride(level, "spaceBeforeEm", number)} />
               </DesignOptionRow>
               <DesignOptionRow id={`heading-${level}-after`} label="Espaço depois (em)" inherited={`${inherited.spaceAfterEm} em`} overridden={value?.spaceAfterEm !== undefined} onRestore={() => restoreHeadingOverride(level, "spaceAfterEm")}>
-                <input aria-label={`Espaço depois de ${level} em`} data-testid={`heading-${level}-space-after-em`} type="number" min="0" max="4" step="0.05" value={value?.spaceAfterEm ?? inherited.spaceAfterEm} onChange={(event) => setHeadingOverride(level, "spaceAfterEm", Number(event.currentTarget.value))} />
+                <NumericInput aria-label={`Espaço depois de ${level} em`} data-testid={`heading-${level}-space-after-em`} value={value?.spaceAfterEm ?? inherited.spaceAfterEm} min={0} max={4} step={0.05} onValidChange={(number) => setHeadingOverride(level, "spaceAfterEm", number)} />
               </DesignOptionRow>
               <DesignOptionRow id={`heading-${level}-color`} label="Cor" inherited={inherited.color} overridden={value?.color !== undefined} onRestore={() => restoreHeadingOverride(level, "color")}>
                 <input aria-label={`Cor ${level}`} data-testid={`heading-${level}-color`} type="color" value={headingColor} onChange={(event) => setHeadingOverride(level, "color", event.currentTarget.value)} />
@@ -240,4 +240,34 @@ function DesignOptionRow({ id, label, inherited, overridden, onRestore, children
     <span className="muted" data-testid={`design-option-state-${id}`}>{overridden ? "Valor personalizado" : `Herdado: ${inherited}`}</span>
     {overridden && <button type="button" className="text-button" data-testid={`restore-design-option-${id}`} onClick={onRestore}>Restaurar padrão</button>}
   </div>;
+}
+
+function NumericInput({ value, min, max, step, integer = false, "data-testid": testId, onValidChange, ...props }: {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  integer?: boolean;
+  "data-testid": string;
+  onValidChange: (value: number) => void;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "min" | "max" | "step">) {
+  const [draft, setDraft] = useState(String(value));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    if (!invalid) setDraft(String(value));
+  }, [invalid, value]);
+  const range = `${min}–${max}${integer ? " (número inteiro)" : ""}`;
+  return <>
+    <input {...props} data-testid={testId} data-step={step} type="text" inputMode="decimal" value={draft} aria-invalid={invalid} aria-describedby={invalid ? `${testId}-error` : undefined}
+      onChange={(event) => {
+        const text = event.currentTarget.value;
+        setDraft(text);
+        const normalized = text.trim();
+        const number = normalized === "" ? Number.NaN : Number(normalized);
+        const valid = Number.isFinite(number) && number >= min && number <= max && (!integer || Number.isInteger(number));
+        setInvalid(!valid);
+        if (valid) onValidChange(number);
+      }} />
+    {invalid && <span className="form-message save-error" role="alert" id={`${testId}-error`}>Informe um valor entre {range}.</span>}
+  </>;
 }

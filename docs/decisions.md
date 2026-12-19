@@ -286,3 +286,6 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 | P13 | PENDENTE | Suporte a conteúdo matemático | Não incluir matemática até avaliar renderer local, dependências, licenças e testes sem rede. |
 
 **Estado das propostas P1–P7:** P4 está aprovada conforme P19. As propostas P1–P3 e P6–P7 continuam pendentes, sem resposta nesta rodada. D-a/D-b tratam somente dos controles de títulos da B2.1 e não aprovam perguntas pendentes de elementos editoriais.
+# D-numeric-draft — rascunho de campos numéricos da diagramação
+
+**Estado:** decisão local de implementação, 2026-12-18. Campos numéricos mantêm o texto digitado como rascunho e só atualizam o design/Preview quando o valor é finito e está na faixa do schema. Vazio e texto inválido mostram erro inline e mantêm no Preview o último valor válido; restaurar o padrão continua sendo a ação explícita para voltar à herança. Vírgula decimal é inválida; ponto decimal segue o contrato numérico atual. Esta decisão não altera faixas, schema ou decisões pendentes de B2.2/B3.
