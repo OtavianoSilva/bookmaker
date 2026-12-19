@@ -158,6 +158,13 @@ try {
   assert.equal(elementOverride.response.status, 200);
   assert.deepEqual(elementOverride.data.overrides.elements, { dropCap: { enabled: false }, sceneBreak: { symbol: "rule" } }, "API persiste símbolos fechados e booleanos explícitos");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { elements: { sceneBreak: { symbol: "<script>" } } } })).response.status, 400, "API rejeita símbolo desconhecido");
+  const editorialOverride = await jsonRequest<{ overrides: { elements: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { elements: { quote: { indentEm: 1.25, color: "#123456", alignment: "right" }, dialogue: { indentEm: 0.75, color: "#654321", alignment: "center" } } } });
+  assert.equal(editorialOverride.response.status, 200);
+  assert.deepEqual(editorialOverride.data.overrides.elements.quote, { indentEm: 1.25, color: "#123456", alignment: "right" });
+  assert.deepEqual(editorialOverride.data.overrides.elements.dialogue, { indentEm: 0.75, color: "#654321", alignment: "center" });
+  for (const invalid of [{ quote: { alignment: "start" } }, { dialogue: { color: "red" } }, { quote: { indentEm: 4.01 } }, { dialogue: { indentEm: 3.01 } }]) assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { elements: invalid } })).response.status, 400, `API rejeita override inválido: ${JSON.stringify(invalid)}`);
+  const partialEditorial = await jsonRequest<{ overrides: { elements: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { elements: { quote: { alignment: "left" } } } });
+  assert.deepEqual(partialEditorial.data.overrides.elements.quote, { indentEm: 1.25, color: "#123456", alignment: "left" }, "patch de citação preserva os siblings existentes");
   const headingOverride = await jsonRequest<{ overrides: { headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h1: { sizePt: 20, alignment: "center" }, h2: { color: "#123456" } } } });
   assert.equal(headingOverride.response.status, 200);
   const partialHeadingOverride = await jsonRequest<{ overrides: { headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h2: { weight: 600 } } } });
@@ -281,6 +288,7 @@ try {
     ["design-size-pt", "9–16", "8", "17"], ["design-line-height", "1.2–2.2", "1.1", "2.3"],
     ["design-indent-em", "0–3", "-1", "4"], ["design-paragraph-spacing-em", "0–2", "-1", "3"],
     ["design-scene-spacing", "0–4", "-1", "5"], ["design-scene-tracking", "-0.1–1", "-0.2", "1.1"],
+    ["design-quote-indent", "0–4", "-1", "5"], ["design-dialogue-indent", "0–3", "-1", "4"],
     ["design-footnote-size", "0.75–1", "0.7", "1.1"], ["design-footnote-line-height", "1.2–2.2", "1.1", "2.3"],
     ["design-widows", "1–3", "0", "4"], ["design-orphans", "1–3", "0", "4"],
     ...(["h1", "h2", "h3"].flatMap((level) => [
@@ -348,6 +356,22 @@ try {
   assert.ok(Math.abs(livePreviewStyles.spacing - 0.25) < 0.01);
   assert.equal(livePreviewStyles.widows, "3");
   assert.equal(livePreviewStyles.orphans, "1");
+  await designPage.getByTestId("design-quote-indent").fill("1.25");
+  await designPage.getByTestId("design-quote-color").fill("#123456");
+  await designPage.getByTestId("design-quote-alignment").selectOption("right");
+  await designPage.getByTestId("design-dialogue-indent").fill("0.75");
+  await designPage.getByTestId("design-dialogue-color").fill("#654321");
+  await designPage.getByTestId("design-dialogue-alignment").selectOption("center");
+  await designPage.frameLocator('[data-testid="publication-preview"] iframe').locator(".book-publication").evaluate((root) => {
+    const quote = document.createElement("blockquote"); quote.textContent = "Citação de teste"; root.append(quote);
+    const dialogue = document.createElement("p"); dialogue.className = "dialogue"; dialogue.textContent = "— Diálogo de teste"; root.append(dialogue);
+  });
+  const liveEditorialStyles = await designPage.frameLocator('[data-testid="publication-preview"] iframe').locator(".book-publication").evaluate((root) => {
+    const quote = getComputedStyle(root.querySelector("blockquote")!); const dialogue = getComputedStyle(root.querySelector("p.dialogue")!);
+    return { quote: { left: Math.round(parseFloat(quote.marginLeft) / parseFloat(quote.fontSize) * 100) / 100, color: quote.color, alignment: quote.textAlign }, dialogue: { left: Math.round(parseFloat(dialogue.marginLeft) / parseFloat(dialogue.fontSize) * 100) / 100, color: dialogue.color, alignment: dialogue.textAlign } };
+  });
+  assert.deepEqual(liveEditorialStyles, { quote: { left: 1.25, color: "rgb(18, 52, 86)", alignment: "right" }, dialogue: { left: 0.75, color: "rgb(101, 67, 33)", alignment: "center" } }, "overrides de citação/diálogo atualizam o computed style no iframe do Preview");
+  assert.equal(await designPage.getByTestId("design-option-state-quote-indent").innerText(), "Valor personalizado");
   await designPage.getByTestId("design-scene-symbol").selectOption("asterisk");
   const scenePreview = await designPage.frameLocator('[data-testid="publication-preview"] iframe').locator(".scene-break").evaluate((node) => {
     const style = getComputedStyle(node);
@@ -419,6 +443,13 @@ try {
   await designPage.getByTestId("design-widows").fill("3");
   await designPage.getByTestId("design-orphans").fill("1");
   await designPage.getByTestId("design-text-color").fill("#123456");
+  await designPage.getByTestId("design-scene-symbol").selectOption("asterisk");
+  await designPage.getByTestId("design-quote-indent").fill("1.25");
+  await designPage.getByTestId("design-quote-color").fill("#123456");
+  await designPage.getByTestId("design-quote-alignment").selectOption("right");
+  await designPage.getByTestId("design-dialogue-indent").fill("0.75");
+  await designPage.getByTestId("design-dialogue-color").fill("#654321");
+  await designPage.getByTestId("design-dialogue-alignment").selectOption("center");
   for (const [level, values] of Object.entries({
     h1: { family: "Lora", sizePt: "18", weight: "700", case: "uppercase", trackingEm: "0.1", alignment: "center", before: "1.3", after: "0.7", color: "#123456" },
     h2: { family: "Montserrat", sizePt: "20", weight: "600", case: "none", trackingEm: "0.05", alignment: "inherit", before: "0.4", after: "1.2", color: "#654321" },
@@ -443,7 +474,7 @@ try {
   await designPage.getByLabel("Template editorial").selectOption("classic-horror");
   await designPage.locator(".publication-controls .primary-button").click();
   await designPage.getByRole("status").waitFor();
-  const persistedTextDesign = await jsonRequest<{ overrides: { typography: Record<string, unknown>; headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`);
+  const persistedTextDesign = await jsonRequest<{ overrides: { typography: Record<string, unknown>; headings: Record<string, Record<string, unknown>>; elements: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`);
   assert.deepEqual(persistedTextDesign.data.overrides.typography, {
     family: "Lora", sizePt: 13, lineHeight: 1.8, alignment: "justify", indentEm: 0.5,
     paragraphSpacingEm: 0.25, widows: 3, orphans: 1, color: "#123456",
@@ -453,6 +484,9 @@ try {
     h2: { family: "Montserrat", sizePt: 20, weight: 600, case: "none", trackingEm: 0.05, spaceBeforeEm: 0.4, spaceAfterEm: 1.2, color: "#654321" },
     h3: { family: "Cormorant Garamond", sizePt: 14, weight: 400, case: "uppercase", trackingEm: -0.05, alignment: "left", spaceBeforeEm: 0.5, spaceAfterEm: 0.6, color: "#abcdef" },
   }, "a API deve persistir overrides independentes e remover o alinhamento herdado de h2");
+  assert.deepEqual(persistedTextDesign.data.overrides.elements.quote, { indentEm: 1.25, color: "#123456", alignment: "right" });
+  assert.deepEqual(persistedTextDesign.data.overrides.elements.dialogue, { indentEm: 0.75, color: "#654321", alignment: "center" });
+  assert.deepEqual(persistedTextDesign.data.overrides.elements.sceneBreak, { symbol: "asterisk" }, "o símbolo sobrescrito persiste para o toolbar do editor");
   await designPage.getByTestId("preview-tab").click();
   await designPage.getByTestId("preview-idle").waitFor({ timeout: 10_000 });
   const previewDesignSummary = await designPage.locator(".preview-summary").innerText();
@@ -538,6 +572,10 @@ try {
       h1: { family: "Lora", sizePt: 18, weight: 700, case: "uppercase", trackingEm: 0.1, alignment: "center", spaceBeforeEm: 1.3, spaceAfterEm: 0.7, color: "#123456" },
       h2: { family: "Montserrat", sizePt: 20, weight: 600, case: "none", trackingEm: 0.05, spaceBeforeEm: 0.4, spaceAfterEm: 1.2, color: "#654321" },
       h3: { family: "Cormorant Garamond", sizePt: 14, weight: 400, case: "uppercase", trackingEm: -0.05, alignment: "left", spaceBeforeEm: 0.5, spaceAfterEm: 0.6, color: "#abcdef" },
+    }, elements: {
+      quote: { indentEm: 1.25, color: "#123456", alignment: "right" },
+      dialogue: { indentEm: 0.75, color: "#654321", alignment: "center" },
+      sceneBreak: { symbol: "asterisk" },
     } },
   }, "abrir a aba Preview não pode salvar automaticamente alterações de design");
   passed("aba Prévia integra o Viewer ao projeto e mantém apenas conteúdo e design salvos");
@@ -728,6 +766,27 @@ try {
 
   const editorPage = await browser.newPage();
   await editorPage.goto(`${baseUrl}/books/${createdBookId}/write/${sections[2].id}`, { waitUntil: "networkidle" });
+  const editorListStyles = await editorPage.locator(".tiptap-surface").evaluate((surface) => {
+    const list = document.createElement("ul");
+    const item = document.createElement("li");
+    item.textContent = "item de medição";
+    list.append(item);
+    surface.append(list);
+    const style = getComputedStyle(list);
+    const itemStyle = getComputedStyle(item);
+    const result = { listStyle: style.listStyleType, padding: parseFloat(style.paddingLeft), itemDisplay: itemStyle.display };
+    list.remove();
+    return result;
+  });
+  assert.deepEqual(editorListStyles, { listStyle: "disc", padding: 27, itemDisplay: "list-item" }, "lista do editor deve exibir marcador, recuo e item de lista");
+  const sceneButton = editorPage.getByTestId("insert-scene-break");
+  await sceneButton.waitFor();
+  assert.equal(await sceneButton.innerText(), "*", "o botão reflete o símbolo efetivo salvo para o livro");
+  await editorPage.locator(".tiptap-surface p").last().click();
+  await editorPage.locator(".tiptap-surface p").last().press("End");
+  const sceneCountBeforeInsert = await editorPage.locator(".tiptap-surface hr[data-scene-break]").count();
+  await sceneButton.click();
+  assert.equal(await editorPage.locator(".tiptap-surface hr[data-scene-break]").count(), sceneCountBeforeInsert + 1, "o botão insere o node sceneBreak existente no documento");
   assert.equal(await editorPage.locator(".manuscript-nav-item").count(), 3);
   assert.equal(await editorPage.locator(".manuscript-nav-item.is-current").innerText().then((value) => value.includes(exportChapters[0]!.title)), true);
   await editorPage.locator(".manuscript-nav-item").first().click();
@@ -746,6 +805,7 @@ try {
   await editorPage.getByText("Salvo", { exact: true }).waitFor({ timeout: 10_000 });
   const browserSaved = await jsonRequest<{ sections: Array<{ id: string; content: unknown }> }>(`/api/books/${createdBookId}`);
   assert.ok(JSON.stringify(browserSaved.data.sections.find(({ id }) => id === sections[2].id)?.content).includes("Autosave verificado no navegador."));
+  assert.ok(JSON.stringify(browserSaved.data.sections.find(({ id }) => id === sections[2].id)?.content).includes('"type":"sceneBreak"'), "inserção mantém o formato de documento sceneBreak existente");
   passed("debounce do editor salva alterações feitas no navegador e o PostgreSQL as recupera");
   const secondExportChapter = await jsonRequest<{ id: string }>(`/api/books/${createdBookId}/sections`, "POST", {
     type: "CHAPTER",

@@ -222,6 +222,42 @@ try {
     assert.deepEqual(regressions, baselines.get(templateId)!.regressions, `${templateId}: headings não alteram elementos fora do alvo`);
     await regressionPage.close();
 
+    const editorialOverrides = { quote: { indentEm: 1.25, color: "#123456", alignment: "right" as const }, dialogue: { indentEm: 0.75, color: "#654321", alignment: "center" as const } };
+    const editorialCss = generatePublicationCss(applyBookDesignOverrides(inherited, { typography: b1, headings: headingValues, elements: editorialOverrides }));
+    assert.equal(editorialCss.success, true);
+    if (!editorialCss.success) throw new Error(editorialCss.error);
+    assert.doesNotMatch(editorialCss.css, /!important/);
+    const editorialPage = await browser.newPage();
+    await editorialPage.setContent(compileBookToHtml(book));
+    await editorialPage.addStyleTag({ content: `${themeCss}\n${editorialCss.css}` });
+    const editorialComputed = await editorialPage.evaluate(() => {
+      const root = document.querySelector(".book-publication")!;
+      const quote = getComputedStyle(root.querySelector("blockquote")!);
+      const dialogue = getComputedStyle(root.querySelector("p.dialogue")!);
+      const common = getComputedStyle(root.querySelector("p:not(.chapter-opening-paragraph):not(.dialogue):not(.scene-break)")!);
+      const opening = getComputedStyle(root.querySelector("p.chapter-opening-paragraph")!);
+      const scene = getComputedStyle(root.querySelector("p.scene-break")!);
+      return {
+        quote: { left: parseFloat(quote.marginLeft) / parseFloat(quote.fontSize), right: parseFloat(quote.marginRight) / parseFloat(quote.fontSize), color: quote.color, alignment: quote.textAlign },
+        dialogue: { left: parseFloat(dialogue.marginLeft) / parseFloat(dialogue.fontSize), right: parseFloat(dialogue.marginRight) / parseFloat(dialogue.fontSize), color: dialogue.color, alignment: dialogue.textAlign },
+        common: { indent: parseFloat(common.textIndent) / parseFloat(common.fontSize), color: common.color }, opening: { indent: parseFloat(opening.textIndent) / parseFloat(opening.fontSize) }, scene: { margin: parseFloat(scene.marginTop) / parseFloat(scene.fontSize), color: scene.color },
+        headings: [1, 2, 3].map((level) => getComputedStyle(root.querySelector(`h${level}`)!).color), list: getComputedStyle(root.querySelector("ul")!).listStyleType,
+      };
+    });
+    assert.ok(Math.abs(editorialComputed.quote.left - 1.25) < 0.01 && Math.abs(editorialComputed.quote.right - 1.25) < 0.01, `${templateId}: recuo isolado da citação`);
+    assert.equal(editorialComputed.quote.color, "rgb(18, 52, 86)");
+    assert.equal(editorialComputed.quote.alignment, "right");
+    assert.ok(Math.abs(editorialComputed.dialogue.left - 0.75) < 0.01 && Math.abs(editorialComputed.dialogue.right - 0.75) < 0.01, `${templateId}: recuo isolado do diálogo`);
+    assert.equal(editorialComputed.dialogue.color, "rgb(101, 67, 33)");
+    assert.equal(editorialComputed.dialogue.alignment, "center");
+    assert.ok(Math.abs(editorialComputed.common.indent - b1.indentEm) < 0.01);
+    assert.equal(editorialComputed.common.color, "rgb(18, 52, 86)");
+    assert.deepEqual(editorialComputed.headings, ["rgb(18, 52, 86)", "rgb(101, 67, 33)", "rgb(171, 205, 239)"]);
+    assert.equal(editorialComputed.list, "disc");
+    assert.ok(Math.abs(editorialComputed.opening.indent) < 0.01);
+    assert.notEqual(editorialComputed.scene.margin, 1.25);
+    await editorialPage.close();
+
     const alignments = ["left", "center", "right"] as const;
     for (const alignment of alignments) {
       const design = applyBookDesignOverrides(inherited, { headings: { h2: { alignment } } });
@@ -296,7 +332,8 @@ try {
     { h1: { case: "lowercase" } }, { h2: { alignment: "justify" } },
     { h3: { family: "Montserrat;body{color:red}" } }, { h1: { unknown: "raw" } },
   ]) assert.equal(BookDesignOverridesSchema.safeParse({ headings }).success, false, `override inseguro/inválido: ${JSON.stringify(headings)}`);
-  process.stdout.write("✓ overrides computed h1–h3, herança, allowlists e regressões de elementos\n");
+  for (const elements of [{ quote: { alignment: "start" } }, { dialogue: { color: "red" } }, { quote: { indentEm: 4.01 } }, { dialogue: { indentEm: 3.01 } }, { quote: { unsafe: "x" } }]) assert.equal(BookDesignOverridesSchema.safeParse({ elements }).success, false, `elemento inválido: ${JSON.stringify(elements)}`);
+  process.stdout.write("✓ overrides computed de títulos, citação, diálogo e regressões de elementos\n");
 } finally {
   await browser.close();
 }

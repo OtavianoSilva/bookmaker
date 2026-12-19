@@ -268,7 +268,7 @@ export function applyBookDesignOverrides(designInput: unknown, overridesInput: u
     if (Object.keys(entries).length) Object.assign(normalizedHeadings, { [level]: entries });
   }
   const normalizedElements: NonNullable<BookDesignOverrides["elements"]> = {};
-  for (const name of ["dropCap", "sceneBreak", "footnote"] as const) {
+  for (const name of ["dropCap", "sceneBreak", "footnote", "quote", "dialogue"] as const) {
     const values = overrides.elements?.[name];
     if (!values) continue;
     const entries = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined));

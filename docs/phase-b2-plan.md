@@ -1,6 +1,6 @@
 # Plano da Fase B2 — títulos e elementos editoriais
 
-**Estado:** B2.1 (títulos h1–h3) entregue e verificada localmente em 2026-12-18, commit `cf7e040`; CI remoto não consultado. B2.2a FEITA E VERIFICADA localmente em 2026-12-19: matriz de separadores PDF real 12/12, `pnpm check`, `pnpm test:publication-spike` 12/12 e `test:fidelity` passaram. CI remoto não consultado; sem commit/push. B2.2b não iniciada. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
+**Estado:** B2.1 entregue e verificada localmente em 2026-12-18, commit `cf7e040`; B2.2a feita e verificada localmente em 2026-12-19. B2.2b FEITA E VERIFICADA LOCALMENTE em 2026-12-19: `pnpm check`, spike 12/12, fidelity sem ampliar a matriz e dez ciclos de `pnpm test:flows` passaram; `git diff --check` passou. CI remoto não consultado; sem commit/push. B2.2 completa localmente. `EDITOR-SCENE-01` permanece parcial porque o node visível no manuscrito ainda usa símbolo fixo; conferir `docs/backlog.md`. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
 
 ## Objetivo
 
@@ -93,7 +93,7 @@ As listas de símbolos e os enums de estilo são recomendações, não aprovaç�
 
 1. **B2.1 — Títulos — entregue localmente em 2026-12-18:** inventário/normalização dos defaults computed; schema opcional `headings` no manifesto; resolver, API/UI por h1/h2/h3; HTML computed tests e PDF real; snapshots sem override e paridade no par já existente. Evidência e limites no registro B2.1 do ROADMAP. Não tocar nos controles de elementos.
 2. **B2.2a — Separador, capitular e nota — FEITA E VERIFICADA localmente em 2026-12-19:** defaults tipados, overrides opcionais do livro, UI/API/resolver e computed tests; matriz real de 3 templates × 4 símbolos passou 12/12. `* * *`, `*` e `—` foram extraídos e centralizados no PDF; a régua teve geometria/borda no HTML de impressão e tinta no raster PDF. `pnpm check`, spike 12/12, fidelity e `git diff --check` passaram. CI remoto não consultado.
-3. **B2.2b — Citação e diálogo:** overrides no nível do livro conforme D-5; manter listas sem novos controles salvo contrato explícito do plano. Implementar com UI/API/resolver, computed tests e paridade na matriz existente.
+3. **B2.2b — Citação, diálogo e toolbar do separador — FEITA E VERIFICADA LOCALMENTE em 2026-12-19:** schema Zod, merge API parcial com 400 para dados inválidos, resolver/CSS ancorado em `.book-publication` e sem `!important`, controles com `NumericInput` compartilhado e restauração herdada. O par existente `classic-novel/A4` da fidelity recebe citação e diálogo reais, sem ampliar a matriz; Viewer/PDF passaram com 5 páginas, geometria em até 0,5 mm e conteúdo/ordem iguais. `EDITOR-LIST-01` corrigido com CSS pequeno/computed no Chromium. `EDITOR-SCENE-01` parcial: o botão mostra o símbolo efetivo e insere `sceneBreak`, mas a representação do node dentro do manuscrito ainda é fixa. D-5 a D-7, D-9 e D-10 registradas em `docs/decisions.md`. CI não consultado; sem commit/push.
 
 B2.2 depende da cascata e contrato JSON estabilizados em B2.1. Margens, escopo por seção e objetos individuais continuam fora; não abrir B3 até aceite e revisão da B2.
 

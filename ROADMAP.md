@@ -4,7 +4,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**B1.1 corrigiu TD-11; B2.1 e B2.2a estão FEITAS E VERIFICADAS LOCALMENTE nesta branch (2026-12-19).** B2.2a: matriz PDF real 12/12, `pnpm check`, `pnpm test:publication-spike` (12/12) e `pnpm --filter @bookmaker/publication-engine test:fidelity` passaram; `git diff --check` passou. A primeira matriz parou por fixture que usava o parágrafo capitular como marcador; o fixture foi corrigido para marcador em parágrafo comum e a centralização passou a medir itens PDF separados. Um `uv_os_get_passwd ENOMEM` foi contornado com execução fora do sandbox. CI remoto não consultado; não marcar integração/CI como verificada. Sem commit ou push. B2.2b e B3 não iniciadas.
+**B1.1 corrigiu TD-11; B2.1, B2.2a e B2.2b estão FEITAS E VERIFICADAS LOCALMENTE nesta branch (2026-12-19).** B2.2b: `pnpm check`, spike 12/12, fidelity com overrides no par existente e `pnpm test:flows` 10/10 passaram; `git diff --check` passou. A primeira tentativa do teste computed encontrou `uv_os_get_passwd returned ENOMEM` três vezes no sandbox; executada fora do sandbox com sucesso. CI remoto não consultado; sem commit ou push. `EDITOR-SCENE-01` permanece parcial: o botão exibe o símbolo efetivo, mas o node no manuscrito ainda mostra glifo fixo; ver backlog. B3 não iniciada.
 
 ## Fase A — inventário e compatibilidade
 
@@ -27,12 +27,35 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | Fase B1.1 — precedência de overrides | FEITO E VERIFICADO em 18/12/2026; commits registrados abaixo | TD-11 resolvido; teste negativo/positivo e paridade com ressalva do spike |
 | Fase B2.1 — títulos h1–h3 | Implementada e verificada localmente em 18/12/2026; CI não consultado | Registro abaixo; B2.2 segue separada |
 | Fase B2.2a — separador, capitular e nota | FEITO E VERIFICADO localmente em 19/12/2026; CI não consultado | Matriz 12/12 e gates locais verdes; sem commit/push |
-| Fase B2.2b — citação e diálogo | Planejada | Aguardar B2.2a verde |
+| Fase B2.2b — citação e diálogo | FEITO E VERIFICADO localmente em 19/12/2026; CI não consultado | Registro B2.2b abaixo; B2.2 completa localmente |
 | Fase B3 — margens | Planejada; PR separado | Após B2 |
 | 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
+
+## Fase B2.2b — citação, diálogo e editor
+
+**Estado: FEITO E VERIFICADO LOCALMENTE em 2026-12-19.** B2.2 está completa localmente; `EDITOR-SCENE-01` permanece parcial conforme backlog. B3 não iniciada. CI remoto não consultado. Sem Git de escrita, commit ou push.
+
+| Elemento/propriedade por template | Antes (tema, B1 ativo) | Depois | Esperado |
+|---|---|---|---|
+| `classic-novel` — citação: recuo/cor/alinhamento | 2 em / `rgb(18,52,86)` / herdado | 1,25 em por lado / `rgb(18,52,86)` / right | só `blockquote`; valores do override |
+| `classic-novel` — diálogo: recuo/cor/alinhamento | 0 em / `rgb(18,52,86)` / herdado | 0,75 em por lado / `rgb(101,67,33)` / center | só `p.dialogue`; valores do override |
+| `classic-horror` — citação: recuo/cor/alinhamento | 1,8 em / `rgb(18,52,86)` / herdado | 1,25 em por lado / `rgb(18,52,86)` / right | só `blockquote`; valores do override |
+| `classic-horror` — diálogo: recuo/cor/alinhamento | 0 em / `rgb(18,52,86)` / herdado | 0,75 em por lado / `rgb(101,67,33)` / center | só `p.dialogue`; valores do override |
+| `modern-novel` — citação: recuo/cor/alinhamento | 0 em / `rgb(68,91,104)` / herdado | 1,25 em por lado / `rgb(18,52,86)` / right | só `blockquote`; valores do override |
+| `modern-novel` — diálogo: recuo/cor/alinhamento | 0 em / `rgb(18,52,86)` / herdado | 0,75 em por lado / `rgb(101,67,33)` / center | só `p.dialogue`; valores do override |
+
+O harness computed verificou os mesmos valores nos três templates e manteve sem alteração parágrafo comum, abertura, separador, capitular, nota, h1–h3 e lista com B1/B2.1 ativos; a rodada B2.2a já tem computed próprio de capitular, nota e separador. Zod rejeitou enums, hex, faixas e chaves inválidas. Manifestos legados sem a chave nova continuaram válidos. Snapshots dos três templates passaram com CSS sem override byte a byte estável: SHA-256 `classic-novel` `4281b94ace5391998e43578771db178f914c78816226d2d52996b0ce1a3b3108`, `modern-novel` `b65796c1cc9e00cbcba0f9c191beb2b8cca589ecd6815d57320258626a4070fd`, `classic-horror` `a327c1ee193d72300b4d30f14563f5575ffd11b237abe451608111d7cfc3b3a6`.
+
+**Failure → correção → aprovação:** o registro da execução negativa anterior informa que schema/API aceitavam `quote` e `dialogue`, mas a normalização descartava essas chaves e o CSS não as aplicava; o computed falhava nos valores dos alvos. Essa execução veio do log da retomada anterior e não foi repetida nesta sessão. Nesta sessão, o teste computed passou nos três templates e o E2E confirmou Preview atualizado. `EDITOR-LIST-01` foi diagnosticado: faltavam regras de `ul/ol/li`; computed no editor retornou `disc`, padding de 27 px e `list-item`. O E2E confirma botão `*`, inserção e persistência do node `sceneBreak`, mas seu glifo no manuscrito permanece fixo `⁂`; por isso `EDITOR-SCENE-01` é parcial.
+
+**Gates locais:** Node `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou; `pnpm test:publication-spike` passou 12/12; `pnpm --filter @bookmaker/publication-engine test:fidelity` passou nos dois pares existentes: `classic-novel/A4` com citação/diálogo reais teve Viewer/PDF 5/5 páginas, geometria até 0,5 mm e conteúdo/ordem iguais; `classic-horror/A5` permaneceu 7/7. `pnpm test:flows` passou dez ciclos consecutivos, todos exit 0; a mensagem isolada “não conseguiu consultar o próximo job” não apareceu em nenhum log. `git diff --check` passou após revisão dos documentos. Integrações usaram bancos `_test`; nenhuma escrita no banco de desenvolvimento, migration ou seed. O teste computed precisou ser executado fora do sandbox depois de três falhas ambientais iguais (`uv_os_get_passwd returned ENOMEM`); passou na execução externa. CI não consultado: conferir a aba Actions antes de integração.
+
+**Arquivos alterados nesta retomada:** `packages/publication-engine/scripts/test-preview-fidelity.ts`, `docs/backlog.md`, `docs/decisions.md`, `docs/phase-b2-plan.md` e este arquivo; mudanças anteriores da rodada permanecem nos arquivos de UI, CSS, motor e E2E. Capturas `docs/evidence/phase-b1/publication-designer-1280x900.png` e `1366x768.png` também aparecem modificadas no estado recebido.
+
+**Commit sugerido:** `Complete book quote and dialogue overrides`.
 
 ## Correções da prévia (antes da Fase B)
 

@@ -2,7 +2,7 @@
 
 Registro de problemas confirmados para priorização futura. Os critérios abaixo descrevem aceitação; não autorizam correções nesta tarefa.
 
-**Atualização B2.2 (2026-12-19):** decisões D-1 a D-8 estão aprovadas em `docs/decisions.md`. B2.2a foi verificada localmente: matriz PDF real 12/12, `pnpm check`, spike 12/12 e fidelity passaram; CI remoto não consultado. Sem commit/push. B2.2b ainda não iniciada. `EDITOR-SCENE-01` está aprovado para B2.2b; `EDITOR-LIST-01` segue sem diagnóstico nesta retomada; `EDITOR-ALIGN-01` permanece pendente e fora do escopo. TD-10, TD-12 e TD-14 continuam abertos e não foram corrigidos nesta etapa.
+**Atualização B2.2b (2026-12-19):** `EDITOR-SCENE-01` PARCIAL: toolbar mostra o símbolo efetivo do design e a inserção mantém `sceneBreak` no documento; porém, a representação visível do node no manuscrito continua fixa em `⁂` no CSS, sem refletir o símbolo do botão. Registrar como débito até sincronizar essa representação; não alegar conclusão visual do item. `EDITOR-LIST-01` FEITO E VERIFICADO: a causa era ausência de CSS explícito de `ul/ol/li`; corrigidos marcadores e recuo do editor, com computed style (`disc`, 27 px, `list-item`) e E2E. `EDITOR-ALIGN-01` segue pendente e fora do escopo. TD-10, TD-12 e TD-14 continuam abertos.
 
 ## TD-13 — Campos numéricos de diagramação derrubavam a tela
 
@@ -15,17 +15,17 @@ Registro de problemas confirmados para priorização futura. Os critérios abaix
 
 ## Demandas de UI/editor registradas nesta rodada
 
-IDs únicos, estimativas e dependências para priorização; nenhuma demanda abaixo foi implementada nesta rodada.
+IDs únicos, estimativas e dependências para priorização; estados de `EDITOR-LIST-01` e `EDITOR-SCENE-01` foram atualizados com a evidência desta rodada.
 
 | ID | Demanda / área | Tamanho | Dependências | Decisão do Otaviano |
 |---|---|---:|---|---|
 | UX-BOOK-01 | Redesign do seletor de template/diagramação em cartões com miniaturas e comparação clara | G | Revisar inventário de templates e critérios de acessibilidade | Não; recomendação: prototipar cartões responsivos antes de codificar |
 | EDITOR-FOOTNOTE-01 | Edição integrada de notas de rodapé na página, com inserção no cursor e marcador visível | G | Modelo Tiptap e UI de nota atual | Sim, pendente: escolher edição em linha ou painel; recomendação: painel lateral inicialmente para evitar interferir no fluxo do texto |
-| EDITOR-LIST-01 | Diagnosticar botões de lista ordenada/não ordenada sem mudança visual | P | Inspecionar comando e CSS do conteúdo renderizado | Não; relato de causa nesta rodada se achada |
-| EDITOR-SCENE-01 | Inserir separador visual do template, não espaço simples | M | B2.2 e decisão pendente do símbolo de separador em `docs/phase-b2-plan.md` | Sim, pendente via pergunta de símbolo B2.2; recomendação: começar por `* * *` |
+| EDITOR-LIST-01 | Diagnosticar botões de lista ordenada/não ordenada sem mudança visual | P | Resolvido com CSS pequeno e medição computed no Chromium | Feito localmente nesta rodada |
+| EDITOR-SCENE-01 | Inserir separador efetivo do template/livro | M | Node `sceneBreak` e toolbar usam o design efetivo; representação do node na página de escrita ainda usa símbolo fixo `⁂` | Parcial localmente: símbolo correto aparece no botão e node persiste; falta atualizar a representação visível do node |
 | EDITOR-ALIGN-01 | Alinhamento por parágrafo/bloco com template herdado | G | Modelo do documento Tiptap, compilador, Preview e PDF | Sim, **DECISÃO PENDENTE** de modelo (atributo em cada parágrafo ou bloco). Recomendação: atributo por parágrafo; compilador mapeia atributo a classe/estilo fechado, Preview e PDF consomem o mesmo CSS resolvido. Exige migração/normalização retrocompatível, schema Zod e testes de ida/volta, HTML computed e fidelidade PDF. |
 
-**Ordem recomendada:** 1) B2.2 define contrato do separador e implementa EDITOR-SCENE-01 junto; 2) EDITOR-LIST-01 (P, diagnóstico curto, pode ocorrer antes de B2.2); 3) EDITOR-FOOTNOTE-01 após decisão de interação/modelo; 4) EDITOR-ALIGN-01 após decisão de dados e antes de ampliar o compilador; 5) UX-BOOK-01 após estabilizar controles B2.2/B3, para desenhar navegação de diagramação sobre conteúdo real. B3 segue sua sequência própria para margens. B2.2 mantém-se limitada a elementos editoriais; B3 a margens; nenhum item amplia esses escopos.
+**Ordem recomendada:** B2.2 definiu o contrato do separador; retomar `EDITOR-SCENE-01` apenas para sincronizar o glifo visível do node com o design efetivo. `EDITOR-LIST-01` está resolvido. Depois: `EDITOR-FOOTNOTE-01` após decisão de interação/modelo; `EDITOR-ALIGN-01` após decisão de dados e antes de ampliar o compilador; `UX-BOOK-01` após estabilizar controles B2.2/B3. B3 segue sua sequência própria para margens. B2.2 mantém-se limitada a elementos editoriais; B3 a margens; nenhum item amplia esses escopos.
 
 **Organização/layout da página do livro:** já consta no inventário histórico em `docs/history/ROADMAP-HISTORICO.md`, seção “Auditoria de interface” (slice de auditoria/plano de reorganização; não há ID estável). Estado registrado: organização parcial; a página combina metadados, diagramação/preview, exportações e estrutura. Para rastreio futuro, ID atribuído nesta rodada: **UX-BOOK-02**, tamanho G, dependências: navegação e fluxo editorial; decisão do Otaviano: não necessária para iniciar descoberta. Não implementado.
 

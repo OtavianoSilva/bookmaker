@@ -89,6 +89,7 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [sceneSymbol, setSceneSymbol] = useState<"asterisks-3" | "asterisk" | "em-dash" | "rule">("asterisks-3");
   const writingDocumentRef = useRef<HTMLElement>(null);
   const notesMarginRef = useRef<HTMLElement>(null);
   const notesListRef = useRef<HTMLDivElement>(null);
@@ -103,6 +104,18 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSection = sections.find(({ id }) => id === activeId);
   const notes = useMemo(() => collectNotes(latestContent.current), [state, activeId]);
+
+  useEffect(() => {
+    let active = true;
+    void fetch(`/api/books/${bookId}/design`, { cache: "no-store" }).then(async (response) => {
+      if (!response.ok) return;
+      const value: unknown = await response.json();
+      if (!active || !value || typeof value !== "object") return;
+      const symbol = (value as { overrides?: { elements?: { sceneBreak?: { symbol?: unknown } } } }).overrides?.elements?.sceneBreak?.symbol;
+      if (symbol === "asterisks-3" || symbol === "asterisk" || symbol === "em-dash" || symbol === "rule") setSceneSymbol(symbol);
+    }).catch(() => { /* usa o padrão compartilhado pelos templates */ });
+    return () => { active = false; };
+  }, [bookId]);
 
   const loadVersions = useCallback(async () => {
     try {
@@ -451,7 +464,7 @@ export function ManuscriptEditor({ bookId, initialSections, initialActiveId }: {
         <span className="toolbar-divider" />
         <div className="toolbar-group"><button type="button" title="Negrito" aria-label="Negrito" className={editor?.isActive("bold") ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleBold().run()}><strong>N</strong></button><button type="button" title="Itálico" aria-label="Itálico" className={editor?.isActive("italic") ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleItalic().run()}><em>I</em></button><button type="button" title="Sublinhado" aria-label="Sublinhado" className={editor?.isActive("underline") ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleUnderline().run()}><u>S</u></button><button type="button" title="Tachado" aria-label="Tachado" className={editor?.isActive("strike") ? "is-active" : ""} onClick={() => editor?.chain().focus().toggleStrike().run()}><s>T</s></button></div>
         <span className="toolbar-divider" />
-        <div className="toolbar-group"><button type="button" title="Citação" aria-label="Citação" onClick={() => editor?.chain().focus().toggleBlockquote().run()}>❝</button><button type="button" title="Lista com marcadores" aria-label="Lista com marcadores" onClick={() => editor?.chain().focus().toggleBulletList().run()}>•≡</button><button type="button" title="Lista numerada" aria-label="Lista numerada" onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1≡</button><button type="button" title="Inserir link" aria-label="Inserir link" onClick={addLink}>↗</button><button type="button" title="Inserir imagem" aria-label="Inserir imagem" onClick={() => { const src = window.prompt("Endereço HTTPS da imagem"); if (src && /^https:\/\//i.test(src)) editor?.chain().focus().setImage({ src, alt: "" }).run(); }}>▧</button><button type="button" title="Separador de cena" aria-label="Separador de cena" onClick={() => editor?.chain().focus().insertContent({ type: "sceneBreak" }).run()}>⁂</button><button type="button" title="Inserir nota na seleção" aria-label="Inserir nota na seleção" onClick={addNote}>▤</button><button type="button" title="Inserir nota de rodapé" aria-label="Inserir nota de rodapé" onClick={() => { const text = window.prompt("Texto da nota de rodapé"); if (text) editor?.chain().focus().insertContent({ type: "footnote", attrs: { text } }).run(); }}>¹</button></div>
+        <div className="toolbar-group"><button type="button" title="Citação" aria-label="Citação" onClick={() => editor?.chain().focus().toggleBlockquote().run()}>❝</button><button type="button" title="Lista com marcadores" aria-label="Lista com marcadores" onClick={() => editor?.chain().focus().toggleBulletList().run()}>•≡</button><button type="button" title="Lista numerada" aria-label="Lista numerada" onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1≡</button><button type="button" title="Inserir link" aria-label="Inserir link" onClick={addLink}>↗</button><button type="button" title="Inserir imagem" aria-label="Inserir imagem" onClick={() => { const src = window.prompt("Endereço HTTPS da imagem"); if (src && /^https:\/\//i.test(src)) editor?.chain().focus().setImage({ src, alt: "" }).run(); }}>▧</button><button type="button" title="Separador de cena" aria-label="Separador de cena" data-testid="insert-scene-break" onClick={() => editor?.chain().focus().insertContent({ type: "sceneBreak" }).run()}>{sceneSymbol === "rule" ? "―" : sceneSymbol === "asterisk" ? "*" : sceneSymbol === "em-dash" ? "—" : "* * *"}</button><button type="button" title="Inserir nota na seleção" aria-label="Inserir nota na seleção" onClick={addNote}>▤</button><button type="button" title="Inserir nota de rodapé" aria-label="Inserir nota de rodapé" onClick={() => { const text = window.prompt("Texto da nota de rodapé"); if (text) editor?.chain().focus().insertContent({ type: "footnote", attrs: { text } }).run(); }}>¹</button></div>
       </div>
       <article className="writing-page"><input className="document-title" aria-label="Título do capítulo" key={activeSection.id} defaultValue={readLocal(`bookmaker:title-draft:${bookId}:${activeSection.id}`) ?? activeSection.title} onBlur={(event) => void renameChapter(event.currentTarget.value)} /><EditorContent editor={editor} className="tiptap-surface" aria-label="Conteúdo do manuscrito" data-testid="manuscript-content" /></article>
       <div className="editor-footer"><p className={state === "error" || state === "conflict" ? "save-error" : "form-message"} role={state === "error" || state === "conflict" ? "alert" : "status"}>{message || "O conteúdo é salvo automaticamente após uma pausa na escrita."}</p><button type="button" className="secondary-button" disabled={state === "saving" || state === "saved" || state === "conflict"} onClick={() => void save(activeId, latestContent.current)}>Salvar agora</button></div>
