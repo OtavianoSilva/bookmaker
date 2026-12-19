@@ -314,7 +314,7 @@ Na B2.2b, citação e diálogo podem receber overrides opcionais de livro para r
 
 ### D-6. Listas
 
-Não adicionar controles de publicação para listas além do que o plano definir. Manter `EDITOR-LIST-01` como diagnóstico; só corrigir CSS do editor se a causa for pequena e houver teste computed.
+Não adicionar controles de publicação para listas além do que o plano definir. `EDITOR-LIST-01` foi diagnosticado e resolvido nesta rodada: a causa era ausência de CSS de `ul/ol/li`; a correção ficou restrita ao editor e foi medida com computed style.
 
 ### D-7. Alinhamento por elemento
 
@@ -323,3 +323,19 @@ Alinhamento por elemento via CSS de livro está aprovado. Alinhamento por parág
 ### D-8. Ambiguidades restantes
 
 Resolver ambiguidades dentro do escopo pela interpretação mais conservadora que preserve o comportamento atual e registrar a escolha aqui. Parar apenas se a solução exigir migration ou mudança incompatível no modelo Tiptap.
+
+### Registro de implementação D-5 a D-7 — 2026-12-19
+
+D-5 foi implementada conforme o plano: recuo lateral de 0–4 em para citação e 0–3 em para diálogo, cor hex `#RRGGBB` e alinhamento `inherit|left|center|right|justify`. Campos omitidos mantêm o tema atual; `inherit` remove a declaração do livro. Abertura de capítulo e diálogo ficam excluídos do override global de parágrafo.
+
+D-6 resultou em diagnóstico pequeno: comandos Tiptap já criavam `ul/ol/li`, mas o editor não definia marcadores/recuo explicitamente. Corrigido somente CSS de edição (marcadores disc/decimal, padding 1.5em e itens de lista). Nenhum controle de lista foi acrescentado ao design publicado.
+
+D-7 permanece como decidido: alinhamento por elemento via CSS de livro; alinhamento por parágrafo (`EDITOR-ALIGN-01`) continua pendente e fora da B2.2b.
+
+### D-9. Separador no toolbar do editor — 2026-12-19
+
+O toolbar consulta o design efetivo do livro e exibe o símbolo herdado ou sobrescrito do separador. Inserção mantém o node Tiptap `sceneBreak` existente, sem atributo novo nem mudança no JSON salvo; o compilador continua resolvendo o glifo na publicação. `rule` usa representação visual de traço no botão e segue sendo um separador sem conteúdo textual. A verificação B2.2b encontrou que a representação do node dentro da página de escrita permanece fixa em `⁂`; por isso `EDITOR-SCENE-01` fica parcial até essa representação acompanhar o design.
+
+### D-10. Representação do separador na página de escrita — 2026-12-19
+
+Até a atualização visual do node, manter a estrutura Tiptap atual e expor o símbolo efetivo no botão do toolbar. A inserção não cria atributo nem migração. O estado parcial fica explícito em `docs/backlog.md`; não declarar que o separador inserido já mostra o símbolo efetivo dentro do manuscrito.

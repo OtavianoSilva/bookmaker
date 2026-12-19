@@ -81,6 +81,8 @@ const scenarios: FidelityScenario[] = [
                 }],
               },
               ...(index === 0 ? [
+                { type: "paragraph", content: [{ type: "text", text: "— A luz ainda está acesa?" }] },
+                { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "A trilha terminava diante da estação antiga." }] }] },
                 { type: "paragraph", content: [{ type: "image", attrs: { src: "https://fixture.invalid/bookmaker-6b3-illustration.png", alt: "Ilustração local da trilha" } }] },
                 { type: "sceneBreak" },
                 {
@@ -284,7 +286,12 @@ try {
             h2: { family: "Montserrat", sizePt: 20, weight: 600, case: "none", trackingEm: 0.05, alignment: "right", spaceBeforeEm: 0.4, spaceAfterEm: 1.2, color: "#654321" },
             h3: { family: "Cormorant Garamond", sizePt: 14, weight: 400, case: "none", trackingEm: -0.05, alignment: "left", spaceBeforeEm: 0.5, spaceAfterEm: 0.6, color: "#abcdef" },
           },
-          elements: { sceneBreak: { symbol: "em-dash" }, dropCap: { enabled: false } },
+          elements: {
+            sceneBreak: { symbol: "em-dash" },
+            dropCap: { enabled: false },
+            quote: { indentEm: 1.25, color: "#123456", alignment: "right" },
+            dialogue: { indentEm: 0.75, color: "#654321", alignment: "center" },
+          },
         })
         : resolvedDesign;
       const pkg = await createPublicationPackage({
@@ -297,6 +304,11 @@ try {
       publicationDirectories.set(pairKey, publicationDirectory);
 
       let html = await readFile(pkg.htmlPath, "utf8");
+      if (pairKey === "classic-novel/A4") {
+        assert.match(html, /<blockquote[^>]*style="[^"]*margin-left:1\.25em[^"]*margin-right:1\.25em[^"]*color:#123456[^"]*text-align:right/s, "HTML do pacote aplica citação somente ao blockquote");
+        assert.match(html, /class="dialogue"[^>]*style="[^"]*margin-left:0\.75em[^"]*margin-right:0\.75em[^"]*color:#654321[^"]*text-align:center/s, "HTML do pacote aplica diálogo somente ao parágrafo semântico");
+        assert.ok(html.includes("A trilha terminava diante da estação antiga.") && html.includes("A luz ainda está acesa?"), "o par de fidelity contém elementos reais de citação e diálogo");
+      }
       if (pairKey === "classic-novel/A4") assert.match(html, /<p class="scene-break"[^>]*>—<\/p>/, "HTML do pacote deve publicar o separador sobrescrito");
       assert.ok(html.includes(scenario.imageSentinel), "fixture deve conter exatamente a imagem editorial serializada");
       html = html.replace(scenario.imageSentinel, `./${scenario.fixtureImageName}`);

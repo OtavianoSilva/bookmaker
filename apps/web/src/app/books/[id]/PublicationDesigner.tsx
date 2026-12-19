@@ -16,7 +16,7 @@ type Props = {
 };
 type HeadingLevel = "h1" | "h2" | "h3";
 type HeadingProperty = "family" | "sizePt" | "weight" | "case" | "trackingEm" | "alignment" | "spaceBeforeEm" | "spaceAfterEm" | "color";
-type ElementKey = "dropCap" | "sceneBreak" | "footnote";
+type ElementKey = "dropCap" | "sceneBreak" | "footnote" | "quote" | "dialogue";
 
 export function PublicationDesigner({ bookId, initialDesign, initialOverrides, designNeedsRepair, templates, previewSectionHtml }: Props) {
   const router = useRouter();
@@ -265,6 +265,15 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
           <DesignOptionRow id="footnote-border" label="Linha superior no PDF" inherited={template.manifest.elements.footnote.border === "top-rule" ? "Sim" : "Não"} overridden={overrides.elements?.footnote?.border !== undefined} onRestore={() => restoreElementOverride("footnote", "border")}>
             <select aria-label="Linha superior na nota de rodapé" data-testid="design-footnote-border" value={overrides.elements?.footnote?.border ?? template.manifest.elements.footnote.border} onChange={(event) => setElementOverride("footnote", "border", event.currentTarget.value)}><option value="top-rule">Sim</option><option value="none">Não</option></select>
           </DesignOptionRow>
+          {(["quote", "dialogue"] as const).map((element) => {
+            const values = overrides.elements?.[element];
+            const title = element === "quote" ? "Citação" : "Diálogo";
+            return <fieldset className="design-text-controls" key={element} data-testid={`design-${element}-controls`}><legend>{title}</legend>
+              <DesignOptionRow id={`${element}-indent`} label="Recuo lateral (em)" inherited="Herdado do template" overridden={values?.indentEm !== undefined} onRestore={() => restoreElementOverride(element, "indentEm")}><NumericInput aria-label={`Recuo de ${title.toLowerCase()} em em`} data-testid={`design-${element}-indent`} value={values?.indentEm ?? 0} min={0} max={element === "quote" ? 4 : 3} step={0.05} onValidChange={(number) => setElementOverride(element, "indentEm", number)} /></DesignOptionRow>
+              <DesignOptionRow id={`${element}-color`} label="Cor" inherited="Herdada do template" overridden={values?.color !== undefined} onRestore={() => restoreElementOverride(element, "color")}><input aria-label={`Cor de ${title.toLowerCase()}`} data-testid={`design-${element}-color`} type="color" value={values?.color ?? inheritedDesign.typography.color ?? "#000000"} onChange={(event) => setElementOverride(element, "color", event.currentTarget.value)} /></DesignOptionRow>
+              <DesignOptionRow id={`${element}-alignment`} label="Alinhamento" inherited="Herdado do template" overridden={values?.alignment !== undefined} onRestore={() => restoreElementOverride(element, "alignment")}><select aria-label={`Alinhamento de ${title.toLowerCase()}`} data-testid={`design-${element}-alignment`} value={values?.alignment ?? "inherit"} onChange={(event) => { if (event.currentTarget.value === "inherit") restoreElementOverride(element, "alignment"); else setElementOverride(element, "alignment", event.currentTarget.value); }}><option value="inherit">Herdar</option><option value="left">Esquerda</option><option value="center">Centralizado</option><option value="right">Direita</option><option value="justify">Justificado</option></select></DesignOptionRow>
+            </fieldset>;
+          })}
         </fieldset>}
         <button className="primary-button" type="button" disabled={saving || !preview.success} onClick={() => void saveDesign()}>{saving ? "Salvando…" : "Salvar diagramação"}</button>
         {message && <p className="form-message" role="status">{message}</p>}

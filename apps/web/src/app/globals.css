@@ -234,6 +234,11 @@ h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
 .writing-page { width: min(100%, 760px); min-height: 65vh; margin: 0 auto; }
 .writing-document .tiptap-surface { min-height: 58vh; padding: 14px 0 50px; border: 0; background: transparent; color: #33332e; caret-color: var(--ink); font: 18px/1.86 Georgia, "Times New Roman", serif; }
 .writing-document .tiptap-surface p { margin: 0 0 1.05em; }
+.writing-document .tiptap-surface ul, .writing-document .tiptap-surface ol { margin: 0 0 1.05em; padding-left: 1.5em; }
+.writing-document .tiptap-surface ul { list-style: disc outside; }
+.writing-document .tiptap-surface ol { list-style: decimal outside; }
+.writing-document .tiptap-surface li { display: list-item; padding: .12em 0; }
+.writing-document .tiptap-surface li > p { margin: 0; }
 .writing-document .tiptap-surface h2 { margin: 1.8em 0 .55em; font-size: 1.45em; }
 .writing-document .tiptap-surface h3 { margin: 1.5em 0 .5em; font-size: 1.22em; }
 .writing-document .tiptap-surface blockquote { margin: 1.4em 0; padding-left: 22px; border-left: 1px solid #a6ad9c; color: #68695f; font-style: italic; }
