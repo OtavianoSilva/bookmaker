@@ -2,6 +2,39 @@
 
 Registro de problemas confirmados para priorização futura. Os critérios abaixo descrevem aceitação; não autorizam correções nesta tarefa.
 
+## TD-13 — Campos numéricos de diagramação derrubavam a tela
+
+- **Estado:** FEITO E VERIFICADO LOCALMENTE em 18/12/2026; `pnpm check` passou após a comparação failure-first.
+- **Área / tamanho:** UI de design e validação de entrada, P; sem alteração de persistência ou schema.
+- **Descrição:** B1 e B2.1 convertiam texto do input com `Number()` no `onChange` e aplicavam imediatamente os overrides. O render seguinte passava a entrada a `applyBookDesignOverrides`, que usa `parseOrThrow`; exceções de render chegavam à tela de erro do Next.
+- **Correção:** campo numérico compartilhado mantém rascunho textual e aplica somente números finitos dentro da faixa; entradas inválidas exibem erro junto ao campo e preservam o último preview válido. A API já rejeita body inválido com HTTP 400 por `safeParse`.
+- **Dependências:** nenhuma. **Decisão do Otaviano:** não necessária para a correção; política de vazio registrada como D-numeric-draft em `docs/decisions.md`.
+- **Evidência:** na worktree limpa de `origin/main`, os novos testes UI falharam com pageerror `Overrides do livro inválido: typography.sizePt: Too small: expected number to be >=9` e sem erro inline para valor `8`; os mesmos testes passaram na branch. API retornou 400 na base e na branch, pois a proteção já existia. `pnpm check`, snapshots CSS, spike 12/12 e fidelity passaram localmente; conferir o registro no ROADMAP. CI não consultado.
+
+## Demandas de UI/editor registradas nesta rodada
+
+IDs únicos, estimativas e dependências para priorização; nenhuma demanda abaixo foi implementada nesta rodada.
+
+| ID | Demanda / área | Tamanho | Dependências | Decisão do Otaviano |
+|---|---|---:|---|---|
+| UX-BOOK-01 | Redesign do seletor de template/diagramação em cartões com miniaturas e comparação clara | G | Revisar inventário de templates e critérios de acessibilidade | Não; recomendação: prototipar cartões responsivos antes de codificar |
+| EDITOR-FOOTNOTE-01 | Edição integrada de notas de rodapé na página, com inserção no cursor e marcador visível | G | Modelo Tiptap e UI de nota atual | Sim, pendente: escolher edição em linha ou painel; recomendação: painel lateral inicialmente para evitar interferir no fluxo do texto |
+| EDITOR-LIST-01 | Diagnosticar botões de lista ordenada/não ordenada sem mudança visual | P | Inspecionar comando e CSS do conteúdo renderizado | Não; relato de causa nesta rodada se achada |
+| EDITOR-SCENE-01 | Inserir separador visual do template, não espaço simples | M | B2.2 e decisão pendente do símbolo de separador em `docs/phase-b2-plan.md` | Sim, pendente via pergunta de símbolo B2.2; recomendação: começar por `* * *` |
+| EDITOR-ALIGN-01 | Alinhamento por parágrafo/bloco com template herdado | G | Modelo do documento Tiptap, compilador, Preview e PDF | Sim, **DECISÃO PENDENTE** de modelo (atributo em cada parágrafo ou bloco). Recomendação: atributo por parágrafo; compilador mapeia atributo a classe/estilo fechado, Preview e PDF consomem o mesmo CSS resolvido. Exige migração/normalização retrocompatível, schema Zod e testes de ida/volta, HTML computed e fidelidade PDF. |
+
+**Ordem recomendada:** 1) B2.2 define contrato do separador e implementa EDITOR-SCENE-01 junto; 2) EDITOR-LIST-01 (P, diagnóstico curto, pode ocorrer antes de B2.2); 3) EDITOR-FOOTNOTE-01 após decisão de interação/modelo; 4) EDITOR-ALIGN-01 após decisão de dados e antes de ampliar o compilador; 5) UX-BOOK-01 após estabilizar controles B2.2/B3, para desenhar navegação de diagramação sobre conteúdo real. B3 segue sua sequência própria para margens. B2.2 mantém-se limitada a elementos editoriais; B3 a margens; nenhum item amplia esses escopos.
+
+**Organização/layout da página do livro:** já consta no inventário histórico em `docs/history/ROADMAP-HISTORICO.md`, seção “Auditoria de interface” (slice de auditoria/plano de reorganização; não há ID estável). Estado registrado: organização parcial; a página combina metadados, diagramação/preview, exportações e estrutura. Para rastreio futuro, ID atribuído nesta rodada: **UX-BOOK-02**, tamanho G, dependências: navegação e fluxo editorial; decisão do Otaviano: não necessária para iniciar descoberta. Não implementado.
+
+## TD-14 — E2E do Viewer pode medir antes de aplicar zoom após resize
+
+- **Estado:** aberto; identificado em 18/12/2026, sem correção nesta rodada.
+- **Área / tamanho:** estabilidade do E2E de preview, P.
+- **Evidência:** asserção `apps/web/scripts/test-book-flows.ts:626–628` após viewport 1366×768 (linha 607). Falha observada com viewport interno de 708 px e página ainda em 793,7×1122,5 px, y=36; `PreviewWorkspace.tsx:69–76` calcula zoom com altura útil de `768 - 60`. O E2E original passou em worktree limpa de `origin/main`; houve uma falha na branch seguida por duas execuções completas aprovadas (E2E e `pnpm check`). Isso caracteriza corrida intermitente na atualização do zoom/iframe, não diferença de viewport físico.
+- **Próximo passo:** investigar sincronização entre resize, troca de URL do iframe, carregamento e estado do loading overlay; manter a asserção geométrica. Confirmar no CI antes de alterar o teste.
+- **Dependências / decisão:** nenhuma; não requer decisão do Otaviano para diagnóstico.
+
 ## TD-01 — Notas editoriais ancoradas
 
 - **Estado:** FEITO E VERIFICADO — resolvida na Etapa 3.2 em 2026-12-14.

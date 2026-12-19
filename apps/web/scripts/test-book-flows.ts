@@ -149,6 +149,9 @@ try {
   assert.deepEqual(templateSwap.data.overrides, { typography: { family: "Montserrat", indentEm: 0, color: "#123456" } }, "trocar o template deve preservar os overrides do livro");
   const partialOverride = await jsonRequest<{ overrides: { typography: { family?: string; sizePt?: number; indentEm?: number; color?: string } } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { sizePt: 15 } } });
   assert.deepEqual(partialOverride.data.overrides.typography, { family: "Montserrat", sizePt: 15, indentEm: 0, color: "#123456" }, "campo omitido deve preservar a escolha anterior");
+  const invalidTypographyOverride = await jsonRequest<{ error: string }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { sizePt: 8 } } });
+  assert.equal(invalidTypographyOverride.response.status, 400, "API deve rejeitar diretamente número fora da faixa");
+  assert.match(invalidTypographyOverride.data.error, /inválidas/i, "API retorna erro de validação coerente");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { extra: true } } })).response.status, 400, "chaves de override desconhecidas devem ser rejeitadas");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { family: "Georgia" } } })).response.status, 400, "família fora da lista deve ser rejeitada");
   const headingOverride = await jsonRequest<{ overrides: { headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h1: { sizePt: 20, alignment: "center" }, h2: { color: "#123456" } } } });
@@ -269,6 +272,33 @@ try {
   await designPage.waitForFunction(() => document.querySelector('[data-testid="publication-preview"]')?.getAttribute("data-width-mm") === "210");
   await designPage.getByTestId("design-family").selectOption("Lora");
   await designPage.getByTestId("design-size-pt").fill("13");
+  const numericInputs = [
+    ["design-size-pt", "9–16", "8", "17"], ["design-line-height", "1.2–2.2", "1.1", "2.3"],
+    ["design-indent-em", "0–3", "-1", "4"], ["design-paragraph-spacing-em", "0–2", "-1", "3"],
+    ["design-widows", "1–3", "0", "4"], ["design-orphans", "1–3", "0", "4"],
+    ...(["h1", "h2", "h3"].flatMap((level) => [
+      [`heading-${level}-size-pt`, "9–36", "8", "37"], [`heading-${level}-tracking-em`, "-0.1–0.2", "-0.2", "0.3"],
+      [`heading-${level}-space-before-em`, "0–4", "-1", "5"], [`heading-${level}-space-after-em`, "0–4", "-1", "5"],
+    ])),
+  ] as const;
+  for (const [testId, range, below, above] of numericInputs) {
+    const field = designPage.getByTestId(testId);
+    const validValue = await field.inputValue();
+    const before = await designPage.locator('[data-testid="publication-preview"] iframe').getAttribute("srcdoc");
+    for (const invalidValue of [below, above, "", "abc", "-1", "1,5"]) {
+      await field.fill(invalidValue);
+      assert.equal(await designPage.getByRole("alert").filter({ hasText: range }).count(), 1, `${testId} deve explicar a faixa para ${JSON.stringify(invalidValue)}`);
+      assert.equal(await designPage.getByTestId("publication-preview").count(), 1);
+      assert.equal(await field.inputValue(), invalidValue);
+      assert.equal(await designPage.locator('[data-testid="publication-preview"] iframe').getAttribute("srcdoc"), before, `${testId} mantém preview no último valor válido`);
+    }
+    if (!testId.endsWith("widows") && !testId.endsWith("orphans") && !testId.endsWith("size-pt")) {
+      await field.fill(testId.endsWith("tracking-em") ? "0.15" : "1.5");
+      assert.equal(await designPage.getByRole("alert").filter({ hasText: range }).count(), 0, `${testId} aceita decimal com ponto dentro da faixa`);
+    }
+    await field.fill(validValue);
+    assert.equal(await designPage.getByRole("alert").filter({ hasText: range }).count(), 0);
+  }
   await designPage.getByTestId("design-line-height").fill("1.8");
   await designPage.getByTestId("design-alignment").selectOption("justify");
   await designPage.getByTestId("design-indent-em").fill("0.5");
