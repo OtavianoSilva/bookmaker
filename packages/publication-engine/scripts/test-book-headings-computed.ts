@@ -255,6 +255,41 @@ try {
     if (withoutHeadings.success && withDefaults.success) assert.equal(withoutHeadings.css, withDefaults.css, `${templateId}: manifesto legado sem headings mantém CSS idêntico`);
   }
 
+  for (const templateId of BOOK_TEMPLATE_IDS) {
+    const directory = path.join(templatesDirectory, templateId);
+    const [manifestText, themeCss] = await Promise.all([readFile(path.join(directory, "template.json"), "utf8"), readFile(path.join(directory, "theme.css"), "utf8")]);
+    const manifest = parseTemplateManifest(JSON.parse(manifestText) as unknown);
+    const inherited = resolveDesign({ manifest, themeCss, formatId: "A5" });
+    assert.ok(manifest.elements, `${templateId}: defaults de elementos declarados`);
+    for (const symbol of ["asterisks-3", "asterisk", "em-dash", "rule"] as const) {
+      const html = compileBookToHtml(book, symbol);
+      if (symbol === "rule") assert.match(html, /<hr class="scene-break"/);
+      else assert.ok(html.includes(symbol === "asterisks-3" ? "* * *" : symbol === "asterisk" ? ">*<" : "—"), `${templateId}: símbolo ${symbol} compilado`);
+    }
+    const enableDropCap = applyBookDesignOverrides(inherited, { elements: { dropCap: { enabled: true } } });
+    const enabledCss = generatePublicationCss(enableDropCap);
+    assert.equal(enabledCss.success, true);
+    if (!enabledCss.success) throw new Error(enabledCss.error);
+    const enabledPage = await browser.newPage();
+    await enabledPage.setContent(compileBookToHtml(book));
+    await enabledPage.addStyleTag({ content: `${themeCss}\n${enabledCss.css}` });
+    const enabled = await enabledPage.locator(".chapter-opening-paragraph").evaluate((node) => {
+      const paragraph = getComputedStyle(node);
+      const firstLetter = getComputedStyle(node, "::first-letter");
+      return { indent: parseFloat(paragraph.textIndent) / parseFloat(paragraph.fontSize), float: firstLetter.float, ratio: parseFloat(firstLetter.fontSize) / parseFloat(paragraph.fontSize) };
+    });
+    assert.equal(enabled.indent, 0);
+    assert.equal(enabled.float, "left");
+    assert.ok(Math.abs(enabled.ratio - 2.8) < 0.01);
+    await enabledPage.close();
+    const disableDropCap = applyBookDesignOverrides(inherited, { elements: { dropCap: { enabled: false } } });
+    const disabledCss = generatePublicationCss(disableDropCap);
+    assert.equal(disabledCss.success, true);
+    if (!disabledCss.success) throw new Error(disabledCss.error);
+    assert.doesNotMatch(disabledCss.css, /chapter-opening-paragraph::first-letter/);
+    const legacy = { ...manifest } as Record<string, unknown>; delete legacy.elements;
+    assert.doesNotThrow(() => parseTemplateManifest(legacy), `${templateId}: manifesto legado continua válido`);
+  }
   assert.equal(BookDesignOverridesSchema.safeParse({ headings: { h1: { alignment: "justify" } } }).success, false, "justify não é alinhamento válido para título");
   for (const headings of [
     { h1: { color: "#12345z" } }, { h2: { sizePt: 37 } }, { h3: { weight: 500 } },

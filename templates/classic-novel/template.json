@@ -19,6 +19,11 @@
     "h2": { "family": "inherit", "sizePt": 16.5, "weight": 700, "case": "none", "trackingEm": 0, "alignment": "inherit", "spaceBeforeEm": 1.8, "spaceAfterEm": 1, "color": "#29231d" },
     "h3": { "family": "inherit", "sizePt": 12.87, "weight": 700, "case": "none", "trackingEm": 0, "alignment": "inherit", "spaceBeforeEm": 1, "spaceAfterEm": 1, "color": "#29231d" }
   },
+  "elements": {
+    "dropCap": { "enabled": true },
+    "sceneBreak": { "symbol": "asterisks-3", "spacingEm": 1.7, "trackingEm": 0.45, "color": "inherit" },
+    "footnote": { "sizeEm": 0.85, "family": "inherit", "lineHeight": 1.55, "color": "#65563e", "border": "top-rule" }
+  },
   "defaultMarginsMm": {
     "A4": { "top": 24, "right": 22, "bottom": 24, "left": 27 },
     "A5": { "top": 20, "right": 16, "bottom": 20, "left": 22 },

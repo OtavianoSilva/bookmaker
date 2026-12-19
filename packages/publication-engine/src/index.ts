@@ -49,9 +49,17 @@ const BookHeadingOverridesSchema = z.object({
   h2: BookHeadingLevelOverridesSchema.optional(),
   h3: BookHeadingLevelOverridesSchema.optional(),
 }).strict();
+const BookElementOverridesSchema = z.object({
+  dropCap: z.object({ enabled: z.boolean().nullable().optional() }).strict().optional(),
+  sceneBreak: z.object({ symbol: z.enum(["asterisks-3", "asterisk", "em-dash", "rule"]).nullable().optional(), spacingEm: z.number().finite().min(0).max(4).nullable().optional(), trackingEm: z.number().finite().min(-0.1).max(1).nullable().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional() }).strict().optional(),
+  footnote: z.object({ sizeEm: z.number().finite().min(0.75).max(1).nullable().optional(), family: z.enum(["inherit", ...BUNDLED_FONT_FAMILIES]).nullable().optional(), lineHeight: z.number().finite().min(1.2).max(2.2).nullable().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), border: z.enum(["none", "top-rule"]).nullable().optional() }).strict().optional(),
+  quote: z.object({ indentEm: z.number().finite().min(0).max(4).nullable().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), alignment: z.enum(["inherit", "left", "center", "right", "justify"]).nullable().optional() }).strict().optional(),
+  dialogue: z.object({ indentEm: z.number().finite().min(0).max(3).nullable().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), alignment: z.enum(["inherit", "left", "center", "right", "justify"]).nullable().optional() }).strict().optional(),
+}).strict();
 export const BookDesignOverridesSchema = z.object({
   typography: BookTextTypographyOverridesSchema.optional(),
   headings: BookHeadingOverridesSchema.optional(),
+  elements: BookElementOverridesSchema.optional(),
 }).strict();
 export type BookDesignOverrides = z.infer<typeof BookDesignOverridesSchema>;
 
@@ -259,9 +267,17 @@ export function applyBookDesignOverrides(designInput: unknown, overridesInput: u
     const entries = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined && value !== "inherit"));
     if (Object.keys(entries).length) Object.assign(normalizedHeadings, { [level]: entries });
   }
+  const normalizedElements: NonNullable<BookDesignOverrides["elements"]> = {};
+  for (const name of ["dropCap", "sceneBreak", "footnote"] as const) {
+    const values = overrides.elements?.[name];
+    if (!values) continue;
+    const entries = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined));
+    if (Object.keys(entries).length) Object.assign(normalizedElements, { [name]: entries });
+  }
   const bookOverrides: BookDesignOverrides = {
     ...(Object.keys(normalized).length ? { typography: normalized } : {}),
     ...(Object.keys(normalizedHeadings).length ? { headings: normalizedHeadings } : {}),
+    ...(Object.keys(normalizedElements).length ? { elements: normalizedElements } : {}),
   };
   const result = { ...design, typography };
   if (Object.keys(bookOverrides).length) Object.assign(result, { bookOverrides });
@@ -279,7 +295,8 @@ export function generatePublicationCss(input: unknown): { success: true; css: st
   const headingFamilies = Object.values(design.bookOverrides?.headings ?? {})
     .flatMap(({ family: headingFamily }) => headingFamily && headingFamily !== "inherit" ? [headingFamily] : []);
   const fontCss = [...new Set([family, ...headingFamilies])].map(buildBundledFontCss).filter(Boolean).join("\n");
-  const dropCapCss = design.templateId === "classic-novel"
+  const dropCapEnabled = design.bookOverrides?.elements?.dropCap?.enabled ?? design.manifest.elements?.dropCap.enabled ?? design.templateId === "classic-novel";
+  const dropCapCss = dropCapEnabled
     ? ".book-publication .chapter-opening-paragraph::first-letter { float: left; font-size: 2.8em; line-height: .85; padding: .08em .08em 0 0; }"
     : "";
   const editorialCss = `
@@ -313,7 +330,32 @@ body.book-publication { margin: 0; }
 @page chapter { @bottom-center { content: counter(page); } }`;
   const overrideCss = buildBookTypographyOverrideCss(design.bookOverrides?.typography);
   const headingOverrideCss = buildBookHeadingOverrideCss(design.bookOverrides?.headings);
-  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}\n${dropCapCss}${overrideCss ? `\n${overrideCss}` : ""}${headingOverrideCss ? `\n${headingOverrideCss}` : ""}` };
+  const elementsCss = buildBookElementOverrideCss(design.bookOverrides?.elements);
+  return { success: true, css: `${fontCss}\n${base.css}\n${editorialCss}\n${dropCapCss}${overrideCss ? `\n${overrideCss}` : ""}${headingOverrideCss ? `\n${headingOverrideCss}` : ""}${elementsCss ? `\n${elementsCss}` : ""}` };
+}
+
+function buildBookElementOverrideCss(elements: BookDesignOverrides["elements"]): string {
+  if (!elements) return "";
+  const rules: string[] = [];
+  if (elements.sceneBreak) {
+    const scene = elements.sceneBreak;
+    const declarations = [scene.spacingEm != null ? `margin: ${scene.spacingEm}em 0` : "", scene.trackingEm != null ? `letter-spacing: ${scene.trackingEm}em` : "", scene.color ? `color: ${scene.color}` : ""].filter(Boolean);
+    if (declarations.length) rules.push(`.book-publication .scene-break { ${declarations.join("; ")}; }`);
+  }
+  if (elements.footnote) {
+    const note = elements.footnote;
+    const declarations = [note.sizeEm != null ? `font-size: ${note.sizeEm}em` : "", note.lineHeight != null ? `line-height: ${note.lineHeight}` : "", note.family && note.family !== "inherit" ? `font-family: '${note.family}'` : "", note.color ? `color: ${note.color}` : ""].filter(Boolean);
+    if (declarations.length) rules.push(`.book-publication .footnote { ${declarations.join("; ")}; }`);
+    if (note.border) rules.push(`@page { @footnote { border-top: ${note.border === "top-rule" ? "1px solid currentColor" : "0"}; } }`);
+  }
+  for (const element of ["quote", "dialogue"] as const) {
+    const value = elements[element];
+    if (!value) continue;
+    const selector = element === "quote" ? ".book-publication blockquote" : ".book-publication p.dialogue";
+    const declarations = [value.indentEm != null ? `margin-left: ${value.indentEm}em; margin-right: ${value.indentEm}em` : "", value.color ? `color: ${value.color}` : "", value.alignment && value.alignment !== "inherit" ? `text-align: ${value.alignment}` : ""].filter(Boolean);
+    if (declarations.length) rules.push(`${selector} { ${declarations.join("; ")}; }`);
+  }
+  return rules.join("\n");
 }
 
 function buildBookHeadingOverrideCss(overrides: BookDesignOverrides["headings"]): string {
@@ -392,7 +434,7 @@ function buildTemplateCss(design: ResolvedDesign): { success: true; css: string 
   return buildPrintCss({ templateId: design.templateId, formatId: design.formatId, marginsMm: design.marginsMm }, design.manifest, design.themeCss);
 }
 
-export function compileBookToHtml(input: unknown): string {
+export function compileBookToHtml(input: unknown, sceneBreakSymbol: "asterisks-3" | "asterisk" | "em-dash" | "rule" = "asterisks-3"): string {
   const book = parseOrThrow(PublicationBookSchema, input, "Livro");
   const sections = [...book.sections].sort((left, right) => left.position - right.position);
   const chapters = sections.filter(({ type }) => type === "CHAPTER");
@@ -401,20 +443,20 @@ export function compileBookToHtml(input: unknown): string {
     if (section.type === "TITLE_PAGE") return renderTitlePage(book);
     if (section.type === "TABLE_OF_CONTENTS") return renderTableOfContents(chapters, chapterIds);
     const chapterId = chapterIds.get(section.id);
-    return renderPublicationSection({ ...section, id: chapterId ?? `section-${section.position}` }, "strict");
+    return renderPublicationSection({ ...section, id: chapterId ?? `section-${section.position}` }, "strict", sceneBreakSymbol);
   }).join("");
   const title = escapeHtml(book.title);
   return `<!doctype html><html lang="${escapeAttribute(book.language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body><main class="book-publication">${htmlSections}</main></body></html>`;
 }
 
-export function renderPublicationSection(input: PublicationSection, mode: DocumentValidationMode = "strict"): string {
+export function renderPublicationSection(input: PublicationSection, mode: DocumentValidationMode = "strict", sceneBreakSymbol: "asterisks-3" | "asterisk" | "em-dash" | "rule" = "asterisks-3"): string {
   const section = parseOrThrow(SectionSchema, input, "Seção");
   const result = validateBookDocument(section.content, mode);
   if (!result.success) throw new Error(`Documento inválido na seção ${section.position}: ${result.issues.map(({ path, problem }) => `${path} (${problem})`).join(", ")}`);
   const chapter = section.type === "CHAPTER";
   const className = section.type.toLowerCase().replaceAll("_", "-");
   const headingTag = section.type === "SECTION" ? "h2" : "h1";
-  const body = renderChildren(result.data.content, chapter);
+  const body = renderChildren(result.data.content, chapter, sceneBreakSymbol);
   return `<section class="book-section ${className}" id="${escapeAttribute(section.id)}" role="doc-${chapter ? "chapter" : "section"}"><header><${headingTag}>${escapeHtml(section.title)}</${headingTag}></header>${body}</section>`;
 }
 
@@ -427,14 +469,14 @@ function renderTableOfContents(chapters: z.infer<typeof SectionSchema>[], chapte
   return `<nav id="table-of-contents" class="table-of-contents" aria-label="Sumário" role="doc-toc"><h1>Sumário</h1><ol>${entries}</ol></nav>`;
 }
 
-function renderChildren(children: Record<string, unknown>[], chapter: boolean): string {
+function renderChildren(children: Record<string, unknown>[], chapter: boolean, sceneBreakSymbol: "asterisks-3" | "asterisk" | "em-dash" | "rule"): string {
   const openingIndex = chapter ? children.findIndex((node) => node.type === "paragraph" && !paragraphStartsWithDialogue(node)) : -1;
-  return children.map((node, index) => renderNode(node, index === openingIndex)).join("");
+  return children.map((node, index) => renderNode(node, index === openingIndex, sceneBreakSymbol)).join("");
 }
 
-function renderNode(node: Record<string, unknown>, openingParagraph = false): string {
+function renderNode(node: Record<string, unknown>, openingParagraph = false, sceneBreakSymbol: "asterisks-3" | "asterisk" | "em-dash" | "rule" = "asterisks-3"): string {
   const attrs = node.attrs && typeof node.attrs === "object" ? node.attrs as Record<string, unknown> : {};
-  const children = Array.isArray(node.content) ? node.content.map((child) => renderNode(child as Record<string, unknown>)).join("") : "";
+  const children = Array.isArray(node.content) ? node.content.map((child) => renderNode(child as Record<string, unknown>, false, sceneBreakSymbol)).join("") : "";
   switch (node.type) {
     case "doc": return children;
     case "text": return renderText(node);
@@ -456,7 +498,7 @@ function renderNode(node: Record<string, unknown>, openingParagraph = false): st
     case "codeBlock": return `<pre><code>${children}</code></pre>`;
     case "hardBreak": return "<br>";
     case "horizontalRule": return "<hr>";
-    case "sceneBreak": return `<p class="scene-break" role="separator" aria-label="Separador de cena">* * *</p>`;
+    case "sceneBreak": return sceneBreakSymbol === "rule" ? `<hr class="scene-break" role="separator" aria-label="Separador de cena">` : `<p class="scene-break" role="separator" aria-label="Separador de cena">${sceneBreakSymbol === "asterisk" ? "*" : sceneBreakSymbol === "em-dash" ? "—" : "* * *"}</p>`;
     case "image": return renderImage(attrs);
     case "footnote": {
       const note = typeof attrs.text === "string" ? attrs.text : "";

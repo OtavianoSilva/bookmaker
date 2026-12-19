@@ -33,6 +33,11 @@ const HeadingStyleSchema = z.object({
   color: z.union([z.literal("inherit"), z.string().regex(/^#[0-9a-fA-F]{6}$/)]),
 }).strict();
 const HeadingManifestSchema = z.object({ h1: HeadingStyleSchema, h2: HeadingStyleSchema, h3: HeadingStyleSchema }).strict();
+const ElementStyleSchema = z.object({
+  dropCap: z.object({ enabled: z.boolean() }).strict(),
+  sceneBreak: z.object({ symbol: z.enum(["asterisks-3", "asterisk", "em-dash", "rule"]), spacingEm: z.number().finite().min(0).max(4), trackingEm: z.number().finite().min(-0.1).max(1), color: z.union([z.literal("inherit"), z.string().regex(/^#[0-9a-fA-F]{6}$/)]) }).strict(),
+  footnote: z.object({ sizeEm: z.number().finite().min(0.75).max(1), family: z.enum(["inherit", "Cormorant Garamond", "Lora", "Montserrat"]), lineHeight: z.number().finite().min(1.2).max(2.2), color: z.union([z.literal("inherit"), z.string().regex(/^#[0-9a-fA-F]{6}$/)]), border: z.enum(["none", "top-rule"]) }).strict(),
+}).strict();
 
 export const TemplateManifestSchema = z.object({
   id: TemplateIdSchema,
@@ -51,6 +56,7 @@ export const TemplateManifestSchema = z.object({
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   }).strict(),
   headings: HeadingManifestSchema.optional(),
+  elements: ElementStyleSchema.optional(),
   defaultMarginsMm: z.record(BookFormatIdSchema, PrintMarginsSchema),
 }).strict();
 

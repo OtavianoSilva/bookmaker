@@ -289,3 +289,37 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 # D-numeric-draft — rascunho de campos numéricos da diagramação
 
 **Estado:** decisão local de implementação, 2026-12-18. Campos numéricos mantêm o texto digitado como rascunho e só atualizam o design/Preview quando o valor é finito e está na faixa do schema. Vazio e texto inválido mostram erro inline e mantêm no Preview o último valor válido; restaurar o padrão continua sendo a ação explícita para voltar à herança. Vírgula decimal é inválida; ponto decimal segue o contrato numérico atual. Esta decisão não altera faixas, schema ou decisões pendentes de B2.2/B3.
+
+## Decisões da B2.2 — aprovadas em 2026-12-18
+
+### D-1. Símbolos de separador
+
+O separador admite `* * *`, `*`, `—` e uma régua fina. O padrão vem do manifesto; o livro pode sobrescrevê-lo com enum fechado. Cada opção precisa ser verificada na fonte, no Preview e em PDF real. Se um glifo não renderizar em uma fonte, removê-lo da lista; não trocar a fonte. A régua não depende de glifo.
+
+### D-2. Visibilidade das notas de rodapé
+
+Notas de rodapé permanecem sempre visíveis. A B2.2 não oferece controle de ocultação; permite somente ajustes de apresentação previstos no plano.
+
+### D-3. Capitular
+
+A capitular é um booleano herdável por template: ligada no `classic-novel`, desligada nos demais. Ligada usa `float` com 2.8em relativo ao corpo; desligada não aplica capitular e mantém proporção de 1em. Não há estilos adicionais.
+
+### D-4. Alinhamento por parágrafo
+
+`EDITOR-ALIGN-01` continua pendente e fora da B2.2. O documento Tiptap não recebe atributos de alinhamento nesta fase.
+
+### D-5. Citação e diálogo
+
+Na B2.2b, citação e diálogo podem receber overrides opcionais de livro para recuo (em, validado), cor hex estrita e alinhamento (`inherit|left|center|right|justify`), respeitando as propriedades e faixas específicas do plano quando definidas. Ausência preserva o CSS atual do template. A abertura do capítulo e o diálogo mantêm o indent do tema sem override explícito.
+
+### D-6. Listas
+
+Não adicionar controles de publicação para listas além do que o plano definir. Manter `EDITOR-LIST-01` como diagnóstico; só corrigir CSS do editor se a causa for pequena e houver teste computed.
+
+### D-7. Alinhamento por elemento
+
+Alinhamento por elemento via CSS de livro está aprovado. Alinhamento por parágrafo no editor permanece pendente conforme D-4.
+
+### D-8. Ambiguidades restantes
+
+Resolver ambiguidades dentro do escopo pela interpretação mais conservadora que preserve o comportamento atual e registrar a escolha aqui. Parar apenas se a solução exigir migration ou mudança incompatível no modelo Tiptap.
