@@ -31,9 +31,20 @@ function mergeOverrides(current: BookDesignOverrides, patch: BookDesignOverrides
     else delete headings[level];
   }
   const normalizedHeadings = Object.keys(headings).length ? headings : undefined;
+  const elements = { ...(current.elements ?? {}) } as Record<string, Record<string, unknown>>;
+  for (const [name, values] of Object.entries(patch.elements ?? {})) {
+    const currentElement = { ...(elements[name] ?? {}) };
+    for (const [key, value] of Object.entries(values ?? {})) {
+      if (value === null || value === "inherit") delete currentElement[key];
+      else if (value !== undefined) currentElement[key] = value;
+    }
+    if (Object.keys(currentElement).length) elements[name] = currentElement;
+    else delete elements[name];
+  }
   return {
     ...(Object.keys(typography).length ? { typography } : {}),
     ...(normalizedHeadings ? { headings: normalizedHeadings } : {}),
+    ...(Object.keys(elements).length ? { elements } : {}),
   } as BookDesignOverrides;
 }
 

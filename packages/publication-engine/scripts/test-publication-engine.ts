@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseTemplateManifest } from "@bookmaker/book-schema";
-import { applyBookDesignOverrides, compileBookToHtml, generatePublicationCss, listPublicationFontAssets, renderPublicationSection, resolveDesign } from "../src/index";
+import { applyBookDesignOverrides, BookDesignOverridesSchema, compileBookToHtml, generatePublicationCss, listPublicationFontAssets, renderPublicationSection, resolveDesign } from "../src/index";
 
 const packageDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const templateDirectory = path.resolve(packageDirectory, "../../templates/classic-novel");
@@ -95,6 +95,14 @@ const html = compileBookToHtml({
     { id: "front", type: "TITLE_PAGE", title: "Folha de rosto", position: 0, content: { type: "doc", content: [{ type: "text", text: "Ignorado" }] } },
   ],
 });
+const symbolBook = { title: "Símbolos", author: "Teste", language: "pt-BR", sections: [{ id: "chapter", type: "CHAPTER", title: "Capítulo", position: 0, content: { type: "doc", content: [{ type: "sceneBreak" }] } }] };
+assert.match(compileBookToHtml(symbolBook, "asterisks-3"), />\* \* \*<\/p>/);
+assert.match(compileBookToHtml(symbolBook, "asterisk"), />\*<\/p>/);
+assert.match(compileBookToHtml(symbolBook, "em-dash"), />—<\/p>/);
+assert.match(compileBookToHtml(symbolBook, "rule"), /<hr class="scene-break"/);
+assert.equal(BookDesignOverridesSchema.safeParse({ elements: { sceneBreak: { symbol: "unknown" } } }).success, false);
+assert.equal(BookDesignOverridesSchema.safeParse({ elements: { dropCap: { enabled: "yes" } } }).success, false);
+assert.equal(BookDesignOverridesSchema.safeParse({ elements: { footnote: { color: "red" } } }).success, false);
 assert.match(html, /Livro &lt;script&gt;injetado&lt;\/script&gt;/);
 assert.match(html, /<section id="title-page" class="title-page"/);
 assert.match(html, /Autora &#39;Teste&#39;/);

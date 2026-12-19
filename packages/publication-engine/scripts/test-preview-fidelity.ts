@@ -284,6 +284,7 @@ try {
             h2: { family: "Montserrat", sizePt: 20, weight: 600, case: "none", trackingEm: 0.05, alignment: "right", spaceBeforeEm: 0.4, spaceAfterEm: 1.2, color: "#654321" },
             h3: { family: "Cormorant Garamond", sizePt: 14, weight: 400, case: "none", trackingEm: -0.05, alignment: "left", spaceBeforeEm: 0.5, spaceAfterEm: 0.6, color: "#abcdef" },
           },
+          elements: { sceneBreak: { symbol: "em-dash" }, dropCap: { enabled: false } },
         })
         : resolvedDesign;
       const pkg = await createPublicationPackage({
@@ -296,6 +297,7 @@ try {
       publicationDirectories.set(pairKey, publicationDirectory);
 
       let html = await readFile(pkg.htmlPath, "utf8");
+      if (pairKey === "classic-novel/A4") assert.match(html, /<p class="scene-break"[^>]*>—<\/p>/, "HTML do pacote deve publicar o separador sobrescrito");
       assert.ok(html.includes(scenario.imageSentinel), "fixture deve conter exatamente a imagem editorial serializada");
       html = html.replace(scenario.imageSentinel, `./${scenario.fixtureImageName}`);
       assert.doesNotMatch(html, /(?:src|href)\s*=\s*["']https?:\/\//iu, "fixture HTML deve referenciar somente recursos locais");
@@ -352,6 +354,7 @@ try {
         expectedFontFamily,
         scenario.fixtureImageName,
       );
+      if (pairKey === "classic-novel/A4") assert.ok(pdfMetrics.pages.some(({ text }) => text.includes("—")), "PDF real deve preservar o glifo de travessão do separador");
       pdfPagesCount = pdfMetrics.pages.length;
       await writeFile(path.join(artifactDirectory, `${pairKey}-pdf-pages.json`), `${JSON.stringify(pdfMetrics.pages, null, 2)}\n`, "utf8");
 

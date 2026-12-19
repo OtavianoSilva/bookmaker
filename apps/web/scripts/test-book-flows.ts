@@ -154,6 +154,10 @@ try {
   assert.match(invalidTypographyOverride.data.error, /inválidas/i, "API retorna erro de validação coerente");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { extra: true } } })).response.status, 400, "chaves de override desconhecidas devem ser rejeitadas");
   assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { typography: { family: "Georgia" } } })).response.status, 400, "família fora da lista deve ser rejeitada");
+  const elementOverride = await jsonRequest<{ overrides: { elements: unknown } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { elements: { sceneBreak: { symbol: "rule" }, dropCap: { enabled: false } } } });
+  assert.equal(elementOverride.response.status, 200);
+  assert.deepEqual(elementOverride.data.overrides.elements, { dropCap: { enabled: false }, sceneBreak: { symbol: "rule" } }, "API persiste símbolos fechados e booleanos explícitos");
+  assert.equal((await jsonRequest(`/api/books/${createdBookId}/design`, "PUT", { overrides: { elements: { sceneBreak: { symbol: "<script>" } } } })).response.status, 400, "API rejeita símbolo desconhecido");
   const headingOverride = await jsonRequest<{ overrides: { headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h1: { sizePt: 20, alignment: "center" }, h2: { color: "#123456" } } } });
   assert.equal(headingOverride.response.status, 200);
   const partialHeadingOverride = await jsonRequest<{ overrides: { headings: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`, "PUT", { overrides: { headings: { h2: { weight: 600 } } } });
@@ -233,6 +237,7 @@ try {
         { type: "paragraph", content: [{ type: "text", text: exportChapters[chapterIndex]!.marker }] },
         { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Subtítulo de teste dois" }] },
         { type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "Subtítulo de teste três" }] },
+        { type: "sceneBreak" },
       ] }
       : { type: "doc", content: [] };
     const result: { response: Response; data: { id: string; title: string; position: number } } = await jsonRequest<{ id: string; title: string; position: number }>(`/api/books/${createdBookId}/sections`, "POST", {
@@ -275,6 +280,8 @@ try {
   const numericInputs = [
     ["design-size-pt", "9–16", "8", "17"], ["design-line-height", "1.2–2.2", "1.1", "2.3"],
     ["design-indent-em", "0–3", "-1", "4"], ["design-paragraph-spacing-em", "0–2", "-1", "3"],
+    ["design-scene-spacing", "0–4", "-1", "5"], ["design-scene-tracking", "-0.1–1", "-0.2", "1.1"],
+    ["design-footnote-size", "0.75–1", "0.7", "1.1"], ["design-footnote-line-height", "1.2–2.2", "1.1", "2.3"],
     ["design-widows", "1–3", "0", "4"], ["design-orphans", "1–3", "0", "4"],
     ...(["h1", "h2", "h3"].flatMap((level) => [
       [`heading-${level}-size-pt`, "9–36", "8", "37"], [`heading-${level}-tracking-em`, "-0.1–0.2", "-0.2", "0.3"],
@@ -292,8 +299,8 @@ try {
       assert.equal(await field.inputValue(), invalidValue);
       assert.equal(await designPage.locator('[data-testid="publication-preview"] iframe').getAttribute("srcdoc"), before, `${testId} mantém preview no último valor válido`);
     }
-    if (!testId.endsWith("widows") && !testId.endsWith("orphans") && !testId.endsWith("size-pt")) {
-      await field.fill(testId.endsWith("tracking-em") ? "0.15" : "1.5");
+    if (!testId.endsWith("widows") && !testId.endsWith("orphans") && !testId.endsWith("size-pt") && !testId.endsWith("footnote-size")) {
+      await field.fill(testId.endsWith("tracking-em") ? "0.15" : testId.endsWith("tracking") ? "0.5" : "1.5");
       assert.equal(await designPage.getByRole("alert").filter({ hasText: range }).count(), 0, `${testId} aceita decimal com ponto dentro da faixa`);
     }
     await field.fill(validValue);
@@ -341,6 +348,20 @@ try {
   assert.ok(Math.abs(livePreviewStyles.spacing - 0.25) < 0.01);
   assert.equal(livePreviewStyles.widows, "3");
   assert.equal(livePreviewStyles.orphans, "1");
+  await designPage.getByTestId("design-scene-symbol").selectOption("asterisk");
+  const scenePreview = await designPage.frameLocator('[data-testid="publication-preview"] iframe').locator(".scene-break").evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { text: node.textContent?.trim(), alignment: style.textAlign, indent: parseFloat(style.textIndent) / parseFloat(style.fontSize) };
+  });
+  assert.deepEqual(scenePreview, { text: "*", alignment: "center", indent: 0 }, "símbolo selecionado aparece imediatamente no Preview com estilo do template");
+  await designPage.getByTestId("design-drop-cap").selectOption("false");
+  const disabledDropCap = await designPage.frameLocator('[data-testid="publication-preview"] iframe').locator(".chapter-opening-paragraph").evaluate((node) => {
+    const paragraph = getComputedStyle(node); const first = getComputedStyle(node, "::first-letter");
+    return { indent: parseFloat(paragraph.textIndent) / parseFloat(paragraph.fontSize), float: first.float, ratio: parseFloat(first.fontSize) / parseFloat(paragraph.fontSize) };
+  });
+  assert.equal(disabledDropCap.indent, 0);
+  assert.equal(disabledDropCap.float, "none");
+  assert.ok(Math.abs(disabledDropCap.ratio - 1) < 0.01);
   assert.equal(await designPage.getByTestId("heading-h1-alignment").inputValue(), "inherit");
   assert.equal(await designPage.getByTestId("heading-h2-family").inputValue(), "inherit");
   for (const [level, values] of Object.entries({

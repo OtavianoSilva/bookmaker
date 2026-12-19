@@ -1,6 +1,6 @@
 import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { compileBookToHtml, generatePublicationCss, listPublicationFontAssets } from "./index";
+import { ResolvedDesignSchema, compileBookToHtml, generatePublicationCss, listPublicationFontAssets } from "./index";
 
 export type PublicationPackageInput = {
   book: unknown;
@@ -24,7 +24,9 @@ export async function createPublicationPackage(input: PublicationPackageInput): 
   }
   const css = generatePublicationCss(input.design);
   if (!css.success) throw new Error(css.error);
-  const html = compileBookToHtml(input.book);
+  const design = ResolvedDesignSchema.parse(input.design);
+  const sceneBreakSymbol = design.bookOverrides?.elements?.sceneBreak?.symbol ?? design.manifest.elements?.sceneBreak.symbol ?? "asterisks-3";
+  const html = compileBookToHtml(input.book, sceneBreakSymbol);
   throwIfAborted(input.signal);
   const fontAssets = listPublicationFontAssets(input.design);
   if (input.maxPackageBytes !== undefined) {

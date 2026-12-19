@@ -16,6 +16,7 @@ type Props = {
 };
 type HeadingLevel = "h1" | "h2" | "h3";
 type HeadingProperty = "family" | "sizePt" | "weight" | "case" | "trackingEm" | "alignment" | "spaceBeforeEm" | "spaceAfterEm" | "color";
+type ElementKey = "dropCap" | "sceneBreak" | "footnote";
 
 export function PublicationDesigner({ bookId, initialDesign, initialOverrides, designNeedsRepair, templates, previewSectionHtml }: Props) {
   const router = useRouter();
@@ -33,13 +34,17 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
     return resolveDesign({ ...template, formatId });
   }, [format, formatId, template]);
   const resolvedDesign = useMemo(() => inheritedDesign ? applyBookDesignOverrides(inheritedDesign, overrides) : null, [inheritedDesign, overrides]);
+  const sceneSymbol = overrides.elements?.sceneBreak?.symbol ?? template?.manifest.elements?.sceneBreak.symbol ?? "asterisks-3";
   const preview = useMemo(() => {
     if (!template || !format || !resolvedDesign) return { success: false as const, error: "Escolha um template e um formato disponíveis." };
     const css = generatePublicationCss(resolvedDesign);
     if (!css.success) return css;
     const scale = Math.min(1, 400 / (format.widthMm * 96 / 25.4));
     const cssPerScreenOnly = `@media screen { body { margin: 0; padding: 16px 0; background: #eeece5; } .preview-page { margin: 0 auto; transform: scale(${scale}); transform-origin: top center; box-shadow: 0 3px 18px #0002; } }`;
-    const srcDoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="/templates/"><style>${css.css}\n${cssPerScreenOnly}</style></head><body data-format-id="${format.id}" data-width-mm="${format.widthMm}" data-height-mm="${format.heightMm}"><main class="book-publication preview-page">${previewSectionHtml}</main></body></html>`;
+    const sceneHtml = sceneSymbol === "rule"
+      ? previewSectionHtml.replace(/<p class="scene-break"[^>]*>.*?<\/p>/, '<hr class="scene-break" role="separator" aria-label="Separador de cena">')
+      : previewSectionHtml.replace(/(<p class="scene-break"[^>]*>).*?(<\/p>)/, `$1${sceneSymbol === "asterisk" ? "*" : sceneSymbol === "em-dash" ? "—" : "* * *"}$2`);
+    const srcDoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="/templates/"><style>${css.css}\n${cssPerScreenOnly}</style></head><body data-format-id="${format.id}" data-width-mm="${format.widthMm}" data-height-mm="${format.heightMm}"><main class="book-publication preview-page">${sceneHtml}</main></body></html>`;
     return { success: true as const, srcDoc, scale };
   }, [format, previewSectionHtml, resolvedDesign, template]);
 
@@ -84,6 +89,26 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
       const restored = { ...current };
       delete restored.headings;
       return restored;
+    });
+  }
+
+  function setElementOverride(element: ElementKey, key: string, value: string | number | boolean) {
+    setOverrides((current) => ({
+      ...current,
+      elements: { ...(current.elements ?? {}), [element]: { ...(current.elements?.[element] ?? {}), [key]: value } },
+    } as BookDesignOverrides));
+    setMessage(""); setError("");
+  }
+
+  function restoreElementOverride(element: ElementKey, key: string) {
+    setOverrides((current) => {
+      const elements = { ...(current.elements ?? {}) } as Record<string, Record<string, unknown>>;
+      const values = { ...(elements[element] ?? {}) };
+      delete values[key];
+      if (Object.keys(values).length) elements[element] = values;
+      else delete elements[element];
+      if (Object.keys(elements).length) return { ...current, elements } as BookDesignOverrides;
+      const result = { ...current }; delete result.elements; return result;
     });
   }
 
@@ -211,6 +236,36 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
             </fieldset>;
           })}
         </div>}
+        {inheritedDesign && template?.manifest.elements && <fieldset className="design-text-controls" data-testid="book-element-controls">
+          <legend>Elementos editoriais</legend>
+          <DesignOptionRow id="drop-cap" label="Capitular" inherited={template.manifest.elements.dropCap.enabled ? "Ativada" : "Desativada"} overridden={overrides.elements?.dropCap?.enabled !== undefined} onRestore={() => restoreElementOverride("dropCap", "enabled")}>
+            <select aria-label="Capitular" data-testid="design-drop-cap" value={String(overrides.elements?.dropCap?.enabled ?? template.manifest.elements.dropCap.enabled)} onChange={(event) => setElementOverride("dropCap", "enabled", event.currentTarget.value === "true")}><option value="true">Ativada</option><option value="false">Desativada</option></select>
+          </DesignOptionRow>
+          <DesignOptionRow id="scene-symbol" label="Símbolo do separador" inherited={template.manifest.elements.sceneBreak.symbol} overridden={overrides.elements?.sceneBreak?.symbol !== undefined} onRestore={() => restoreElementOverride("sceneBreak", "symbol")}>
+            <select aria-label="Símbolo do separador" data-testid="design-scene-symbol" value={sceneSymbol} onChange={(event) => setElementOverride("sceneBreak", "symbol", event.currentTarget.value)}><option value="asterisks-3">* * *</option><option value="asterisk">*</option><option value="em-dash">—</option><option value="rule">Linha</option></select>
+          </DesignOptionRow>
+          <DesignOptionRow id="scene-spacing" label="Espaço do separador (em)" inherited={`${template.manifest.elements.sceneBreak.spacingEm} em`} overridden={overrides.elements?.sceneBreak?.spacingEm !== undefined} onRestore={() => restoreElementOverride("sceneBreak", "spacingEm")}>
+            <NumericInput aria-label="Espaço do separador em em" data-testid="design-scene-spacing" value={overrides.elements?.sceneBreak?.spacingEm ?? template.manifest.elements.sceneBreak.spacingEm} min={0} max={4} step={0.05} onValidChange={(number) => setElementOverride("sceneBreak", "spacingEm", number)} />
+          </DesignOptionRow>
+          <DesignOptionRow id="scene-tracking" label="Espaço entre símbolos (em)" inherited={`${template.manifest.elements.sceneBreak.trackingEm} em`} overridden={overrides.elements?.sceneBreak?.trackingEm !== undefined} onRestore={() => restoreElementOverride("sceneBreak", "trackingEm")}>
+            <NumericInput aria-label="Espaço entre símbolos em em" data-testid="design-scene-tracking" value={overrides.elements?.sceneBreak?.trackingEm ?? template.manifest.elements.sceneBreak.trackingEm} min={-0.1} max={1} step={0.01} onValidChange={(number) => setElementOverride("sceneBreak", "trackingEm", number)} />
+          </DesignOptionRow>
+          <DesignOptionRow id="footnote-size" label="Tamanho da nota (em)" inherited={`${template.manifest.elements.footnote.sizeEm} em`} overridden={overrides.elements?.footnote?.sizeEm !== undefined} onRestore={() => restoreElementOverride("footnote", "sizeEm")}>
+            <NumericInput aria-label="Tamanho da nota em em" data-testid="design-footnote-size" value={overrides.elements?.footnote?.sizeEm ?? template.manifest.elements.footnote.sizeEm} min={0.75} max={1} step={0.01} onValidChange={(number) => setElementOverride("footnote", "sizeEm", number)} />
+          </DesignOptionRow>
+          <DesignOptionRow id="footnote-line-height" label="Entrelinha da nota" inherited={String(template.manifest.elements.footnote.lineHeight)} overridden={overrides.elements?.footnote?.lineHeight !== undefined} onRestore={() => restoreElementOverride("footnote", "lineHeight")}>
+            <NumericInput aria-label="Entrelinha da nota" data-testid="design-footnote-line-height" value={overrides.elements?.footnote?.lineHeight ?? template.manifest.elements.footnote.lineHeight} min={1.2} max={2.2} step={0.05} onValidChange={(number) => setElementOverride("footnote", "lineHeight", number)} />
+          </DesignOptionRow>
+          <DesignOptionRow id="footnote-family" label="Família da nota" inherited={template.manifest.elements.footnote.family} overridden={overrides.elements?.footnote?.family !== undefined} onRestore={() => restoreElementOverride("footnote", "family")}>
+            <select aria-label="Família da nota" data-testid="design-footnote-family" value={overrides.elements?.footnote?.family ?? "inherit"} onChange={(event) => { if (event.currentTarget.value === "inherit") restoreElementOverride("footnote", "family"); else setElementOverride("footnote", "family", event.currentTarget.value); }}><option value="inherit">Herdar do template</option>{BUNDLED_FONT_FAMILIES.map((family) => <option key={family} value={family}>{family}</option>)}</select>
+          </DesignOptionRow>
+          <DesignOptionRow id="footnote-color" label="Cor da nota" inherited={template.manifest.elements.footnote.color === "inherit" ? "Herdada do tema" : template.manifest.elements.footnote.color} overridden={overrides.elements?.footnote?.color !== undefined} onRestore={() => restoreElementOverride("footnote", "color")}>
+            <input aria-label="Cor da nota" data-testid="design-footnote-color" type="color" value={overrides.elements?.footnote?.color ?? (template.manifest.elements.footnote.color === "inherit" ? inheritedDesign.typography.color ?? "#000000" : template.manifest.elements.footnote.color)} onChange={(event) => setElementOverride("footnote", "color", event.currentTarget.value)} />
+          </DesignOptionRow>
+          <DesignOptionRow id="footnote-border" label="Linha superior no PDF" inherited={template.manifest.elements.footnote.border === "top-rule" ? "Sim" : "Não"} overridden={overrides.elements?.footnote?.border !== undefined} onRestore={() => restoreElementOverride("footnote", "border")}>
+            <select aria-label="Linha superior na nota de rodapé" data-testid="design-footnote-border" value={overrides.elements?.footnote?.border ?? template.manifest.elements.footnote.border} onChange={(event) => setElementOverride("footnote", "border", event.currentTarget.value)}><option value="top-rule">Sim</option><option value="none">Não</option></select>
+          </DesignOptionRow>
+        </fieldset>}
         <button className="primary-button" type="button" disabled={saving || !preview.success} onClick={() => void saveDesign()}>{saving ? "Salvando…" : "Salvar diagramação"}</button>
         {message && <p className="form-message" role="status">{message}</p>}
         {error && <p className="form-message save-error" role="alert">{error}</p>}

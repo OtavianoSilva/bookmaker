@@ -1,6 +1,6 @@
 # Plano da Fase B2 — títulos e elementos editoriais
 
-**Estado:** B2.1 (títulos h1–h3) entregue e verificada localmente em 2026-12-18, commit `cf7e040`; CI remoto não consultado. B2.2 (elementos editoriais) continua planejada e não iniciada. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
+**Estado:** B2.1 (títulos h1–h3) entregue e verificada localmente em 2026-12-18, commit `cf7e040`; CI remoto não consultado. B2.2a FEITA E VERIFICADA localmente em 2026-12-19: matriz de separadores PDF real 12/12, `pnpm check`, `pnpm test:publication-spike` 12/12 e `test:fidelity` passaram. CI remoto não consultado; sem commit/push. B2.2b não iniciada. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
 
 ## Objetivo
 
@@ -92,14 +92,15 @@ As listas de símbolos e os enums de estilo são recomendações, não aprovaç�
 ## Divisão sugerida de PRs
 
 1. **B2.1 — Títulos — entregue localmente em 2026-12-18:** inventário/normalização dos defaults computed; schema opcional `headings` no manifesto; resolver, API/UI por h1/h2/h3; HTML computed tests e PDF real; snapshots sem override e paridade no par já existente. Evidência e limites no registro B2.1 do ROADMAP. Não tocar nos controles de elementos.
-2. **B2.2 — Elementos:** declarar defaults tipados no manifesto; mover capitular para manifesto (`enabled` + `none/float`) sem alterar CSS default; adicionar citação, lista, separador, diálogo e nota; UI/API/resolver, computed tests e PDF real; reutilizar a matriz de fidelidade existente.
+2. **B2.2a — Separador, capitular e nota — FEITA E VERIFICADA localmente em 2026-12-19:** defaults tipados, overrides opcionais do livro, UI/API/resolver e computed tests; matriz real de 3 templates × 4 símbolos passou 12/12. `* * *`, `*` e `—` foram extraídos e centralizados no PDF; a régua teve geometria/borda no HTML de impressão e tinta no raster PDF. `pnpm check`, spike 12/12, fidelity e `git diff --check` passaram. CI remoto não consultado.
+3. **B2.2b — Citação e diálogo:** overrides no nível do livro conforme D-5; manter listas sem novos controles salvo contrato explícito do plano. Implementar com UI/API/resolver, computed tests e paridade na matriz existente.
 
 B2.2 depende da cascata e contrato JSON estabilizados em B2.1. Margens, escopo por seção e objetos individuais continuam fora; não abrir B3 até aceite e revisão da B2.
 
 ## Perguntas para Otaviano
 
 1. Para h1/h2/h3, aprova controles independentes por nível? **Respondida em D-a (2026-12-18):** sim, um grupo por nível, herança como estado inicial; campo ausente mantém comportamento atual.
-2. Quais símbolos fechados deve oferecer o separador? **Recomendação:** iniciar só com `* * *`, `*` e `—`; adicionar ornamento apenas se existir glifo/fonte testado nos três templates.
-3. A nota de rodapé pode ter visibilidade desligada no livro? **Recomendação:** não nesta fase; preservá-la no conteúdo e controlar somente apresentação, para não ocultar informação editorial sem preflight explícito.
-4. Capitular deve ser editável como booleano mais `none/float`? **Recomendação:** sim, preservar o default clássico atual (`true/float`) e permitir restaurar; os outros temas começam `false/none`.
-5. O alinhamento de citações e títulos deve admitir `center/right`? **Respondida somente para títulos em D-b (2026-12-18):** `inherit/left/center/right`; `justify` não é override válido. A decisão de alinhamento de citações continua pendente para B2.2; nenhuma decisão de elementos foi aprovada.
+2. Símbolos do separador: **respondida em D-1 (2026-12-18)**; usar `* * *`, `*`, `—` e régua fina, condicionados à validação de fontes/Preview/PDF.
+3. Visibilidade da nota: **respondida em D-2 (2026-12-18)**; sempre visível, sem controle de ocultação.
+4. Capitular: **respondida em D-3 (2026-12-18)**; booleano herdável, ligada somente no clássico e com float 2.8em.
+5. Alinhamento: títulos seguem D-b (`inherit/left/center/right`, sem `justify`). Citação e diálogo seguem D-5, com `justify` permitido; alinhamento por parágrafo permanece fora conforme D-4/D-7.

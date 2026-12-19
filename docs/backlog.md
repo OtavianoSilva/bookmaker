@@ -2,6 +2,8 @@
 
 Registro de problemas confirmados para priorização futura. Os critérios abaixo descrevem aceitação; não autorizam correções nesta tarefa.
 
+**Atualização B2.2 (2026-12-19):** decisões D-1 a D-8 estão aprovadas em `docs/decisions.md`. B2.2a foi verificada localmente: matriz PDF real 12/12, `pnpm check`, spike 12/12 e fidelity passaram; CI remoto não consultado. Sem commit/push. B2.2b ainda não iniciada. `EDITOR-SCENE-01` está aprovado para B2.2b; `EDITOR-LIST-01` segue sem diagnóstico nesta retomada; `EDITOR-ALIGN-01` permanece pendente e fora do escopo. TD-10, TD-12 e TD-14 continuam abertos e não foram corrigidos nesta etapa.
+
 ## TD-13 — Campos numéricos de diagramação derrubavam a tela
 
 - **Estado:** FEITO E VERIFICADO LOCALMENTE em 18/12/2026; `pnpm check` passou após a comparação failure-first.
