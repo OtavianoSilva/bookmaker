@@ -4,7 +4,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**B1.1 corrigiu TD-11 e B2.1 foi implementada e verificada localmente nesta branch. B2.2a segue em andamento, sem aceite, commit ou push.** `pnpm check` passou uma vez antes das últimas alterações; uma segunda execução via `pnpm test:flows` falhou no E2E por valor fora da faixa usado no teste de tracking. O valor foi corrigido e o E2E isolado passou. Spike padrão validou 12/12 PDFs; a tentativa de ampliar o spike para variantes de separador falhou em asserção de texto (`classic-novel/asterisk`), portanto os novos glifos ainda não têm prova PDF completa por template. Fidelity passou nos dois pares existentes; `classic-novel/A4` incluiu travessão extraído do PDF e capitular desligada. CI remoto não consultado. B2.2b e B3 não iniciadas.
+**B1.1 corrigiu TD-11; B2.1 e B2.2a estão FEITAS E VERIFICADAS LOCALMENTE nesta branch (2026-12-19).** B2.2a: matriz PDF real 12/12, `pnpm check`, `pnpm test:publication-spike` (12/12) e `pnpm --filter @bookmaker/publication-engine test:fidelity` passaram; `git diff --check` passou. A primeira matriz parou por fixture que usava o parágrafo capitular como marcador; o fixture foi corrigido para marcador em parágrafo comum e a centralização passou a medir itens PDF separados. Um `uv_os_get_passwd ENOMEM` foi contornado com execução fora do sandbox. CI remoto não consultado; não marcar integração/CI como verificada. Sem commit ou push. B2.2b e B3 não iniciadas.
 
 ## Fase A — inventário e compatibilidade
 
@@ -26,7 +26,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | Fase B1 — texto no nível do livro | FEITO E VERIFICADO após B1.1; PR #9 (`de7aa0f`) + correção B1.1 | Cinco propriedades estavam inertes até a B1.1; CI remoto do merge não consultado |
 | Fase B1.1 — precedência de overrides | FEITO E VERIFICADO em 18/12/2026; commits registrados abaixo | TD-11 resolvido; teste negativo/positivo e paridade com ressalva do spike |
 | Fase B2.1 — títulos h1–h3 | Implementada e verificada localmente em 18/12/2026; CI não consultado | Registro abaixo; B2.2 segue separada |
-| Fase B2.2a — separador, capitular e nota | Em andamento; implementação parcial, gates incompletos | Não marcar entregue |
+| Fase B2.2a — separador, capitular e nota | FEITO E VERIFICADO localmente em 19/12/2026; CI não consultado | Matriz 12/12 e gates locais verdes; sem commit/push |
 | Fase B2.2b — citação e diálogo | Planejada | Aguardar B2.2a verde |
 | Fase B3 — margens | Planejada; PR separado | Após B2 |
 | 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |

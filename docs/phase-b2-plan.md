@@ -1,6 +1,6 @@
 # Plano da Fase B2 — títulos e elementos editoriais
 
-**Estado:** B2.1 (títulos h1–h3) entregue e verificada localmente em 2026-12-18, commit `cf7e040`; CI remoto não consultado. B2.2a está em implementação nesta rodada e ainda não foi aceita; B2.2b não iniciada. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
+**Estado:** B2.1 (títulos h1–h3) entregue e verificada localmente em 2026-12-18, commit `cf7e040`; CI remoto não consultado. B2.2a FEITA E VERIFICADA localmente em 2026-12-19: matriz de separadores PDF real 12/12, `pnpm check`, `pnpm test:publication-spike` 12/12 e `test:fidelity` passaram. CI remoto não consultado; sem commit/push. B2.2b não iniciada. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
 
 ## Objetivo
 
@@ -92,7 +92,7 @@ As listas de símbolos e os enums de estilo são recomendações, não aprovaç�
 ## Divisão sugerida de PRs
 
 1. **B2.1 — Títulos — entregue localmente em 2026-12-18:** inventário/normalização dos defaults computed; schema opcional `headings` no manifesto; resolver, API/UI por h1/h2/h3; HTML computed tests e PDF real; snapshots sem override e paridade no par já existente. Evidência e limites no registro B2.1 do ROADMAP. Não tocar nos controles de elementos.
-2. **B2.2a — Separador, capitular e nota:** defaults tipados, overrides opcionais do livro, UI/API/resolver e computed tests; validar símbolos em fontes, Preview e PDF real. **Em andamento; não marcar entregue antes dos gates.**
+2. **B2.2a — Separador, capitular e nota — FEITA E VERIFICADA localmente em 2026-12-19:** defaults tipados, overrides opcionais do livro, UI/API/resolver e computed tests; matriz real de 3 templates × 4 símbolos passou 12/12. `* * *`, `*` e `—` foram extraídos e centralizados no PDF; a régua teve geometria/borda no HTML de impressão e tinta no raster PDF. `pnpm check`, spike 12/12, fidelity e `git diff --check` passaram. CI remoto não consultado.
 3. **B2.2b — Citação e diálogo:** overrides no nível do livro conforme D-5; manter listas sem novos controles salvo contrato explícito do plano. Implementar com UI/API/resolver, computed tests e paridade na matriz existente.
 
 B2.2 depende da cascata e contrato JSON estabilizados em B2.1. Margens, escopo por seção e objetos individuais continuam fora; não abrir B3 até aceite e revisão da B2.
