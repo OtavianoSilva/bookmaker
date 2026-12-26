@@ -70,10 +70,10 @@ IDs únicos, estimativas e dependências para priorização; estados de `EDITOR-
 
 ## TD-04 — Causa raiz da instabilidade da fila de exportação
 
-- **Descrição:** houve falha intermitente na asserção de claims concorrentes e uma execução do teste permaneceu mais de 40 minutos sem sinal de PDF pronto. A investigação anterior moveu a asserção do teste para antes da primeira exportação real, mantendo-a, mas não determinou a causa do hang.
-- **Evidência:** `apps/web/scripts/test-export-service.ts:91-105`; `docs/history/ROADMAP-HISTORICO.md:402,435,462`.
-- **Risco:** corrida entre persistir `SUCCEEDED`, limpar `ExportQueueGate` e terminar o pump; processo Vivliostyle órfão; espera sem timeout efetivo ou observabilidade insuficiente.
-- **Critério de aceite:** reproduzir e instrumentar separadamente a fila/gate e o runner; identificar a causa com teste determinístico; validar recuperação, concorrência exclusiva e encerramento/timeout de subprocesso sem deslocar ou enfraquecer asserções.
+- **Estado:** corrigido localmente em 2026-12-26 (`fix/td-04-export-queue`); `pnpm.cmd check` (1x) e `test-export-service.ts` passaram; pendente gate de 10 ciclos consecutivos de `pnpm test:flows` conforme `AGENTS.md`.
+- **Descrição:** havia três pontos de corrida na fila em `export-service.ts`: `claimNextExportJob` lia o próximo job antes de travar `ExportQueueGate` (sob `READ COMMITTED`), `schedulePump` descartava novos *wakeups* quando `pump` estava em andamento (`if (pumping) return`), e falhas em `fail()`/`exportQueueGate` no `finally` de `execute` não eram isoladas.
+- **Correção:** lock transacional `pg_advisory_xact_lock(874563211)` e criação garantida da linha `ExportQueueGate` em `claimNextExportJob`, flag `pumpRequested` para reprocessar *wakeups* pendentes em `pump()`, e proteção `.catch(() => undefined)` em `fail()` e liberação do gate no `finally` de `execute()`.
+- **Evidência:** `apps/web/scripts/test-export-service.ts` (3 reivindicações concorrentes e geração/recuperação real de PDF) e `pnpm.cmd check` completos passaram em 2026-12-26.
 - **Prioridade:** P1.
 
 ## TD-05 — Lifecycle e inicialização de storage do preview

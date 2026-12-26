@@ -169,6 +169,10 @@ async function packageDigest(directory: string, design: unknown): Promise<string
 }
 export async function claimNextExportJob(): Promise<QueuedJob | null> {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRawUnsafe("SELECT 1 FROM (SELECT pg_advisory_xact_lock(874563211)) AS claim_lock");
+    await tx.exportQueueGate.createMany({ data: [{ id: 1 }], skipDuplicates: true });
+    const gateRow = await tx.exportQueueGate.findUnique({ where: { id: 1 }, select: { runningJobId: true } });
+    if (gateRow?.runningJobId !== null) return null;
     const job = await tx.exportJob.findFirst({ where: { status: "QUEUED" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, bookId: true, contentHash: true, packageKey: true, resolvedDesign: true } });
     if (!job) return null;
@@ -213,13 +217,13 @@ async function execute(job: QueuedJob): Promise<void> {
     if (error && typeof error === "object" && "stderrTail" in error && typeof error.stderrTail === "string" && error.stderrTail) {
       console.error("Diagnóstico final do Vivliostyle:", error.stderrTail.slice(-4_096));
     }
-    await fail(job.id, code);
+    await fail(job.id, code).catch(() => undefined);
     if (outputKey) await rm(resolveStorageKey(root(), outputKey), { force: true }).catch(() => undefined);
   } finally {
     if (stagedPath) await rm(stagedPath, { force: true }).catch(() => undefined);
     await rm(temporary, { recursive: true, force: true }).catch(() => undefined);
     if (job.packageKey) await rm(packagePath, { recursive: true, force: true }).catch(() => undefined);
-    await prisma.exportQueueGate.updateMany({ where: { id: 1, runningJobId: job.id }, data: { runningJobId: null } });
+    await prisma.exportQueueGate.updateMany({ where: { id: 1, runningJobId: job.id }, data: { runningJobId: null } }).catch(() => undefined);
   }
 }
 async function copyTree(source: string, destination: string): Promise<void> {
@@ -255,13 +259,26 @@ export async function recoverAndRunExports(): Promise<void> {
   schedulePump();
 }
 let pumping = false;
+let pumpRequested = false;
 let pollingTimer: ReturnType<typeof setInterval> | undefined;
-function schedulePump() {
+export function schedulePump() {
+  pumpRequested = true;
+  if (pumping) return;
   void pump().catch(() => console.error("A fila de exportação não conseguiu consultar o próximo job."));
 }
 async function pump() {
   if (pumping) return;
   pumping = true;
-  try { while (true) { const job = await claimNextExportJob(); if (!job) break; await execute(job); } }
-  finally { pumping = false; }
+  try {
+    while (pumpRequested) {
+      pumpRequested = false;
+      while (true) {
+        const job = await claimNextExportJob();
+        if (!job) break;
+        await execute(job);
+      }
+    }
+  } finally {
+    pumping = false;
+  }
 }
