@@ -295,6 +295,8 @@ try {
       [`heading-${level}-size-pt`, "9–36", "8", "37"], [`heading-${level}-tracking-em`, "-0.1–0.2", "-0.2", "0.3"],
       [`heading-${level}-space-before-em`, "0–4", "-1", "5"], [`heading-${level}-space-after-em`, "0–4", "-1", "5"],
     ])),
+    ["design-margin-top", "8–40", "7", "41"], ["design-margin-right", "8–40", "7", "41"],
+    ["design-margin-bottom", "8–40", "7", "41"], ["design-margin-left", "8–40", "7", "41"],
   ] as const;
   for (const [testId, range, below, above] of numericInputs) {
     const field = designPage.getByTestId(testId);
@@ -308,7 +310,7 @@ try {
       assert.equal(await designPage.locator('[data-testid="publication-preview"] iframe').getAttribute("srcdoc"), before, `${testId} mantém preview no último valor válido`);
     }
     if (!testId.endsWith("widows") && !testId.endsWith("orphans") && !testId.endsWith("size-pt") && !testId.endsWith("footnote-size")) {
-      await field.fill(testId.endsWith("tracking-em") ? "0.15" : testId.endsWith("tracking") ? "0.5" : "1.5");
+      await field.fill(testId.startsWith("design-margin-") ? "18.5" : testId.endsWith("tracking-em") ? "0.15" : testId.endsWith("tracking") ? "0.5" : "1.5");
       assert.equal(await designPage.getByRole("alert").filter({ hasText: range }).count(), 0, `${testId} aceita decimal com ponto dentro da faixa`);
     }
     await field.fill(validValue);
@@ -465,6 +467,10 @@ try {
     await designPage.getByTestId(`heading-${level}-space-after-em`).fill(values.after);
     await designPage.getByTestId(`heading-${level}-color`).fill(values.color);
   }
+  await designPage.getByTestId("design-margin-top").fill("28");
+  await designPage.getByTestId("design-margin-right").fill("24");
+  await designPage.getByTestId("design-margin-bottom").fill("26");
+  await designPage.getByTestId("design-margin-left").fill("30");
   assert.deepEqual(hydrationErrors, [], `a renderização inicial não deve gerar erros de hidratação: ${hydrationErrors.join(" | ")}`);
   await mkdir(screenshotDirectory, { recursive: true });
   await mkdir(designEvidenceDirectory, { recursive: true });
@@ -474,7 +480,8 @@ try {
   await designPage.getByLabel("Template editorial").selectOption("classic-horror");
   await designPage.locator(".publication-controls .primary-button").click();
   await designPage.getByRole("status").waitFor();
-  const persistedTextDesign = await jsonRequest<{ overrides: { typography: Record<string, unknown>; headings: Record<string, Record<string, unknown>>; elements: Record<string, Record<string, unknown>> } }>(`/api/books/${createdBookId}/design`);
+  const persistedTextDesign = await jsonRequest<{ overrides: { typography: Record<string, unknown>; headings: Record<string, Record<string, unknown>>; elements: Record<string, Record<string, unknown>>; marginsMm: Record<string, unknown> } }>(`/api/books/${createdBookId}/design`);
+  assert.deepEqual(persistedTextDesign.data.overrides.marginsMm, { top: 28, right: 24, bottom: 26, left: 30 }, "salvar deve persistir overrides de margens");
   assert.deepEqual(persistedTextDesign.data.overrides.typography, {
     family: "Lora", sizePt: 13, lineHeight: 1.8, alignment: "justify", indentEm: 0.5,
     paragraphSpacingEm: 0.25, widows: 3, orphans: 1, color: "#123456",
@@ -576,7 +583,7 @@ try {
       quote: { indentEm: 1.25, color: "#123456", alignment: "right" },
       dialogue: { indentEm: 0.75, color: "#654321", alignment: "center" },
       sceneBreak: { symbol: "asterisk" },
-    } },
+    }, marginsMm: { top: 28, right: 24, bottom: 26, left: 30 } },
   }, "abrir a aba Preview não pode salvar automaticamente alterações de design");
   passed("aba Prévia integra o Viewer ao projeto e mantém apenas conteúdo e design salvos");
 

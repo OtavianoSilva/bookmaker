@@ -56,10 +56,18 @@ const BookElementOverridesSchema = z.object({
   quote: z.object({ indentEm: z.number().finite().min(0).max(4).nullable().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), alignment: z.enum(["inherit", "left", "center", "right", "justify"]).nullable().optional() }).strict().optional(),
   dialogue: z.object({ indentEm: z.number().finite().min(0).max(3).nullable().optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), alignment: z.enum(["inherit", "left", "center", "right", "justify"]).nullable().optional() }).strict().optional(),
 }).strict();
+const MarginMmOverrideSchema = z.number().finite().min(8).max(40).nullable().optional();
+const BookMarginsOverridesSchema = z.object({
+  top: MarginMmOverrideSchema,
+  right: MarginMmOverrideSchema,
+  bottom: MarginMmOverrideSchema,
+  left: MarginMmOverrideSchema,
+}).strict();
 export const BookDesignOverridesSchema = z.object({
   typography: BookTextTypographyOverridesSchema.optional(),
   headings: BookHeadingOverridesSchema.optional(),
   elements: BookElementOverridesSchema.optional(),
+  marginsMm: BookMarginsOverridesSchema.optional(),
 }).strict();
 export type BookDesignOverrides = z.infer<typeof BookDesignOverridesSchema>;
 
@@ -224,6 +232,11 @@ export function resolveDesign(templateInput: TemplateDesign, bookAdjustmentsInpu
   if (!Object.hasOwn(BUNDLED_FONTS, typography.family.split(",", 1)[0]?.trim() ?? "")) throw new Error("A família tipográfica não tem fontes empacotadas para publicação.");
 
   const bookTypographyOverrides = book.typography;
+  const bookMarginsOverrides = book.marginsMm;
+  const initialOverrides: BookDesignOverrides = {
+    ...(bookTypographyOverrides && Object.keys(bookTypographyOverrides).length > 0 ? { typography: bookTypographyOverrides } : {}),
+    ...(bookMarginsOverrides && Object.keys(bookMarginsOverrides).length > 0 ? { marginsMm: bookMarginsOverrides } : {}),
+  };
   return {
     schemaVersion: 3,
     templateId: manifest.id,
@@ -234,9 +247,7 @@ export function resolveDesign(templateInput: TemplateDesign, bookAdjustmentsInpu
     typography,
     manifest,
     themeCss: templateInput.themeCss,
-    ...(bookTypographyOverrides && Object.keys(bookTypographyOverrides).length > 0
-      ? { bookOverrides: { typography: bookTypographyOverrides } }
-      : {}),
+    ...(Object.keys(initialOverrides).length > 0 ? { bookOverrides: initialOverrides } : {}),
   };
 }
 
@@ -274,12 +285,21 @@ export function applyBookDesignOverrides(designInput: unknown, overridesInput: u
     const entries = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined));
     if (Object.keys(entries).length) Object.assign(normalizedElements, { [name]: entries });
   }
+  const marginOverrides = overrides.marginsMm ?? {};
+  const inheritedMargins = design.manifest.defaultMarginsMm[design.formatId];
+  const marginsMm = { ...inheritedMargins };
+  for (const side of ["top", "right", "bottom", "left"] as const) {
+    const value = marginOverrides[side];
+    if (value !== null && value !== undefined) marginsMm[side] = value;
+  }
+  const normalizedMargins = Object.fromEntries(Object.entries(marginOverrides).filter(([, value]) => value !== null && value !== undefined));
   const bookOverrides: BookDesignOverrides = {
     ...(Object.keys(normalized).length ? { typography: normalized } : {}),
     ...(Object.keys(normalizedHeadings).length ? { headings: normalizedHeadings } : {}),
     ...(Object.keys(normalizedElements).length ? { elements: normalizedElements } : {}),
+    ...(Object.keys(normalizedMargins).length ? { marginsMm: normalizedMargins } : {}),
   };
-  const result = { ...design, typography };
+  const result = { ...design, typography, marginsMm };
   if (Object.keys(bookOverrides).length) Object.assign(result, { bookOverrides });
   else delete (result as { bookOverrides?: BookDesignOverrides }).bookOverrides;
   return ResolvedDesignSchema.parse(result);
