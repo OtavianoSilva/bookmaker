@@ -120,17 +120,17 @@ async function testCatalog() {
   });
   const templateSwapOptions = preservedResolvedDesignOptions({
     schemaVersion: 3, resolvedDesign: staleV1,
-    overrides: { book: { marginsMm: { left: 19 }, typography: { sizePt: 12 } }, section: { "chapter-1": { marginsMm: { left: 18 } } } },
-  }, staleV1, { typography: { family: "Lora" } });
+    overrides: { book: { hyphenation: { enabled: true }, marginsMm: { left: 19 }, typography: { sizePt: 12 } }, section: { "chapter-1": { marginsMm: { left: 18 } } } },
+  }, staleV1, { typography: { family: "Lora" }, marginsMm: { left: 19 } });
   assert.deepEqual(templateSwapOptions.overrides, {
-    book: { marginsMm: { left: 19 }, typography: { family: "Lora" } },
+    book: { hyphenation: { enabled: true }, marginsMm: { left: 19 }, typography: { family: "Lora" } },
     section: { "chapter-1": { marginsMm: { left: 18 } } },
-  }, "atualizar tipografia do livro deve preservar outras camadas de override reservadas");
+  }, "atualizar design do livro deve preservar outras camadas de override reservadas");
   const resetBookTypography = preservedResolvedDesignOptions(templateSwapOptions, staleV1, {});
   assert.deepEqual(resetBookTypography.overrides, {
-    book: { marginsMm: { left: 19 } },
+    book: { hyphenation: { enabled: true } },
     section: { "chapter-1": { marginsMm: { left: 18 } } },
-  }, "restaurar tipografia não deve descartar outras escolhas salvas no livro ou seção");
+  }, "restaurar design do livro não deve descartar camadas reservadas no livro ou seção");
   assert.equal(catalog.length, 3);
   assert.deepEqual(catalog.map(({ manifest: item }) => item.id), BOOK_TEMPLATE_IDS);
   for (const { themeCss } of catalog) {

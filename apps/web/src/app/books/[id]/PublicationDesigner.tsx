@@ -112,6 +112,23 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
     });
   }
 
+  function setMarginOverride(side: "top" | "right" | "bottom" | "left", value: number) {
+    setOverrides((current) => ({ ...current, marginsMm: { ...(current.marginsMm ?? {}), [side]: value } }));
+    setMessage("");
+    setError("");
+  }
+
+  function restoreMarginOverride(side: "top" | "right" | "bottom" | "left") {
+    setOverrides((current) => {
+      const marginsMm = { ...(current.marginsMm ?? {}) };
+      delete marginsMm[side];
+      if (Object.keys(marginsMm).length) return { ...current, marginsMm };
+      const restored = { ...current };
+      delete restored.marginsMm;
+      return restored;
+    });
+  }
+
   async function saveDesign() {
     setSaving(true);
     setMessage("");
@@ -274,6 +291,19 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
               <DesignOptionRow id={`${element}-alignment`} label="Alinhamento" inherited="Herdado do template" overridden={values?.alignment !== undefined} onRestore={() => restoreElementOverride(element, "alignment")}><select aria-label={`Alinhamento de ${title.toLowerCase()}`} data-testid={`design-${element}-alignment`} value={values?.alignment ?? "inherit"} onChange={(event) => { if (event.currentTarget.value === "inherit") restoreElementOverride(element, "alignment"); else setElementOverride(element, "alignment", event.currentTarget.value); }}><option value="inherit">Herdar</option><option value="left">Esquerda</option><option value="center">Centralizado</option><option value="right">Direita</option><option value="justify">Justificado</option></select></DesignOptionRow>
             </fieldset>;
           })}
+        </fieldset>}
+        {inheritedDesign && resolvedDesign && <fieldset className="design-text-controls" data-testid="book-margins-controls">
+          <legend>Margens da página (mm)</legend>
+          {([
+            ["top", "Margem superior (mm)"],
+            ["right", "Margem direita (mm)"],
+            ["bottom", "Margem inferior (mm)"],
+            ["left", "Margem esquerda (mm)"],
+          ] as const).map(([side, label]) => (
+            <DesignOptionRow key={side} id={`margin-${side}`} label={label} inherited={`${inheritedDesign.marginsMm[side]} mm`} overridden={overrides.marginsMm?.[side] !== undefined} onRestore={() => restoreMarginOverride(side)}>
+              <NumericInput aria-label={label} data-testid={`design-margin-${side}`} value={resolvedDesign.marginsMm[side]} min={8} max={40} step={0.5} onValidChange={(value) => setMarginOverride(side, value)} />
+            </DesignOptionRow>
+          ))}
         </fieldset>}
         <button className="primary-button" type="button" disabled={saving || !preview.success} onClick={() => void saveDesign()}>{saving ? "Salvando…" : "Salvar diagramação"}</button>
         {message && <p className="form-message" role="status">{message}</p>}
