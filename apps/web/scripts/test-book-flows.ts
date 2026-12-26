@@ -787,6 +787,8 @@ try {
   const sceneCountBeforeInsert = await editorPage.locator(".tiptap-surface hr[data-scene-break]").count();
   await sceneButton.click();
   assert.equal(await editorPage.locator(".tiptap-surface hr[data-scene-break]").count(), sceneCountBeforeInsert + 1, "o botão insere o node sceneBreak existente no documento");
+  const sceneGlyph = await editorPage.locator(".tiptap-surface hr[data-scene-break]").last().evaluate((node) => getComputedStyle(node, "::after").content);
+  assert.equal(sceneGlyph, '"*"', "o node sceneBreak no editor deve exibir o glifo efetivo salvo para o livro");
   assert.equal(await editorPage.locator(".manuscript-nav-item").count(), 3);
   assert.equal(await editorPage.locator(".manuscript-nav-item.is-current").innerText().then((value) => value.includes(exportChapters[0]!.title)), true);
   await editorPage.locator(".manuscript-nav-item").first().click();
