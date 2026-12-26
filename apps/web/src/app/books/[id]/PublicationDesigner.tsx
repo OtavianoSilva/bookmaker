@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useTransition, type InputHTMLAttributes, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { BOOK_FORMATS, type BookDesignSelection } from "@bookmaker/book-schema";
 import { applyBookDesignOverrides, BUNDLED_FONT_FAMILIES, generatePublicationCss, resolveDesign, type BookDesignOverrides } from "@bookmaker/publication-engine";
@@ -24,8 +24,17 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
   const [formatId, setFormatId] = useState<string>(initialDesign.formatId);
   const [overrides, setOverrides] = useState<BookDesignOverrides>(initialOverrides);
   const [saving, setSaving] = useState(false);
+  const [isRefreshing, startRefreshTransition] = useTransition();
+  const [awaitingRefresh, setAwaitingRefresh] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (awaitingRefresh && !isRefreshing) {
+      setAwaitingRefresh(false);
+      setMessage("Configurações salvas.");
+    }
+  }, [awaitingRefresh, isRefreshing]);
 
   const template = templates.find(({ manifest }) => manifest.id === templateId);
   const format = BOOK_FORMATS.find((item) => item.id === formatId);
@@ -127,8 +136,10 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
         const responseError = result && typeof result === "object" && "error" in result && typeof result.error === "string" ? result.error : "Não foi possível salvar as configurações.";
         setError(responseError);
       } else {
-        setMessage("Configurações salvas.");
-        router.refresh();
+        setAwaitingRefresh(true);
+        startRefreshTransition(() => {
+          router.refresh();
+        });
       }
     } catch (cause: unknown) {
       setError(cause instanceof Error ? "Não foi possível conectar ao servidor. Tente salvar novamente." : "Não foi possível salvar as configurações.");
@@ -275,7 +286,7 @@ export function PublicationDesigner({ bookId, initialDesign, initialOverrides, d
             </fieldset>;
           })}
         </fieldset>}
-        <button className="primary-button" type="button" disabled={saving || !preview.success} onClick={() => void saveDesign()}>{saving ? "Salvando…" : "Salvar diagramação"}</button>
+        <button className="primary-button" type="button" disabled={saving || awaitingRefresh || isRefreshing || !preview.success} onClick={() => void saveDesign()}>{saving || awaitingRefresh || isRefreshing ? "Salvando…" : "Salvar diagramação"}</button>
         {message && <p className="form-message" role="status">{message}</p>}
         {error && <p className="form-message save-error" role="alert">{error}</p>}
       </div>
