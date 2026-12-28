@@ -1,5 +1,7 @@
 # Inventário de opções de diagramação
 
+> **Inventário de controles e evidências, atualizado para a referência `c3be955` (28/12/2026).** As letras/fases da tabela abaixo são classificação histórica de planejamento. Para a ordem atual, consulte [ROADMAP.md](../ROADMAP.md); para requisitos, [SPEC.md](../SPEC.md). A lista fechada de IDs de template ainda impede adicionar pacote sem mudar o schema/catálogo.
+
 Versões conferidas: Vivliostyle CLI `11.6.0` e Vivliostyle Viewer `2.47.0`. Este inventário registra o que existe no código e o suporte efetivamente observado; "não confirmado" não deve ser convertido em promessa.
 
 ## Convenções

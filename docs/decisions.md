@@ -167,6 +167,8 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 ### P11. Autorização e estado de identidade — pendente
 
+**Correção documental de 28/12/2026:** o registro anterior dizia que autenticação GitHub e preparação online estavam aprovadas como direção e parte do MVP. Como não foi localizada aprovação explícita da opção C, esses itens permanecem parte da proposta, não requisito vigente. Identidade, autorização, permissões mínimas, isolamento entre contas e critérios de segurança seguem pendentes de ADR; os testes de IDOR/traversal devem ser reavaliados se a proposta online for aprovada.
+
 **Proposta:** usar guard central de propriedade atual e, quando autenticação existir, integrá-la ao mesmo módulo; não criar identidade paralela. Responder 404 igual para livro inexistente/não autorizado. Testar IDOR, revogação, traversal, symlink, assets e logs/redaction.
 
 **Limite verificado no código:** `getCurrentUser()` seleciona conta por e-mail configurável/fallback local; `requireOwnedBook()` consulta livro com `ownerId`. Isso protege o escopo da conta local configurada, mas não autentica pessoa nem prova isolamento entre usuários distintos. Não declarar multiusuário até auth real e teste com identidades independentes.
@@ -195,7 +197,11 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 ## Decisões de planejamento — 14/12/2026
 
+> **Nota de autoridade atual (28/12/2026):** o fluxo Importar → Revisar → Escolher → Personalizar → Visualizar paginado → Exportar e a opção C (GitHub, modo local e publicação online) são propostas documentadas; não foi localizada aprovação explícita da opção C. Storage local, papel do PostgreSQL, integração GitHub, conflitos e demais decisões técnicas permanecem pendentes. A auditoria e reestruturação não aprovam propostas P1–P7. P15 abaixo é registro histórico; somente pontos substituídos por decisão explícita registrada podem deixar de orientar a sequência vigente. P4/P5 mantêm abaixo seus registros antigos, mas o status operacional de P1–P7 é pendente.
+
 ### P15. Repriorização e adiamento das etapas 8–10
+
+**Estado histórico:** parcialmente substituída em 28/12/2026 nos pontos de prioridade e condição de início descritos na atualização ao fim desta entrada. O texto original abaixo é preservado para contexto.
 
 **Decisão de planejamento:** seguir uma única fila, nesta ordem: Etapa 3.2; Etapa 6C; Etapa 7B, fazendo 7A apenas no que 7B exigir; bugs relatados pelo autor; TD-04. A lista de bugs do autor não foi fornecida e fica pendente.
 
@@ -206,6 +212,8 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 **Motivo:** corrigir primeiro o defeito relatado de notas, entregar a interface de Preview, então ampliar a diagramação; não antecipar contratos de publicação e importação sem demanda comprovada e decisões do autor.
 
 **Consequências:** a fila acima é a única ordem vigente; o roteiro anterior foi preservado em `docs/history/ROADMAP-HISTORICO.md`. As perguntas P1–P7 permanecem abertas. P14 define a hospedagem local do Viewer; P15 mantém a prioridade e os critérios da interface.
+
+**Correção documental de 28/12/2026:** a redação anterior deste registro dizia que o autor aprovou a opção C e que, por isso, P15 havia sido substituída. Não foi localizada evidência explícita dessa aprovação; opção C permanece proposta pendente. A substituição de P15 baseada nessa afirmação fica sem efeito. O histórico de prioridade e adiamento de P15 permanece preservado; o ROADMAP vigente organiza o trabalho atual sem aprovar a opção C ou P1–P7. Decisões técnicas de storage local, PostgreSQL, integração GitHub e conflitos continuam pendentes.
 
 ### P16. Notas de fim — decisão pendente
 
@@ -272,20 +280,83 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 ## Estado das decisões
 
+**Autoridade vigente:** as propostas P1–P7 estão pendentes. A tabela e entradas abaixo preservam aprovações antigas como histórico, mas as linhas P4/P5 não autorizam implementação nova sem confirmação explícita do autor. Separação semântica/apresentação, extensibilidade de templates confiáveis, local/GitHub e preparação online constam como propostas de produto; seu planejamento de implementação depende das aprovações aplicáveis e mantém as decisões internas detalhadas pendentes.
+
 | ID | Status | Bloqueia o quê | Recomendação |
 |---|---|---|---|
 | P1 | PENDENTE — resposta do autor não fornecida | Separação e versionamento perfil/template em 8A | Não implementar; responder à pergunta 1 em “Perguntas para aprovação”. |
 | P2 | PENDENTE — resposta do autor não fornecida | Registry de objetos e extensão semântica em 8B | Manter allowlists atuais; responder à pergunta 2. |
 | P3 | PENDENTE — resposta do autor não fornecida | Matriz verificável de compatibilidade perfil/template | Não declarar capacidades não testadas; deliberar junto com P1. |
-| P4 | APROVADA (P19, 2026-12-15) | Herança e overrides locais da diagramação | Entregar por Fases A–C/E conforme inventário; manter precedência e herança. |
-| P5 | APROVADA COM CONDIÇÃO (P19, 2026-12-15) | Page Masters e semântica de fólio | Implementar somente após spike aprovado da Fase D. |
+| P4 | PENDENTE — registro histórico de aprovação P19 em conflito com orientação atual P1–P7 pendentes | Herança e overrides em escopos além do implementado | Manter overrides já implementados; não ampliar escopo por inferência; pedir confirmação para manter P4 aprovada. |
+| P5 | PENDENTE — registro histórico de aprovação condicional P19 em conflito com orientação atual P1–P7 pendentes | Page Masters e semântica de fólio | Preservar condição/spike histórica; não implementar até confirmar autorização e critério do spike. |
 | P6 | PENDENTE — resposta do autor não fornecida | Templates imutáveis/versionados e cópias do usuário | Não criar contrato de pacote; responder à pergunta 4. |
 | P7 | PENDENTE — resposta do autor não fornecida | Migração dos tipos editoriais para registry/perfil | Preservar leitura tolerante e não alterar escrita; responder à pergunta 5. |
-| P11 | PENDENTE | Autenticação, isolamento multiusuário e uso público | Manter uso local; exigir decisão e testes com identidades independentes antes de qualquer uso público. |
+| P11 | PENDENTE — autenticação e uso online fazem parte da proposta C, ainda sem aprovação explícita | Autenticação, autorização, isolamento multiusuário e eventual uso público | Se a opção C for aprovada, fechar modelo, permissões e testes de isolamento antes da implementação. |
 | P12 | PENDENTE | Aceite geral de fidelidade Viewer/PDF e condições de distribuição | O CI já executa `test:fidelity` em `classic-novel/A4` e `classic-horror/A5`; métricas visuais são diagnósticas, não gate. Recomenda-se bloquear dimensões físicas (tolerância proposta de 0,5 mm), páginas, conteúdo/ordem, recursos esperados e ausência de tráfego externo em cada par executado; manter diffs visuais informativos até estabilidade multiplataforma. Adicionar progressivamente os dez pares restantes; eles não bloqueiam a interface 6C, mas a matriz completa é necessária para alegar fidelidade geral. A política aguarda aprovação. |
 | P13 | PENDENTE | Suporte a conteúdo matemático | Não incluir matemática até avaliar renderer local, dependências, licenças e testes sem rede. |
 
-**Estado das propostas P1–P7:** P4 está aprovada conforme P19. As propostas P1–P3 e P6–P7 continuam pendentes, sem resposta nesta rodada. D-a/D-b tratam somente dos controles de títulos da B2.1 e não aprovam perguntas pendentes de elementos editoriais.
+**Estado vigente das propostas P1–P7:** todas permanecem pendentes conforme a instrução explícita de 28/12/2026. Os registros P4/P5/P19 acima foram preservados como histórico, mas o status operacional atual é pendente até esclarecimento explícito. D-a/D-b tratam somente de controles da B2.1 e não aprovam propostas pendentes.
+
+## ADRs de armazenamento e operação online
+
+Os ADRs abaixo registram contexto e opções para orientar tarefas. “Proposta” não significa decisão aprovada. Uma alternativa só muda para **Decisão aprovada** após resposta/autoridade explícita registrada. Referências técnicas do modo storage estão em [docs/architecture/storage.md](architecture/storage.md).
+
+### ADR-STORAGE-01 — Significado de armazenamento local online
+
+- **Contexto:** a proposta de opção C contempla storage local para visitante não autenticado; a opção não foi aprovada. O app atual é local, com Postgres/FS, e isso não define a experiência quando servido pela internet.
+- **Alternativas:** IndexedDB/browser; arquivo de projeto controlado pelo usuário; servidor associado a visitante; modelo híbrido browser + processamento/artefato temporário server-side.
+- **Decisão:** **PENDENTE do autor.** Nenhuma alternativa está escolhida.
+- **Consequências:** definir quota, continuidade entre dispositivos, backup/recuperação, privacidade, acesso do exportador e retenção antes da implementação de visitante online.
+
+### ADR-STORAGE-02 — Papel do PostgreSQL para livros GitHub
+
+- **Contexto:** Prisma/PostgreSQL é storage atual de livro/versões/jobs; a proposta de opção C considera GitHub como storage de livros autenticados, mas essa direção ainda não foi aprovada.
+- **Alternativas:** cópia de trabalho; cache/índice; metadados e jobs sem manuscrito durável; nenhum conteúdo de livro persistido; combinação explicitamente limitada.
+- **Decisão:** **PENDENTE do autor**, coordenada a ADR-STORAGE-01 e ao contrato.
+- **Consequências:** definir consistência/retention, backup, isolamento, comportamento de falha, dados copiados e limites antes de schema/migrations.
+
+### ADR-GITHUB-01 — GitHub App ou OAuth App
+
+- **Contexto:** login GitHub e armazenamento em GitHub fazem parte da proposta de opção C, ainda sem aprovação explícita, e não há integração atual. Se aprovada, será preciso distinguir login de token e autorização de repositório.
+- **Alternativas:** OAuth App; GitHub App com user access token; GitHub App com permissões/installations restritas e eventual token de instalação; combinações cuja necessidade seja demonstrada.
+- **Decisão:** **PROPOSTA: avaliar GitHub App primeiro; PENDENTE de aprovação e prova das operações necessárias.** Documentação oficial consultada em 28/12/2026 diz que GitHub Apps em geral são preferidas por permissões granulares, controle de repositórios e tokens de instalação de curta duração. OAuth Apps podem ter acesso/scope mais amplo; GitHub App também pode atuar em nome de usuário. Isso não determina se App atende criação/seleção de repo e UX exigidas.
+- **Consequências:** antes de codificar, fixar callback, token lifecycle, segredo, mínimo permission set por conteúdo, quotas, app installation/user flow, rate limit e revogação. Revalidar fontes antes da implementação.
+- **Fontes oficiais:** [diferenças GitHub App/OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps), [autenticação com GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app), [permissões de GitHub App](https://docs.github.com/en/apps/creating-github-apps/setting-up-a-github-app/choosing-permissions-for-a-github-app).
+
+### ADR-STORAGE-03 — Promoção local, logout e revogação
+
+- **Contexto:** livro pode começar sem login e, depois, usuário autenticar. Logout/revogação não pode apagar nem deixar falsa impressão sobre a única cópia.
+- **Alternativas:** migração explícita com origem preservada; cópia local contínua; repo selecionado/criado; logout remove credencial e mantém bundle local ou exportação escolhida.
+- **Decisão:** **PENDENTE.**
+- **Consequências:** operação de migração precisa ser idempotente, validada por hash/schema, confirmada pelo usuário e recuperável após falha parcial; definir o que fica no cliente/servidor e como sessão/token são invalidados.
+
+### ADR-STORAGE-04 — Versões, sincronização, conflito e integridade
+
+- **Contexto:** Git commits podem servir como histórico remoto, mas não tornam documentos/múltiplos arquivos uma transação. ETag/SHA e versão local precisam proteger writes concorrentes.
+- **Alternativas:** compare-and-swap com versão remota e conflito manual; outbox/retry idempotente; merge semântico futuro depois do contrato de objetos; manter ambas as versões para resolução.
+- **Decisão:** **PENDENTE.**
+- **Consequências:** nenhuma escrita remota pode sobrescrever versão divergente; hash de conteúdo/assets, manifest e conversor devem ser verificáveis; “offline salvo” não significa “remoto salvo”.
+
+### ADR-ONLINE-01 — Exportação/preview de visitante anônimo
+
+- **Contexto:** a proposta de opção C considera publicação online, ainda pendente de aprovação; Preview atual guarda sessão em memória e pacotes em filesystem. PDF usa processo externo em app process.
+- **Alternativas:** enviar documento validado para renderer isolado; storage temporário em serviço/volume com TTL; exportação no browser se spike provar fidelidade/capacidade; arquitetura híbrida.
+- **Decisão:** **PENDENTE.**
+- **Consequências:** estabelecer quotas, isolamento, timeout, retenção, expiração, limpeza em sucesso/falha/crash, auditoria sem manuscrito e entrega segura do PDF antes de público.
+
+### ADR-ONLINE-02 — Preview e fila em múltiplas instâncias
+
+- **Contexto:** sessions são Map por processo; package/PDF são filesystem local; queue usa Postgres gate mas pump e timer são por processo. Startup recovery atual pode marcar RUNNING global como falho.
+- **Alternativas:** serviço worker durável com DB/lease e artifact store compartilhado; storage/session compartilhados; aplicação single-instance com limite operacional explícito (não suficiente para disponibilidade horizontal). Avaliar separar API e worker.
+- **Decisão:** **PROPOSTA: não expor horizontalmente com arquitetura atual; comparar worker/lease e session store/artifact store compartilhados. PENDENTE de design review.**
+- **Consequências:** demonstrar crash recovery e sessões criadas numa instância lidas/revogadas em outra; não permitir que startup de um nó invalide trabalho vivo de outro.
+
+### ADR-LICENSE-01 — Licença própria e inventário de dependências
+
+- **Contexto:** auditoria não encontrou arquivo `LICENSE`; Vivliostyle CLI e Viewer upstream declaram AGPL-3.0, e fontes empacotadas têm OFL. Isso não determina sozinho a licença do Bookmaker.
+- **Alternativas:** licenças open-source compatíveis avaliadas pelo autor e consultoria competente quando necessário; inventário/notices por distribuição; rever dependências se a combinação não atender os requisitos.
+- **Decisão:** **PENDENTE do autor.** Não emitir parecer jurídico nem publicar sem decisão/documentação da licença própria e inventário atualizado.
+- **Consequências:** identificar runtime/build, Chromium/browser e transitive notices versionados; revisar distribuição/serviço e conteúdo correspondente segundo fontes oficiais.
 # D-numeric-draft — rascunho de campos numéricos da diagramação
 
 **Estado:** decisão local de implementação, 2026-12-18. Campos numéricos mantêm o texto digitado como rascunho e só atualizam o design/Preview quando o valor é finito e está na faixa do schema. Vazio e texto inválido mostram erro inline e mantêm no Preview o último valor válido; restaurar o padrão continua sendo a ação explícita para voltar à herança. Vírgula decimal é inválida; ponto decimal segue o contrato numérico atual. Esta decisão não altera faixas, schema ou decisões pendentes de B2.2/B3.

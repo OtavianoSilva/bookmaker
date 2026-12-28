@@ -1,191 +1,198 @@
 # Bookmaker — visão e requisitos do produto
 
-Este documento descreve a visão aprovada e as diretrizes para a evolução do Bookmaker, uma plataforma local de autoria e publicação. O produto atende diferentes domínios editoriais. A implementação deve continuar incremental, com critérios verificáveis e sem transformar candidatos de longo prazo em escopo automático do próximo sprint.
+Este é o documento principal dos requisitos e propostas do produto. A referência de código `c3be955` está resumida no README e no ROADMAP. Nenhuma aprovação da opção C de MVP foi identificada; essa proposta e suas decisões técnicas permanecem pendentes em [docs/decisions.md](docs/decisions.md).
 
-## 1. Estado dos requisitos
+## 1. Visão, usuários e estados
 
-- **Existente**: comportamento confirmado no código atual; não implica que toda a visão correspondente esteja completa.
-- **Aprovado para implementação futura**: direção deste produto a ser entregue nas etapas do ROADMAP.
-- **Em avaliação**: hipótese que requer spike, decisão do autor ou revisão antes de virar compromisso de implementação.
+O Bookmaker é um diagramador de livros para pessoas sem conhecimento de editoração eletrônica. O sistema conduz o usuário por:
 
-Este documento substitui requisitos antigos incompatíveis, em especial a suposição de que toda publicação é um livro de ficção e a ideia de carregar toda configuração de publicação na página do projeto.
+**Importar → Revisar → Escolher template → Personalizar → Visualizar paginado → Exportar.**
 
-## 2. Visão e princípios
+O objetivo é entregar PDF inicialmente, mantendo extensão para outros contextos editoriais. A interface oferece escolhas simples por padrão, controles avançados progressivos, contexto, histórico/restauração e alertas acionáveis.
 
-O autor deve poder criar um documento estruturado, escrever em um editor adequado ao seu domínio, escolher como publicá-lo, conferir o resultado paginado e exportar arquivos portáveis. O formato físico é independente da natureza do documento e do estilo visual.
+Estados neste documento:
 
-Princípios aprovados:
+- **Existente:** encontrado no código; não afirma teste executado nesta sessão.
+- **Aprovado:** decisão/direção explícita do autor.
+- **Planejado:** entrega necessária que ainda não existe.
+- **Proposta:** recomendação técnica aguardando decisão.
+- **Pendente:** depende de resposta, ADR ou evidência antes de implementação.
+- **Futuro:** candidato fora do MVP, não compromisso de implementação.
 
-1. O significado e os dados do documento sobrevivem à troca de template.
-2. Perfil de publicação e template são conceitos independentes.
-3. O editor prioriza escrita; organização, diagramação, conferência e publicação têm espaços reconhecíveis.
-4. Dados externos são validados por schemas versionados e allowlists. Manifestos e perfis não executam JavaScript arbitrário.
-5. O núcleo segue local-first, sem serviço pago obrigatório. Exportações usam entrada congelada e ferramentas de publicação com versão controlada.
-6. Legados permanecem legíveis e recuperáveis durante migrações graduais.
+### Proposta de MVP — opção C (pendente de aprovação)
 
-## 3. Perfil de publicação e template
+Uma opção em avaliação é a **opção C**: núcleo do diagramador, armazenamento GitHub para pessoas autenticadas e publicação online com modo local para visitantes. O fluxo proposto é Importar → Revisar → Escolher template → Personalizar → Visualizar paginado → Exportar. Não foi identificada aprovação explícita do autor para a opção C; ela não é uma decisão vigente nem autoriza implementação.
 
-### 3.1 Perfil de publicação — aprovado para implementação futura
+Mesmo se a opção C for aprovada, formatos exatos de importação, significado técnico do armazenamento local online, papel de PostgreSQL, integração GitHub (App/OAuth), resolução de conflitos e provedor de hospedagem exigem decisões próprias. P1–P7 seguem pendentes; criação/edição/compartilhamento de templates por usuários também não está aprovada. Deployment/hosting permanece condicionado à decisão de produto e aos gates do roadmap.
 
-Um `Publication Profile` define a natureza e o contrato semântico do documento: estrutura, objetos e tipos de seção permitidos, hierarquia, campos obrigatórios/opcionais, regras de ordenação, validações, extensões de editor habilitadas e ferramentas contextuais. Um perfil não define tipografia nem CSS.
+## 2. Requisitos funcionais
 
-Perfis iniciais, por prioridade e viabilidade:
+### 2.1 Fluxo principal
 
-| Prioridade | Perfil | Avaliação |
+| ID | Requisito | Estado atual / aceite de produto |
 |---|---|---|
-| Primeiro | Romance e ficção | Viável no início: migra a estrutura atual com baixo custo e fornece regressão direta para legado. |
-| Segundo | Relatório técnico | Escopo mínimo viável de seções, avisos, procedimentos, código e tabelas; reutiliza blocos seguros sem prometer suíte normativa. |
-| Terceiro | Manual técnico | Viável após procedimentos, avisos, listas/checklists, código e referências cruzadas básicas. |
-| Quarto | Artigo científico | Viável em fatias; metadados, resumo/abstract, palavras-chave, autores/afiliações, bibliografia estruturada, figuras/tabelas e estilo de citação são pré-requisitos. |
-| Quinto | Livro acadêmico ou didático | Depende de artigos, referências, figuras/tabelas e objetos pedagógicos; dividir em núcleo didático e extensões. |
-| Sexto | Dissertação e tese | Alto custo de regras institucionais variáveis, folhas obrigatórias, hierarquias, citações e conformidade; começar por um perfil configurável, sem prometer conformidade universal. |
+| `BOOK-001` | Criar/abrir um projeto e apresentar seus dados bibliográficos e estrutura. | Biblioteca e editor existem; caminho principal de revisão do import ainda será entregue. |
+| `IMPORT-001` | Importar um documento para um projeto sem alterar a origem; apresentar resultado e problemas antes de persistir. | Planejado; formatos/limites entram em decisão própria. |
+| `IMPORT-002` | Identificar títulos, hierarquia, parágrafos e elementos reconhecidos com conversão versionada e relatório de conteúdo não reconhecido. | Planejado; destino semântico precisa de contrato antes do parser. |
+| `REVIEW-001` | Permitir corrigir/reordenar estrutura, editar metadados e revisar conversões antes de confirmar. | Estrutura/editor existem; fluxo de revisão de import não existe. |
+| `TMPL-001` | Mostrar galeria visual de templates compatíveis com o perfil e formato do livro. | Existem três templates em lista e seletor; galeria/capacidades declaradas não existem. |
+| `TMPL-002` | Declarar, validar e versionar identidade, versão, formatos, objetos/capacidades, opções e recursos de cada pacote de template. | Manifestos existem, mas a lista de IDs é fechada e o contrato é incompleto. |
+| `TMPL-003` | Acrescentar template confiável compatível sem alterar o motor central de publicação. | Planejado e bloqueado pela allowlist de `packages/book-schema/src/templates.ts`. |
+| `TMPL-004` | Manter template fornecido/instalado separado de template criado, editado, exportado ou compartilhado por usuário. | Template de usuário segue pendente conforme P1–P7/P15. |
+| `DESIGN-001` | Oferecer ajustes básicos com indicação de valor herdado/personalizado e restauração por opção. | Existem overrides do livro para tipografia, títulos, elementos e margens; UX e capacidade contextual são parciais. |
+| `DESIGN-002` | Apresentar opções avançadas progressivamente, sem expor CSS/HTML/JS arbitrário. | Planejado; valores devem permanecer schema/allowlist. |
+| `DESIGN-003` | Visualizar rapidamente mudanças e mostrar o design paginado que será publicado. | Preview de página e Viewer integrado existem; Preview paginado usa dados persistidos e não é idêntico à exportação não paginada. |
+| `DESIGN-004` | Manter histórico de alterações/versões e permitir restaurar com confirmação. | Snapshots do manuscrito existem; histórico de design completo não existe. |
+| `PUBLISH-001` | Validar e apresentar problemas de publicação antes de exportar, indicando o local e ação possível. | Validação atual existe em partes; preflight editorial integrado não existe. |
+| `PUBLISH-002` | Exportar PDF pela mesma entrada/composição usada para o Viewer. | PDF Vivliostyle e Preview reutilizam pacote/engine; fila e runtime atuais têm limitações multi-instância. |
+| `PUBLISH-003` | Mostrar estado e progresso da exportação, permitir recuperar resultado autorizado e explicar falhas sem expor manuscrito/paths. | ExportJob e UI existem; observabilidade e worker de produção são futuros. |
+| `STORAGE-001` | Pessoas sem login usam armazenamento local definido por ADR; aplicação/serviços usam contrato comum de livros. | Proposto na opção C, ainda pendente de aprovação; mecanismos não existem como storage de produto. |
+| `GITHUB-001` | Pessoas autenticadas pelo GitHub têm seus livros armazenados no GitHub, com acesso autorizado ao escopo escolhido. | Proposto na opção C, ainda pendente de aprovação; login e storage GitHub não implementados. |
+| `GITHUB-002` | Distinguir identificação de usuário de operações de persistência/sincronização. | Proposta técnica associada à opção C; não há OAuth/GitHub App ou sincronizador atual. |
+| `GITHUB-003` | Expor estado remoto, versão, falha e conflito sem declarar gravação concluída antes da confirmação autoritativa. | Planejado; sem contrato de revisão/conflito atual. |
+| `STORAGE-002` | Criar/listar/ler/atualizar/excluir livros, tratar assets, versões, restauração e estado de sync por contrato comum. | Contrato a aprovar; não implementado. |
+| `STORAGE-003` | Migrar um livro iniciado localmente para GitHub de forma validada, recuperável e confirmada pelo usuário. | ADR/fluxo pendente. |
+| `STORAGE-004` | Definir efeito de logout, revogação, falha de rede, quota e conflito sem perda silenciosa de única cópia. | ADR pendente. |
 
-Essa ordem é uma recomendação de produto, não uma declaração de implementação. Cada perfil precisa de escopo mínimo, exemplos e critérios próprios antes de iniciar.
+### 2.2 Conteúdo e semântica
 
-### 3.2 Template — aprovado para implementação futura
+`DOC-001` O documento contém conteúdo semântico e metadados bibliográficos; a aparência não é a fonte do significado. Exemplos: título, subtítulo, autor, parte, capítulo, seção, sumário, glossário, referências, imagem, tabela, citação, nota e folha de rosto.
 
-Um template define apresentação: tipografia, composição, margens, paginação, cabeçalhos/rodapés, folios, títulos, tabelas/figuras e páginas especiais. Deve declarar explicitamente os perfis compatíveis e os componentes semânticos que consegue apresentar, incluindo capacidades e versão de contrato. A declaração precisa ser comparada a requisitos verificáveis do perfil, não ao nome ou categoria comercial do template.
+`DOC-002` IDs e versões de objetos reconhecidos devem ser estáveis e a conversão de legado/import precisa preservar conteúdo, IDs e ordem ou relatar precisamente o que não pôde ser preservado. Tipos/nós desconhecidos não são descartados silenciosamente.
 
-O livro armazena separadamente `profileId`/versão e a identidade/versão do template, formato físico global e ajustes do autor. O design resolvido pode ser congelado como snapshot para exportação; não substitui a identidade do perfil nem os dados semânticos. Uma combinação recomendada de início pode selecionar perfil e template juntos, mantendo IDs independentes.
+`DOC-003` Páginas, quebras físicas, fólio visível e posição final são resultados de composição. Não são blocos normais do manuscrito. O modelo distingue semântica de conteúdo, convenção editorial, aparência e resultado paginado.
 
-Matriz inicial proposta (a preencher com capacidades do catálogo; compatibilidade não é inferida pelo nome):
+`PROFILE-001` Proposta de separar perfil de publicação e template: perfil estabelece regras editoriais/semânticas; template estabelece apresentação/capacidades. P1/P3 permanecem pendentes; identidade, schema, versionamento e execução não são implementação autorizada por este SPEC.
 
-| Perfil | Template romance | Template acadêmico | Template técnico |
-|---|---|---|---|
-| Romance/ficção | Compatível se renderizar capítulos/partes, abertura, epígrafe, separador, dedicatória e páginas especiais requeridas. | Não presumir. | Não presumir. |
-| Artigo científico | Não presumir. | Compatível se cobrir autores/afiliações, resumo bilíngue conforme configuração, palavras-chave, citações/referências, figuras/tabelas e hierarquia exigida. | Compatível somente se cumprir o mesmo contrato científico declarado. |
-| Dissertação/tese | Não presumir. | Candidato; precisa cobrir front matter institucional, hierarquia, referências, apêndices e regras selecionadas. | Não presumir. |
-| Livro acadêmico/didático | Não presumir. | Candidato; precisa cobrir capítulos, objetivos/caixas pedagógicas, imagens, tabelas, referências e índice quando habilitado. | Candidato com verificação dos objetos didáticos requeridos. |
-| Relatório técnico | Não presumir. | Candidato se cobrir metadados, resumo, resultados, tabelas/figuras e referências exigidos. | Compatível se renderizar avisos, procedimentos, tabelas e código. |
-| Manual técnico | Não presumir. | Não presumir. | Compatível se renderizar procedimentos numerados, advertências, comandos, código, diagramas e checklists. |
+`REGISTRY-001` O sistema precisa reconhecer objetos semânticos independentemente da apresentação. Um registry extensível é direção a avaliar conforme P2/P7; enquanto pendente, allowlists atuais continuam sendo a autoridade do código. Não introduzir código fornecido por usuário no processo de publicação.
 
-Estados de matriz: compatível verificado, incompatível e não verificado. Uma combinação não verificada não pode ser apresentada como recomendada; preflight também verifica capacidades efetivamente disponíveis.
+### 2.3 Importação e formatos
 
-Fluxo conceitual de publicação:
+`IMPORT-003` Parser não grava diretamente. Deve produzir documento candidato, diagnóstico por localização e conversão explícita que o usuário pode revisar.
+
+`IMPORT-004` DOCX, TXT e Markdown são candidatos ao primeiro recorte; escolher e justificar formato(s) do MVP com corpus representativo antes da implementação. DOCX requer mapear estilos e hierarquia; TXT tem estrutura ambígua; Markdown preserva marcações estruturais compatíveis, mas não todo o layout de editor externo.
+
+`IMPORT-005` ODT depende de avaliação de bibliotecas, conteúdo e assets; é uma extensão separada. PDF pode permitir extração de texto/ordem, mas não promete recuperar estrutura ou reproduzir perfeitamente a diagramação original. OCR e fidelidade visual integral não fazem parte da promessa do MVP.
+
+`IMPORT-006` Fixtures devem representar documentos curtos/longos, hierarquia irregular, imagens, tabelas, notas e conteúdo não reconhecido conforme formatos escolhidos. Testes medem integridade, conversão, alertas e round-trip; arquivos de teste não usam conteúdo real privado.
+
+### 2.4 Templates e personalização
+
+`TMPL-005` Pacotes são declarativos, identificados e validados; manifestos não executam JS/HTML/CSS arbitrário. Uma versão deve declarar schema, compatibilidade, objetos, capacidades, Page Masters quando existentes, opções permitidas e recursos/licenças.
+
+`TMPL-006` Atualização de template não modifica livro existente silenciosamente. O livro/design guarda identidade e revisão necessárias; migração/atualização explícita mostra diferenças e permite restaurar estado anterior.
+
+`DESIGN-005` Design resolvido combina versão/template, formato e overrides aplicáveis; ausência significa herdar e valor explícito (incluindo zero/false quando permitido) permanece distinto. Resolver e validadores são compartilhados com publicação.
+
+`DESIGN-006` Controles respeitam suporte de template, oferecem reset/restauração e explicam incompatibilidade. User-authored templates/CSS livre ficam fora até decisão específica.
+
+### 2.5 Publicação e preview
+
+`PUBLISH-004` O pipeline conceitual transforma documento validado e design resolvido em pacote imutável de publicação. Viewer e exportador consomem a mesma origem semântica/composição e identidade do pacote; não há motor HTML/CSS paralelo para preview.
+
+`PUBLISH-005` Export registra revisão/hash de documento, design/template, versão engine, formato e estado. A execução é limitada por tempo/recursos e preserva isolamento/cleanup. Os contratos atuais de preview continuam na seção 12 deste documento.
+
+`PUBLISH-006` A fidelidade é declarada somente para pares realmente testados; os 2 pares de 12 documentados não autorizam afirmar paridade geral.
+
+### 2.6 Segurança e operação online
+
+`SECURITY-001` Antes de servir conteúdo público, identificar visitante/conta e autorizar cada livro, snapshot, asset, sessão e export. Testar isolamento entre identidades; ID não é autorização.
+
+`SECURITY-002` Rotas de escrita e sessões implementam proteção CSRF/origin adequada, cookies seguros, limites por conta/sessão, validação de upload/documento e proteção contra acesso/traversal a arquivos.
+
+`SECURITY-003` Credenciais GitHub têm menor permissão viável, armazenamento protegido, renovação/revogação tratadas, e nunca aparecem em logs, URLs, documentos ou PDF.
+
+`ONLINE-001` MVP online só está pronto após TLS, configuração/secrets por ambiente, quotas/rate limits, limites de renderer, política de retenção/exclusão, backup e restauração comprovada, logs/alertas, resposta a falhas e isolamento de temporários.
+
+`ONLINE-002` Deployment público exige coordenação consistente de fila/worker e preview entre instâncias; sessões em memória e filesystem local do código atual não atendem essa garantia. Tarefa não escolhe hosting nem presume migração distribuída pronta.
+
+`ONLINE-003` Migrations de produção, rollout compatível, rollback, ambientes dev/test/staging/prod e processo de recuperação são descritos antes do deploy. CI usa bancos `_test`; testes não escrevem no banco de desenvolvimento.
+
+`ONLINE-004` Registrar inventário de licenças de runtime/build, Vivliostyle/AGPL, Chromium e browsers/dependências associados. Decidir e incluir a licença própria do Bookmaker e notices antes de publicação/distribuição. Isso não é conclusão jurídica.
+
+## 3. Arquitetura conceitual e estado implementado
+
+O fluxo pretendido é:
 
 ```mermaid
 flowchart LR
-  Profile[Perfil e regras semânticas] --> Registry[Registry confiável de objetos]
-  Registry --> Editor[Extensões e ferramentas do editor]
-  Registry --> Engine[Publication Engine: validar e renderizar]
-  Content[Conteúdo semântico do livro] --> Engine
-  Design[Design do livro: ajustes e snapshot] --> Engine
-  Template[Template versionado e compatível] --> Design
-  Exceptions[Exceções locais e Page Masters] --> Design
-  Engine --> HTML[HTML semântico]
-  HTML --> Viewer[Preview paginado]
-  HTML --> PDF[PDF Vivliostyle]
+  User[Autor] --> Import[Importar e revisar]
+  Import --> Doc[Documento semântico]
+  Doc --> Profile[Perfil editorial]
+  Registry[Registry de objetos] --> Profile
+  Doc --> Engine[Publication Engine]
+  Profile --> Engine
+  Design[Design resolvido] --> Engine
+  Template[Template versionado] --> Design
+  Engine --> Package[Pacote imutável]
+  Package --> Viewer[Viewer paginado]
+  Package --> Export[Exportador PDF]
+  App[Serviços de aplicação] --> Contract[Storage contract]
+  Contract --> Local[Storage local: decisão pendente]
+  Contract --> GitHub[Storage GitHub autenticado]
 ```
 
-Perfil seleciona contratos e validadores; registry fornece implementações confiáveis. Template oferece apresentação para capacidades declaradas. Design agrega template/versão, formato físico global e overrides, resolvendo em snapshot. Conteúdo mantém semântica. O mesmo Publication Engine alimenta Viewer e exportação e recebe uma entrada congelada com versões necessárias para reprodutibilidade.
+Esse diagrama é a separação de responsabilidades desejada, **não descrição de módulos já completos**:
 
-## 4. Conteúdo e catálogo de objetos editoriais
+- **Documento/manuscrito:** conteúdo semântico e metadados, independente da aparência.
+- **Perfil:** convenções e regras editoriais; contrato final P1 está pendente.
+- **Registry:** schemas e handlers para objetos confiáveis; P2/P7 pendentes.
+- **Template:** apresentação declarativa, versionada, compatível e sem código arbitrário.
+- **Design resolvido:** versão visual escolhida e personalizações explícitas.
+- **Publication Engine:** valida e compõe o pacote paginado.
+- **Viewer/exportador:** consomem o mesmo pacote/composição; exportador gera PDF.
+- **Storage contract:** operações semânticas comuns; persistência local e GitHub podem diferir.
+- **Autenticação:** identifica e autoriza; não determina por si só onde dados persistem.
 
-### 4.1 Direção aprovada
+Na `main` auditada, Next.js é monólito modular, Prisma/PostgreSQL armazena livros/jobs, `BookSection.content` é JSON com tipos centrais fixos, design usa `BookDesign.customOptions`, três templates são carregados por lista fechada, engine gera HTML/CSS e Vivliostyle processa PDF. Preview sessions usam memória de processo e artefatos vivem em filesystem. Import, perfil, registry extensível, auth GitHub e storage contract não estão implementados.
 
-Evoluir da enumeração central de tipos para um registry declarativo confiável. O documento canônico deve representar objetos semânticos com identificador estável, tipo/versão, atributos validados, conteúdo, regras de inserção/ordenação, compatibilidade de perfil e representação serializada portável. O registry resolve schema e renderer instalados pela aplicação; dados do livro podem referenciar apenas IDs permitidos.
+## 4. Armazenamento local e GitHub
 
-Cada objeto suportado poderá declarar schema Zod versionado, extensão Tiptap específica, comando/componente contextual, renderer HTML semântico, validações de perfil e chaves de aparência consumidas pelo template. Extensões são código confiável empacotado pelo aplicativo, selecionado por registry allowlisted. Perfil e template declarativos nunca fornecem código executável. Templates podem oferecer componentes/capacidades; não definem a semântica nem descartam conteúdo desconhecido silenciosamente.
+A proposta de opção C considera: não autenticado → modo local; autenticado com GitHub → armazenamento GitHub. A opção C não tem aprovação explícita identificada. O significado de local online, o papel de PostgreSQL, modelo GitHub App/OAuth, criação/seleção de repositório, migração, logout, revogação, offline, conflito e retenção seguem pendentes em [docs/architecture/storage.md](docs/architecture/storage.md) e ADRs em [docs/decisions.md](docs/decisions.md).
 
-Catálogo candidato por domínio: ficção (parte, capítulo, cena, separador, epígrafe, dedicatória, epílogo); acadêmico (resumo/abstract, palavras-chave, autoria/afiliação, citação/referência, figura, tabela, equação, teorema/demonstração, algoritmo, apêndice); técnico (procedimento, advertência/aviso, exemplo, código/comando, diagrama, checklist, tabela técnica). O roadmap entrega subconjuntos por valor e dependência.
+`STORAGE-005` definir contrato comum para CRUD de livro, assets, versões/restauração e estado de sync, com versão esperada e erros explícitos. `STORAGE-006` não afirmar atomicidade GitHub que não exista; validar hashes e permitir recuperar falha parcial. `STORAGE-007` promover um livro local a GitHub só após confirmação/validação e preservar origem até o destino estar íntegro. `STORAGE-008` logout/revogação deixam claro o estado das cópias e não apagam a única cópia sem consentimento. `STORAGE-009` visitante e seus temporários são isolados e têm limite, expiração/exclusão e resultado seguro de export.
 
-### 4.2 Compatibilidade e evolução do legado
+### Comparação que ADRs precisam resolver
 
-Migração gradual obrigatória: manter leitura tolerante dos tipos atuais, mapear `SectionType` para IDs estáveis de registry, preservar IDs, títulos, posições e conteúdo JSON, emitir relatório de conversões/perdas e manter snapshots restauráveis. Escritas novas só usam tipos habilitados no perfil. Conversores são versionados e idempotentes; não apagar campos ou nós desconhecidos sem preservação recuperável. Só propor mudança de banco quando o formato serializado e a necessidade de consulta justificarem; novos tipos não devem exigir migration por tipo.
+- Navegador: melhor persistência sem login no servidor, mas quota, limpeza do perfil, export/backup e outro dispositivo precisam ser tratados.
+- Arquivos do usuário: explícitos/portáveis e recuperáveis por cópia, mas dependem de ação/interface de arquivo e versão do bundle.
+- Servidor: retoma em dispositivos, mas persiste conteúdo anônimo, exige identidade de sessão, quotas, backup e retenção.
+- Híbrido: pode oferecer offline e export server-side, mas requer autoridade de versão, cópias e reconciliação.
 
-A compatibilidade precisa incluir snapshots, autosave, restauração, importação, exportação congelada e documentos antigos, não apenas a leitura do editor. O HTML de saída usa tags/roles semânticos allowlisted e texto/atributos escapados.
+Não são opções equivalentes e nenhuma foi escolhida por esta aprovação do MVP.
 
-### 4.3 Tipos próprios do usuário — em avaliação
+## 5. Experiência e acessibilidade
 
-Não é requisito inicial. Antes de permitir definições de usuário, avaliar linguagem declarativa restrita, limites de complexidade, validação, renderers genéricos, versionamento, acessibilidade, portabilidade, importação maliciosa e interoperabilidade. Sem JavaScript/HTML/CSS arbitrário ou plugins no processo principal.
+`UX-001` Galeria visual compara template, capacidades confirmadas e miniatura do mesmo perfil/formato. `UX-002` ajustes básicos ficam visíveis; avançados são organizados progressivamente. `UX-003` cada controle mostra herança/customização, reset e efeito na preview. `UX-004` alertas de import, incompatibilidade, preflight e export levam ao trecho/problema. `UX-005` histórico permite identificar e restaurar versões com aviso de consequência. `UX-006` estado de storage indica local/remoto, pendência/conflito/erro sem sucesso prematuro.
 
-## 5. Editor e organização do projeto
+Controles usam rótulos acessíveis, teclado e `data-testid` estável nos E2E. Interface não deve exigir conhecimento de CSS/page masters para concluir o fluxo principal.
 
-Manter Tiptap/ProseMirror como núcleo. Um registry de extensões confiáveis habilita por perfil recursos de texto, tabelas estruturadas, equações, citações/referências, figuras/legendas, blocos científicos, algoritmos, código e inserção contextual. Não carregar extensão indiscriminadamente: declarar dependências e compatibilidade e testar round-trip JSON → editor → JSON → HTML/publicação.
+## 6. Requisitos não funcionais
 
-Experiência aprovada, agrupada em cinco destinos principais para evitar navegação excessiva:
+- `NFR-001` entrada externa é dado não confiável: schemas estritos/allowlists, sanitização contextual, paths seguros e processos externos com argumentos separados.
+- `NFR-002` manter compatibilidade de documentos/snapshots por conversores versionados e testes de round-trip; falhas relatam sem apagar original.
+- `NFR-003` mesma entrada e pacote reproduzível alimentam Viewer/PDF; diferenças de versão são rastreáveis.
+- `NFR-004` performance: definir budgets mensuráveis para import, interação, Viewer e PDF com documentos representativos antes de marcar MVP; limitar tamanho, concorrência, memória e tempo de processamento.
+- `NFR-005` acessibilidade: controles com nomes, foco/teclado, erros associados ao campo e contraste; validar fluxo principal com ferramenta e revisão manual.
+- `NFR-006` privacidade: não logar texto do manuscrito, tokens ou path; informar ao visitante quais dados trafegam/retêm-se conforme ADR do storage.
+- `NFR-007` segurança online: tenant boundaries, CSRF, limites, gestão de secrets, TLS, backups e retenção têm critérios de aceite próprios; sem alegação de prontidão enquanto algum grupo crítico estiver pendente.
+- `NFR-008` dependências com licença, versão e ambiente registradas; Vivliostyle CLI segue processo externo fixo conforme `AGENTS.md`.
 
-1. **Visão geral**: título/autor, progresso, atividade recente e ações frequentes.
-2. **Manuscrito**: estrutura, seções, editor, histórico/snapshots; editor com área de escrita dominante.
-3. **Diagramação**: perfil, template compatível, formato global, design geral, exceções locais, perfis de página e catálogo habilitado de objetos.
-4. **Prévia e publicação**: navegação paginada, validação/preflight, histórico de exportações e download. A prévia usa composição real.
-5. **Detalhes do projeto**: metadados bibliográficos, autor, idioma, descrição, capa e dados do projeto.
+## 7. Compatibilidade, publicação e aceitação transversal
 
-Prévia e publicação podem compartilhar uma área com abas, mantendo navegação direta entre conferência, problemas e exportação. Não repetir exportações/configurações em várias páginas nem sobrecarregar a visão geral. A separação projeto/editor já existe; a página atual do projeto ainda reúne formulário de metadados, seletor/preview de design, exportações e estrutura, e servirá como origem para esta reorganização.
+O documento semântico não contém página física como estrutura ordinária. Templates declaram capacidades; combinações não testadas aparecem “não verificadas”, nunca como compatíveis por nome. O usuário revisa conversão antes de persistir. Imagens/assets devem ter representação portátil e política própria antes de serem anunciados como suportados.
 
-## 6. Personalização, herança e paginação
+Critérios propostos para o MVP, condicionais à aprovação da opção C: fluxo principal concluível por usuário não especialista; importação de formato(s) aprovados sem perda silenciosa; revisão editável; template compatível selecionável; restauração e customização entendíveis; Viewer paginado e PDF gerado da mesma composição; exportação apresenta estado/falha; modalidade local para visitante; armazenamento GitHub para usuário autenticado; autorização isola usuários; concorrência e falhas online recuperam sem anunciar gravação não confirmada; backup/restore, retenção, segurança e operação têm evidência. Formatos, modos de storage e seus critérios dependem de ADRs. Matriz de fidelidade declara apenas os pares executados.
 
-### 6.1 Cascata aprovada para planejamento
+## 8. Relação com as decisões e o roadmap
 
-Escopos: padrões versionados do template → configurações gerais do livro → exceções por seção/capítulo → exceção por objeto editorial somente quando a semântica e o renderer tornam isso apropriado. Para propriedades com escopo, o valor pode ser `inherit` ou um override explícito `enabled`/`disabled`/valor. A UI expõe “Herdar do padrão”, “Sobrescrever e ativar”, “Sobrescrever e desativar” e “Restaurar padrão”; ausência de override difere de `false`.
+P1–P7 permanecem pendentes e sem aprovação nova. Separação conceitual documento/apresentação e extensibilidade de pacote são propostas; decisões internas de perfil/registry/migração/versionamento ainda precisam dos ADRs previstos, sem expandir o escopo de template criado por usuário. P15 é preservada como histórico; a alegação de que sua substituição decorria da aprovação da opção C foi corrigida em `docs/decisions.md` e não tem efeito.
 
-Resolver puro, schema versionado, valores limitados e snapshot auditável. Uma exceção só vale no escopo escolhido. Preflight avisa sobre overrides não suportados pelo template. Formato físico continua global na primeira versão; margens/composição locais não alteram dimensões físicas.
-
-Configurações planejadas incluem capitular; cabeçalho/rodapé; fólio; alinhamento e espaçamento de títulos; margens dentro dos limites de segurança; abertura de capítulo/parte; quebras; aparência de objeto. A resolução atual cobre apenas formato, margens e tipografia no resolver; a interface só seleciona template e formato, e ainda não expõe esses overrides.
-
-### 6.2 Page Masters e fólio
-
-Planejar catálogo declarativo de mestres: página comum, abertura de capítulo/parte, rosto, página em branco, referências e anexos. Cada mestre pode especificar cabeçalho, rodapé, visibilidade do fólio, continuidade da contagem, reinício permitido, margens/posições/alinhamento e sequência/quebra.
-
-Manter conceitos distintos: (a) número impresso visível; (b) contador lógico da publicação; (c) reinício de numeração conforme regra explícita; (d) página física ocupada. Ocultar fólio não altera contador nem deslocamento físico. Quebras de página par/ímpar podem inserir página física em branco, preservando contagem. Testes de PDF devem verificar cada dimensão independentemente. Limites reais do Vivliostyle são confirmados por spike antes de contrato definitivo.
-
-## 7. Templates, versão e segurança
-
-Templates oficiais são somente leitura. Autor pode duplicar, ajustar cópia própria, salvar design atual como novo template e exportar/importar pacote portável. Pacote tem manifesto validado, conteúdo declarativo, versões de schema/template, recursos/fonte licenciados e checksums. Nenhuma alteração compartilhada modifica livro existente: livro guarda identidade/versão e snapshot resolvido; atualização é explícita, com preview/diff e rollback.
-
-Templates declaram perfis e capacidades de renderização. Manifestos desconhecidos/revisões futuras são rejeitados ou mantidos em importação como dados inertes para revisão; nunca executados. CSS é gerado a partir de valores validados. CSS avançado manual permanece em avaliação separada e não deve comprometer isolamento/portabilidade.
-
-## 8. Experiências editoriais e capacidades adicionais
-
-### 8.1 Artigos científicos — futuro aprovado, entregas graduais
-
-Mínimo de perfil: título, autores e afiliações, resumo/abstract, palavras-chave, hierarquia configurável, citação ligada a registro bibliográfico, referências, figuras e tabelas com legendas/descrição. Normas (ABNT/APA/IEEE/estilo de periódico) são presets versionados e configuráveis; não prometer certificação universal. Equações numeradas, referências cruzadas, teoremas, demonstrações e algoritmos entram em etapas próprias após protótipo de serialização, acessibilidade e PDF.
-
-### 8.2 Bibliografia — direção recomendada, tecnologia em avaliação
-
-Modelo bibliográfico estruturado com IDs estáveis, autores, datas, tipo e campos específicos; citações do documento vinculam registros, referências não usadas e registros sem citação são detectáveis. Planejar gerenciador bibliográfico, busca, edição, importação/exportação BibTeX e RIS e estilos selecionáveis. Avaliar CSL e `citeproc-js` por cobertura, manutenção, licenças, saída HTML/locale e compatibilidade de PDF antes da adoção. Campo livre de referências não substitui dados estruturados.
-
-### 8.3 Matemática e ciência — tecnologia em avaliação
-
-Prototipar KaTeX versus MathJax, armazenamento da fonte da equação, modo inline/bloco, numeração, âncoras e referências cruzadas. Avaliar tabelas semânticas e estruturas científicas. Validar acessibilidade e equivalência em Vivliostyle Viewer e PDF final; aparência no navegador sozinha não prova suporte de publicação.
-
-### 8.4 Arquivos e mídia — futuro aprovado
-
-Biblioteca local por livro: upload, armazenamento seguro, thumbnails, metadados, descrição alternativa, reutilização e processamento de imagens. Validar MIME real, dimensões, tamanho, nome aleatório/path-safe, limites de pixel e remoção de metadados quando aplicável; processamento não deve executar conteúdo ativo. Sem armazenamento pago/externo obrigatório. Evitar URL remota como única representação de mídia para portabilidade.
-
-### 8.5 Preflight editorial — futuro aprovado
-
-Relatório separa erros bloqueantes, avisos e recomendações. Regras incluem seções vazias, hierarquia de títulos, citações/referências órfãs, imagens sem alt, tabelas sem legenda, objeto incompatível, fonte ausente, overflow/quebras e convenções editoriais selecionadas. Cada regra identifica objeto/local e ação possível. Perfil define regras sem poder executar código. Não bloquear exportação por recomendação opcional.
-
-### 8.6 Produtividade — candidatos priorizados no ROADMAP
-
-Buscar global, atalhos configuráveis, paleta de comandos, comparação de snapshots, marcos editoriais, backup portátil, EPUB 3 e intercâmbio estruturado são candidatos distintos. Backup/portabilidade e busca precedem colaboração; comparação precisa respeitar estrutura semântica.
-
-### 8.7 Candidatas sem prioridade imediata
-
-Colaboração em tempo real, sincronização Git, plugins externos isolados e assistência opcional por IA não integram as próximas entregas. Antes de colaboração, definir identidade/autenticação, propriedade, autorização, concorrência, resolução de conflitos e sincronização. O aplicativo atualmente usa usuário local e não possui autenticação completa. IA nunca é dependência do núcleo; plugins precisariam de sandbox e contrato de capacidade.
-
-## 9. Stack e restrições
-
-**Existente no repositório:** Next.js/React/TypeScript, Tiptap/ProseMirror, PostgreSQL/Prisma, Zod, pnpm, Vivliostyle CLI externo fixado e CSS gerado por manifestos; testes Vitest/Playwright e validação de PDF já existente. O schema atual usa enum Prisma de seção e conteúdo Tiptap com allowlist central.
-
-**Direção recomendada:** manter essa stack e o monólito modular; schemas/registry no pacote portável, contratos de perfil/template versionados, extensões de editor confiáveis e Publication Engine puro/semântico com CSS paginado. Fazer spikes pequenos para tabelas, citações, matemática, imagens e EPUB. Evitar pacote abstrato antes de existir consumidor real.
-
-**Não decidido:** citeproc-js/CSL, KaTeX/MathJax, conversores DOCX/ODT/PDF, codecs/processamento de imagens, biblioteca de atalhos e solução de plugins. Avaliar manutenção, licença, segurança, acessibilidade, Node 24, saída impressa e custo operacional antes de adicionar dependência. Nenhum serviço pago obrigatório.
-
-## 10. Portabilidade, qualidade e critérios globais
-
-Um pacote de livro deve poder transportar metadados, perfil/versão, objetos semânticos, mídia local, template/versão identificados, ajustes e snapshots necessários sem caminhos absolutos locais. Importar em versão sem renderer conhecido preserva dados em modo recuperável e relata incompatibilidade; nunca descarta conteúdo silenciosamente. Exportações registram hash/versão de conteúdo, perfil e versão de template, formato e resultado.
-
-Critérios de aceitação transversais: troca de template preserva o documento JSON e IDs de objetos; compatibilidade é verificada contra capacidades; documentos antigos abrem e podem ser restaurados; HTML é semântico e sanitizado; preview e PDF compartilham entrada/composição; a UI diferencia herança de override; testes de publicação usam PDF real para paginação/folios/formatos; importação apresenta revisão antes de gravar; todas as escritas de teste usam banco `_test`. Verificações e estado do CI são registrados conforme AGENTS.md.
-
-## 11. Fora do próximo sprint
-
-Não são escopo automático: colaboração, Git sync, plugin arbitrário, IA, CSS livre, conjunto completo de normas acadêmicas, compatibilidade universal com instituições/periódicos, OCR de PDF ou criação de objetos executáveis pelo usuário. Cada item requer proposta, análise e aprovação separadas.
-
-O plano de entrega, prioridades, dependências e critérios por etapa está em [ROADMAP.md](ROADMAP.md); decisões pendentes estão em [docs/decisions.md](docs/decisions.md).
+ROADMAP é a fonte da sequência, tarefas, responsáveis sugeridos, dependências, testes e Definition of Done. ADRs registram escolha/alternativas/estado. [Contrato de storage](docs/architecture/storage.md) detalha alternativas; a seção 12 abaixo mantém o contrato técnico completo do serviço de preview. Não duplicar critérios extensos em mais de uma dessas fontes.
 
 ## 12. Etapa 6B — Serviço de Preview
+
+> **Contrato preservado:** esta seção mantém a especificação detalhada do serviço de preview aprovada para a etapa 6B, incluindo contratos, limites e comportamento de sessão. Os registros de execução abaixo são históricos e datados; para o estado atual do código, consulte `docs/audit.md` e o [ROADMAP](ROADMAP.md). A direção atual exige que o Viewer e a exportação PDF usem a mesma composição e entrada de publicação. Este contrato não deve ser substituído por uma descrição genérica nem interpretado como arquitetura completa já implementada.
 
 Esta seção registra o contrato aprovado e a implementação incremental. A–C foram aprovadas pelo autor em 11/12/2026; isso não altera as sete propostas P1–P7, que permanecem pendentes. A POC 6A comprovou apenas os cenários descritos no ROADMAP; não valida a matriz completa, geometria, paridade página a página, expiração real, limpeza ociosa ou isolamento multiusuário.
 

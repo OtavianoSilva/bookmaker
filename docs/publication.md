@@ -1,5 +1,7 @@
 # Motor de publicação
 
+> Estado da referência `main` auditada (`c3be955`, 28/12/2026): Publication Engine compartilha pacote/composição entre Viewer e PDF; Vivliostyle CLI 11.6.0 roda externamente. A fila inclui as correções de claim e wakeup do PR #17. As sessões Preview continuam em memória por processo e pacote/exports usam filesystem local; isso não atende múltiplas instâncias. Detalhes de serviço/contrato permanecem na seção 12 do [SPEC.md](../SPEC.md); estado/cobertura executada deve ser atualizado somente com evidência desta sessão/CI.
+
 ## Vivliostyle CLI
 
 O Publication Engine fixa `@vivliostyle/cli` em `11.6.0` no `package.json` e no lockfile; a CLI inclui Vivliostyle.js `2.47.0`. A versão é executada somente como processo externo, com Node, argumentos separados, `shell: false` e `allowScripts=false`. Não há import da CLI no motor, na aplicação ou no bundle. A licença da ferramenta é AGPL-3.0.
