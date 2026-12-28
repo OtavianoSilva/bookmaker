@@ -1,6 +1,8 @@
 ﻿# Bookmaker
 
-Plataforma local para escrever, organizar e diagramar livros. O projeto é um monólito modular: Next.js atende a aplicação, Prisma persiste os dados em PostgreSQL e o Publication Engine gera a prévia paginada e os PDFs via Vivliostyle.
+Bookmaker é um diagramador de livros para pessoas sem experiência em editoração eletrônica. A proposta de fluxo é **Importar → Revisar → Escolher template → Personalizar → Visualizar paginado → Exportar**. A opção C de MVP — núcleo de diagramação, GitHub para contas autenticadas e disponibilização online com modo local para visitantes — continua pendente de aprovação explícita do autor. Os detalhes e alternativas estão em [SPEC.md](SPEC.md), [docs/architecture/storage.md](docs/architecture/storage.md) e [ROADMAP.md](ROADMAP.md).
+
+O código atual é uma aplicação Next.js local com PostgreSQL, templates empacotados, editor Tiptap, Publication Engine, Viewer e exportação PDF via Vivliostyle. Importação, autenticação GitHub e os dois modos de storage de produto ainda não estão implementados. O planejamento descreve entregas futuras; não as trate como funcionalidades existentes.
 
 ## Requisitos
 
@@ -24,7 +26,7 @@ pnpm dev
 
 A aplicação ficará disponível em `http://127.0.0.1:3000`. `next dev`, `next start` e o PostgreSQL do Compose escutam somente em loopback por padrão. Para encerrar o banco local: `docker compose down`. Os dados ficam no volume `bookmaker-postgres`.
 
-Para disponibilizar conscientemente o servidor na rede local, execute `pnpm --filter @bookmaker/web exec next dev --hostname 0.0.0.0` (ou `next start --hostname 0.0.0.0`). Para publicar também a porta do PostgreSQL na rede, altere o mapeamento `ports` do `docker-compose.yml` de `127.0.0.1:5432:5432` para `5432:5432`. Faça isso somente em uma rede confiável e com as proteções apropriadas.
+O setup acima é somente para desenvolvimento local e usa loopback. Não exponha Next.js ou PostgreSQL numa rede pública: autenticação, isolamento multiusuário, controles contra CSRF/abuso, operação distribuída e política de dados ainda são trabalho planejado.
 
 ## Banco de dados e Prisma
 
@@ -86,7 +88,7 @@ O workflow do GitHub Actions executa o mesmo `pnpm check` em Node.js 24, com Pos
 
 Os manifestos e CSS editoriais ficam em `templates/`; o schema Zod de `packages/book-schema` valida IDs, tipografia, formatos compatíveis e margens. Para adicionar um template, crie uma pasta com ID permitido no schema, `template.json` e `theme.css`, cobrindo os elementos do editor; o catálogo falha claramente se o manifesto não corresponder ao ID da pasta ou se o CSS estiver vazio. As dimensões A4, A5, 14 × 21 cm e 16 × 23 cm têm uma única tabela de referência, usada para validar configurações e gerar CSS de impressão. O seletor da página do projeto persiste template e formato no design do livro; livros legados sem registro recebem o padrão clássico/A5 ao ler e criam o registro ao salvar. Não foi necessária migration.
 
-Os três templates empacotam fontes WOFF2 OFL 1.1 em `templates/fonts/`; pesos 400 e 700 incluem regular e itálico, nos subconjuntos latin e latin-ext. `templates/fonts/LICENSES.md` registra as famílias e licenças. O Publication Engine compartilha a renderização de seção entre prévia e livro; o pacote de publicação inclui o CSS e somente as fontes do design resolvido.
+Os três templates atuais empacotam fontes WOFF2 OFL 1.1 em `templates/fonts/`; `templates/fonts/LICENSES.md` registra famílias e licenças. Hoje, adicionar um quarto template exige alterar `BOOK_TEMPLATE_IDS` e o catálogo: essa lista fechada é uma lacuna conhecida, não a arquitetura futura desejada. O ROADMAP planeja registro validado de pacotes declarativos sem código executável e sem alterar o motor central. Criar/compartilhar templates diretamente como usuário é uma decisão separada e ainda pendente.
 
 O runner Vivliostyle aceita `BOOKMAKER_BROWSER_PATH` para selecionar o executável Chromium/Chrome instalado. Sem essa variável, o Vivliostyle usa o navegador disponível em seu ambiente/cache. A CLI é invocada como processo externo com versão fixada em 11.6.0. `pnpm test:publication-spike` gera 12 PDFs reais e valida páginas, MediaBox, fontes incorporadas, texto, ordem dos capítulos e páginas do sumário; não requer ferramentas externas de PDF. O E2E em `pnpm check` também analisa o PDF baixado pela interface. Consulte [docs/publication.md](docs/publication.md) para os detalhes.
 
@@ -98,8 +100,8 @@ O `pnpm-lock.yaml` fixa a árvore de dependências; após alterar dependências,
 
 ## Estado do produto
 
-A fundação, o gerenciamento de livros e o editor Tiptap estão concluídos com ressalvas, incluindo histórico, validação estrutural e compatibilidade com documentos legados. As Etapas 4 e 5 entregam três templates, formatos físicos, design resolvido versionado, exportação real pela aplicação e validação automatizada de PDFs; a Fase B amplia a edição do design em PRs sucessivos. A Etapa 6A é uma prova de conceito; o serviço e a comparação Viewer/PDF da 6B.1–6B.3 estão integrados, com evidência de fidelidade para 2 dos 12 pares. Na base `main`, a aba Prévia da Etapa 6C está integrada ao Viewer local paginado e usa somente conteúdo e design persistidos. Snapshots protegidos podem crescer sem limite porque cada um copia o livro inteiro; não há autenticação, busca por texto ou comparação entre versões. Consulte o [plano vigente](ROADMAP.md) e o [histórico integral do roteiro](docs/history/ROADMAP-HISTORICO.md).
+Na referência `main` auditada (`c3be955`, 28/12/2026), biblioteca/editor, três templates, personalização tipográfica e de margens, Viewer local e fila/exportação PDF estão no código. PRs #15–#18 estão integrados; testes correspondentes existem, mas esta lista de funcionalidades não afirma que foram executados nesta sessão. Não há importador, autenticação GitHub ou storage local/GitHub do produto. A cobertura real de fidelidade Viewer/PDF inclui dois pares de doze. Snapshots protegidos não têm limite automático. Consulte o [estado planejado e critérios](ROADMAP.md), [requisitos](SPEC.md) e [histórico preservado](docs/history/ROADMAP-HISTORICO.md).
 
 ## Acesso local e segurança antes de uso público
 
-O modelo atual usa um único usuário local, identificado por `BOOKMAKER_LOCAL_USER_EMAIL` (padrão `autora@bookmaker.local`), e não tem autenticação. O aplicativo é para uso local e não é seguro expor na internet. Antes de qualquer uso público, implemente autenticação, isolamento por usuário em todas as consultas, proteção contra CSRF, limite de requisições, limite de armazenamento por usuário, backup e HTTPS.
+O modelo atual usa um usuário local sintético, identificado por `BOOKMAKER_LOCAL_USER_EMAIL` (padrão `autora@bookmaker.local`), sem autenticar pessoas. A aplicação não está pronta para internet. Se a opção C de MVP for aprovada, será necessário decidir e implementar autenticação/autorização, modo local para visitantes, proteção CSRF/sessões, quotas, storage e export distribuíveis, backup/restore, observabilidade, TLS e política de retenção. Veja os requisitos e propostas `STORAGE-*`, `GITHUB-*`, `ONLINE-*` e `SECURITY-*` em [SPEC.md](SPEC.md); não use esta instância local como serviço público.

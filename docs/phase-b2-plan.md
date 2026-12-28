@@ -1,5 +1,7 @@
 # Plano da Fase B2 — títulos e elementos editoriais
 
+> **Registro arquivado de fase concluída; não é a fila vigente.** O plano abaixo preserva decisões, parâmetros e evidências históricos da B2.1/B2.2. Na `main` auditada em 28/12/2026, B2.1/B2.2 e margens B3 estão integradas; o separador do editor e a fila foram corrigidos pelos PRs #16 e #17. O roadmap atual está em [ROADMAP.md](../ROADMAP.md), estado de controles em [docs/design-options.md](design-options.md), decisões em [docs/decisions.md](decisions.md) e auditoria em [docs/audit.md](audit.md). Datas/resultados abaixo são registros das sessões originais, não execuções desta etapa.
+
 **Estado:** B2.1 entregue e verificada localmente em 2026-12-18, commit `cf7e040`; B2.2a feita e verificada localmente em 2026-12-19. B2.2b FEITA E VERIFICADA LOCALMENTE em 2026-12-19: `pnpm check`, spike 12/12, fidelity sem ampliar a matriz e dez ciclos de `pnpm test:flows` passaram; `git diff --check` passou. CI remoto não consultado; sem commit/push. B2.2 completa localmente. `EDITOR-SCENE-01` permanece parcial porque o node visível no manuscrito ainda usa símbolo fixo; conferir `docs/backlog.md`. B2 cobre overrides no nível do livro. Exceções de seção/capítulo e objeto permanecem para uma etapa posterior, conforme decisões vigentes.
 
 ## Objetivo

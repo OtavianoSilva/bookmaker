@@ -1,6 +1,6 @@
 # Bookmaker — roteiro de desenvolvimento
 
-As regras permanentes estão em [AGENTS.md](AGENTS.md), as decisões de arquitetura em [docs/decisions.md](docs/decisions.md) e o escopo em [SPEC.md](SPEC.md).
+As regras permanentes estão em [AGENTS.md](../../AGENTS.md), as decisões de arquitetura em [docs/decisions.md](../decisions.md) e o escopo em [SPEC.md](../../SPEC.md).
 
 ## Arquitetura proposta
 

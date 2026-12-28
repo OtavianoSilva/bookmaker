@@ -1,219 +1,181 @@
-# Bookmaker — plano vigente
+# Bookmaker — roadmap de produto e engenharia
 
-Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do roteiro anterior, inclusive registros e etapas adiadas, foi preservado sem edição em [docs/history/ROADMAP-HISTORICO.md](docs/history/ROADMAP-HISTORICO.md). Decisões e propostas estão em [docs/decisions.md](docs/decisions.md); dívida técnica está em [docs/backlog.md](docs/backlog.md).
+Este arquivo ordena entregas, dependências e critérios; não é diário de implementação. Requisitos de produto são definidos em [SPEC.md](SPEC.md), decisões e estados de ADR em [docs/decisions.md](docs/decisions.md), dívidas confirmadas em [docs/backlog.md](docs/backlog.md). O relatório da etapa de auditoria está em [docs/audit.md](docs/audit.md). O registro anterior foi preservado integralmente em [docs/history/ROADMAP-IMPLEMENTACAO-ATE-2026-12-28.md](docs/history/ROADMAP-IMPLEMENTACAO-ATE-2026-12-28.md); não tratar seus estados antigos como estado atual.
 
-## Próximo passo
+## Proposta de escopo e estado da referência
 
-**B1.1, B2.1, B2.2a, B2.2b e B3 estão FEITAS E VERIFICADAS LOCALMENTE (B3 em 2026-12-26).** B3: `pnpm.cmd check` (typecheck, lint, `test:unit`, build, `test:integration` e `test:e2e`) e `git diff --check` passaram na branch `feat/book-design-b3` usando apenas bancos `_test`. CI remoto não consultado. Próximos itens da fila: `EDITOR-SCENE-01` (sincronizar o glifo visível do node `sceneBreak` no manuscrito), bugs relatados pelo autor (P1), `TD-04` (fila de exportação) e Etapa 7B.
+**Opção C de MVP — proposta pendente de aprovação explícita:** núcleo de diagramação + GitHub/storage remoto para conta autenticada + disponibilização online com modo local para visitante. O fluxo proposto é Importar → Revisar → Escolher → Personalizar → Visualizar paginado → Exportar. Não foi localizada aprovação explícita do autor para essa opção; ela não constitui escopo vigente nem autorização de implementação. Formatos de importação, significado do storage local online, papel de PostgreSQL, integração GitHub (App/OAuth), resolução de conflitos e fornecedor também seguem pendentes.
 
-## Fase A — inventário e compatibilidade
+**Referência de estado auditada:** `main` em `c3be9550bde759720b3cff695ab2fb7c38be34c1` (28/12/2026). A biblioteca/editor, três templates com IDs fechados, design do livro, Publication Engine, Preview local e fila/PDF estão no código. PRs #15–#18 foram verificados no código e testes existentes na auditoria. Não há importador, auth GitHub ou storage local/GitHub de produto. Testes não foram executados nesta etapa documental; CI atual deve ser confirmado no Pull Request/Actions.
 
-**Estado: FEITO MAS NÃO VERIFICADO para o gate de estabilidade de fluxos desta revisão.** Inventário em `docs/design-options.md`; P19 registrada em `docs/decisions.md`; resolvedor v3, conversão explícita v2→v3, dados v1 pelo catálogo e erro claro para v2/v3 corrompidos implementados. Overrides são armazenados em chave própria separada do design resolvido e a API preserva a chave ao trocar template/formato. PR #7 foi mesclado na `main` em `31538d1`. Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou uma vez em 16/12/2026 após corrigir o fixture do job v2. A tentativa de dez ciclos de `pnpm test:flows` parou no ciclo 1/10 por falha na asserção do marcador CSS do fixture; 0 ciclos completos passaram antes da falha. Não declarar o gate 10/10 verificado; TD-09 permanece no backlog. Vivliostyle spike passou em 12/12 PDFs e fidelidade passou nos dois pares executados. Não há migração de banco nesta fase.
+Estados permitidos no roadmap:
 
-## Estado por etapa
+- **Existente na main:** código identificado; não afirma execução de testes nesta etapa.
+- **Implementada e verificada:** usar apenas com comando, data, banco/ambiente e resultado registrados.
+- **Planejada / bloqueada:** entrega futura com gate explícito.
+- **Proposta / pendente:** não executar até decisão do autor/ADR.
+- **Futuro:** não faz parte do MVP.
 
-| Etapa | Estado | Histórico |
-|---|---|---|
-| 1–3 | Concluídas; Etapa 3 mantém ressalvas registradas | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 3.1 | Concluída e verificada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 3.2 | Concluída e verificada em 14/12/2026 | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 4 | Concluída e verificada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 5 | Concluída; publicação real validada | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 6A | POC concluída; não é a UI do produto | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 6B.1–6B.3 | Integradas na `main`; comparação Viewer/PDF cobre 2 de 12 pares | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 6C | Integrada na `main`; merge do PR #6 confirmado no commit `626ba73` | [Etapa 6C](#etapa-6c--preview-funcional) |
-| Correções da prévia | Integradas na `main` pelo PR #8 em 17/12/2026 | Merge `69fdcce`; evidência local e CI do commit `fe02fc0` registrada abaixo |
-| Fase B1 — texto no nível do livro | FEITO E VERIFICADO após B1.1; PR #9 (`de7aa0f`) + correção B1.1 | Cinco propriedades estavam inertes até a B1.1; CI remoto do merge não consultado |
-| Fase B1.1 — precedência de overrides | FEITO E VERIFICADO em 18/12/2026; commits registrados abaixo | TD-11 resolvido; teste negativo/positivo e paridade com ressalva do spike |
-| Fase B2.1 — títulos h1–h3 | Implementada e verificada localmente em 18/12/2026; CI não consultado | Registro abaixo; B2.2 segue separada |
-| Fase B2.2a — separador, capitular e nota | FEITO E VERIFICADO localmente em 19/12/2026; CI não consultado | Matriz 12/12 e gates locais verdes; sem commit/push |
-| Fase B2.2b — citação e diálogo | FEITO E VERIFICADO localmente em 19/12/2026; CI não consultado | Registro B2.2b abaixo; B2.2 completa localmente |
-| Fase B3 — margens | FEITO E VERIFICADO localmente em 26/12/2026; CI não consultado | Branch `feat/book-design-b3`; `pnpm.cmd check` e `git diff --check` verdes |
-| 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
-| 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
-| 9–10 | Adiadas conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
+## Sequência e dependências
 
-## Fase B2.2b — citação, diálogo e editor
+```mermaid
+flowchart TD
+  A[0. Decisões e contratos mínimos] --> B[1. Documento semântico compatível]
+  B --> C[2. Importação e revisão]
+  B --> D[3. Pacotes de templates extensíveis]
+  C --> E[4. Experiência integrada de diagramação]
+  D --> E
+  A --> F[5. Storage local + GitHub e autenticação]
+  B --> F
+  C --> G[6. Preparação para operação online]
+  D --> G
+  E --> G
+  F --> G
+  G --> H[7. Gate e publicação do MVP online]
+  H --> I[8. Expansão editorial/formats]
+```
 
-**Estado: FEITO E VERIFICADO LOCALMENTE em 2026-12-19.** B2.2 está completa localmente; `EDITOR-SCENE-01` permanece parcial conforme backlog. B3 não iniciada. CI remoto não consultado. Sem Git de escrita, commit ou push.
+Paralelismo começa depois de fechar interfaces/fixtures da Fase 0: importação UI e pacote de template podem avançar em paralelo em worktrees diferentes, desde que respeitem os contratos versionados. Implementação de auth/storage e dados não começa antes dos ADRs de Fase 0. A fase 6 não é “deploy”: ela prepara e comprova critérios; Fase 7 inclui lançamento público do MVP somente quando o autor aprovar a operação e os gates passarem.
 
-| Elemento/propriedade por template | Antes (tema, B1 ativo) | Depois | Esperado |
+## Fase 0 — Decisões e contratos bloqueadores
+
+**Objetivo/problema:** fechar os contratos mínimos compartilhados para impedir que importador, templates, autenticação e storage inventem formatos incompatíveis. **Escopo:** ADRs, modelos/fixtures e limites do MVP. **Fora do escopo:** código de auth, provider, storage, parser ou migração; aprovar P1–P7 automaticamente.
+
+**Entregáveis:** contrato versionado de documento/cópia de livro; semântica de versão/conflito; matriz de dados persistentes/temporários; ADR de modo local online, papel PostgreSQL, GitHub App/OAuth, criação de repo, migração/logout/revogação; decisão de formato inicial de import; licença do projeto e processo de inventário; exemplos portáveis e fixtures.
+
+| ID | Tarefa e aceite | Dono sugerido | Dependências / módulos | Testes/evidência | Paralelo |
+|---|---|---|---|---|---|
+| `PLAN-001` | Revisar P1–P7/P15 contra direção atual; registrar estado/alternativas sem aprovação implícita; tratar P4/P5 conforme instrução vigente até esclarecimento. | Responsável por arquitetura (nome pendente) | `docs/decisions.md`, SPEC | Revisão de links/estados e aprovação explícita de cada ADR | Serial: precede contrato final |
+| `ARCH-001` | Especificar documento mínimo versionado, IDs, metadados, objetos legados, regras de compatibilidade e fixtures que ambos os programadores consumirão. Aceite: exemplos passam validação proposta e conversão legado→candidato é definida, sem apagar nós desconhecidos. | Programador B (nome pendente) + revisão A | `packages/book-schema`, `SectionType`, Tiptap, Publication Engine | Casos de compatibilidade/round-trip escritos antes do código | Pode avançar junto com ADR storage, sem editar mesmos módulos |
+| `STORAGE-ADR-001` | Escolher/propor local online (browser, arquivos, servidor, híbrido) e papel PostgreSQL; comparar recuperação, privacidade, dispositivos, quotas e export server-side. | Responsável storage (nome pendente) | `docs/architecture/storage.md`, Prisma, preview/export | ADR com decisão explícita ou alternativas pendentes e gate claro | Bloqueia Fase 5 e perfil público |
+| `GITHUB-ADR-001` | Comparar GitHub App e OAuth App, repositórios e permissões mínimas; definir token/callback/refresh/revogação e quais operações exigem user vs installation token. | Responsável storage + Programador A (sugestão) | docs oficiais GitHub, APIs futuras | ADR com links oficiais atuais, scope mínimo e fluxo threat-model revisado | Pode paralelizar com `ARCH-001` |
+| `STORAGE-ADR-002` | Definir local→GitHub, cópias, logout, conflito, rede offline, integridade/hash e estados/erros. | Responsável storage | `ARCH-001`, `STORAGE-ADR-001` | Máquinas de estado e falhas parciais cobertas em casos de teste | Depende de contratos base |
+| `IMPORT-ADR-001` | Selecionar formatos de MVP a partir de corpus representativo; registrar limites e dependências/licenças. Proposta de avaliação: DOCX primeiro; TXT/Markdown juntos como fontes simples; ODT/PDF separados. | Programador A (sugestão) + B revisão | `ARCH-001`, fixtures | Matriz por formato com preservação/limite, decisão do autor | Pode ocorrer em paralelo com avaliação GitHub |
+| `LEGAL-001` | Inventariar licença própria ausente e licenças runtime/build, Vivliostyle, Chromium/browser e assets; apresentar opções e consequências, sem parecer jurídico. | Responsável online (nome pendente) | package manifests/lock, upstream notices | Inventário reproduzível com versão/origem e questão autoral explícita | Pode avançar em paralelo |
+
+**Dependências:** aprovação explícita do escopo de MVP ainda pendente; contratos técnicos também pendentes. **Riscos:** contrato prematuro ou excessivo; mitigar com dados atuais, fixtures e fatia mínima. **Definition of Done:** donos e contratos identificados; decisões pendentes bloqueiam tarefas corretas; nenhum P1–P7 ou opção C marcado aprovado sem confirmação; links e fixtures revisados. **Responsáveis reais:** A/B/storage ainda pendentes do autor.
+
+## Fase 1 — Documento e compatibilidade semântica
+
+**Objetivo proposto:** criar fronteira incremental entre JSON/SectionType existente e um contrato a aprovar, sem reescrever o editor nem quebrar snapshots. **Problema:** os enums atuais e renderers são fixos e sem contrato portável compartilhado. **Escopo condicional:** adapters versionados, leitura tolerante, validação em boundary e catálogo mínimo de objetos caso o escopo do MVP seja aprovado. **Fora:** migração em massa, objetos de usuário, templates de usuário e mudar todo o Prisma sem justificativa.
+
+**Entregáveis/tarefas:**
+
+- `DOC-010` mapear 12 `SectionType` e nodes atuais para forma candidata; preservar IDs, posições, texto, marks/attrs recuperáveis e snapshots. Owner sugerido: B; depende de `ARCH-001` e, para registry integral, aprovação específica P2/P7.
+- `DOC-011` implementar conversores idempotentes com relatório de atributos/nós não preservados; não escrever automaticamente durante leitura. Owner B; módulos `packages/book-schema`, normalizer, snapshot paths; teste de legados e restore.
+- `DOC-012` gate de escrita valida tipo/versão e mantém fixtures compartilhadas para import, editor, snapshots, Viewer e PDF. Owner B com A; testes de round-trip e regressão existentes.
+
+**Aceite:** fixtures antigas abrem/restauram; conversor preserva texto/ID/ordem e repete sem drift; dados inválidos não substituem original; render/export recebe o mesmo contrato. **Risco:** mudança parecer autorização completa de P7; manter escopo textual/compatível e não ampliar sem ADR. **Paralelo:** editor UI pode consumir fixtures estáveis; alterações de schema/Prisma têm um único autor de PR por vez.
+
+## Fase 2 — Importação e revisão
+
+**Objetivo proposto:** primeira importação utilizável no fluxo proposto, se aprovada. **Problema:** nenhuma interface/parser/rota de importação existe. **Escopo condicional:** formatos escolhidos em `IMPORT-ADR-001`, seleção de arquivo, análise em limites, documento candidato, revisão e confirmação explícita. **Fora:** converter tudo, OCR, PDF com fidelidade de layout, salvar antes de revisão, importação de templates.
+
+| ID | Tarefa | Dono sugerido | Aceite / testes | Paralelismo |
+|---|---|---|---|---|
+| `IMPORT-010` | Upload/seleção local ou passagem do arquivo ao parser conforme ADR; nome/path tratados como não confiáveis, limites de bytes e MIME. | A | Arquivo válido, inválido, grande e path malicioso recusados sem gravar no livro; unitário/API | Parser contract pode estar em branch B; mesma fixture versionada |
+| `IMPORT-011` | Parser converte formatos aprovados para documento candidato com capítulos/seções/objetos suportados. | A com B revendo adapter | Corpus versionado; títulos, ordem, texto, notas/assets e warnings verificados; nenhum acesso externo não autorizado | Por formato em worktrees distintos depois de adapter congelado |
+| `IMPORT-012` | UI de revisão permite corrigir título/ordem/mapeamento e mostra conteúdo não interpretado antes de persistir. | A | E2E `data-testid`; cancelar deixa livro intacto; confirmar persiste somente candidato aprovado | UI pode ser paralela ao parser com fixtures |
+| `IMPORT-013` | Validar ida/volta e compatibilidade com snapshots/export. | B | round-trip/integração em banco `_test`, PDF representativo e relatório de preservação | Depois do parser integrado |
+
+**Dependências:** Fase 0/1 e seleção de formatos pelo autor. **Risco:** estilo visual importado confundido com conteúdo semântico; guardar semântica/mapeamento e não prometer layout idêntico. **Definition of Done:** import tem arquivos representativos, diagnóstico, revisão e persistência transacional definida; formato/limites documentados no SPEC.
+
+## Fase 3 — Templates compatíveis sem lista fechada
+
+**Objetivo:** permitir adicionar pacote declarativo sem editar engine central. **Problema:** `BOOK_TEMPLATE_IDS` e `loadTemplateCatalog` enumeram IDs fechados. **Escopo:** registro/descoberta confiável, manifesto/schema versionado, identidade/revisão, formatos, capacidades, recursos e compatibilidade de renderer. **Fora:** user-created templates, arbitrary code e migração de design não aprovada.
+
+- `TMPL-010` contrato do manifesto com identidade, versão/schema, perfil(s) quando aprovados, objetos/capacidades, formatos, defaults/opções permitidas, page masters, recursos, fonts e licenças. Owner B; depende de `ARCH-001` e ADRs P1/P3 correspondentes. Se ADR não for aprovada, manter extensão limitada ao requisito explícito de pacotes confiáveis sem alegar perfil formal.
+- `TMPL-011` registry/catalog valida pacote a partir de diretório/registro e rejeita duplicatas, traversal, schema desconhecido e recursos não allowlisted; adicionar fixture third template de teste sem editar central ID enum. Owner B.
+- `TMPL-012` compatibilidade declara “verificada/incompatível/não verificada” e requer fixture/renders; atualização explícita preserva snapshot existente. Owner B + A para UX.
+- `TMPL-013` template security/license/package test matrix; sem execução arbitrária do pacote. Owner B.
+
+**Aceite:** pacote fixture novo entra sem modificação de core; erros são localizados; CSS/assets/fontes permitidos e atribuídos; templates atuais mantêm resultado sem override; snapshot restaura estado anterior. **Testes:** schemas, negative fixtures, engine snapshots, Viewer/PDF em pares selecionados e E2E. **Paralelo:** Fase 2 após `ARCH-001`; não editar schema compartilhado em paralelo sem coordenação.
+
+## Fase 4 — UX integrado de personalização/publicação
+
+**Objetivo:** concluir fluxo simples com configuração contextual. **Escopo:** galeria/miniaturas reais; comparação de capacidades; opções básicas/avançadas; herança/customização; reset; review/preflight; progress/falha/export. **Fora:** exposição de CSS livre e capacidade suportada não comprovada.
+
+- `UX-010` mapa de telas e protótipo acessível do fluxo, rótulos/testIDs e estados de erro/offline/conflict (A).
+- `UX-011` galeria de template com miniatura vinculada a mesmo perfil/formato/manifesto (A com B) depende de `TMPL-010`.
+- `UX-012` controles progressivos de design, “herdado/personalizado”, restore e preview (A+B) reutilizam resolver existente; teste de regressão dos PRs #15/#18 e estado de refresh.
+- `UX-013` preflight editorial inicial com localização e ação, sem bloquear por recomendações opcionais (B engine; A UI).
+- `UX-014` export progress/failure/retry/download com estado do job e mensagens sem texto/path/token (A+B).
+
+**Aceite:** usuário de teste representativo conclui fluxo sem alterar CSS; teclado e mensagens acessíveis; mudanças atuais de design não quebram; PDF real permanece da mesma composição. **Risco:** editor técnico; entregar defaults e esconder avançado progressivamente. **Paralelo:** componente de galeria após manifesto; engine preflight e UI podem evoluir sobre contrato de diagnóstico congelado.
+
+## Fase 5 — Storage local, conta GitHub e sincronização
+
+**Objetivo proposto:** cumprir os dois modos de persistência da opção C, caso ela seja aprovada. **Problema:** PostgreSQL/FS local e usuário sintético atuais não equivalem aos modos propostos. **Escopo condicional:** implementação escolhida pelos ADRs, integração comum, account linking, versão/conflito, migração local→GitHub, logout/revogação. **Fora:** escolha de provedor hosting e templates de usuário.
+
+- `STORAGE-010` implementar contract e contract fixtures sem dependência de Prisma/GitHub nos use cases (responsável storage único).
+- `STORAGE-011` implementar modo local da decisão (browser/arquivos/server/híbrido) incluindo quota, recovery, portability e lifecycle de assets.
+- `GITHUB-010` autenticação/callback/session e autorização. Avaliação atual sugere GitHub App por granularidade/escopo/tokens, mas aprovação fica pendente no ADR; usar escopos mínimos e tratar expiração/revogação.
+- `GITHUB-011` GitHub storage de repo privado escolhido/criado, schema/asset version e conditional writes; não assumir API multi-file transacional.
+- `STORAGE-012` migrar livro local, validar hash/versão, confirmação, retry/idempotência e origem preservada até verificação completa.
+- `STORAGE-013` logout, uninstall/revocation, falha de rede, rate limit e conflito sem falso sucesso nem exclusão da única cópia.
+- `STORAGE-014` decidir e implementar papel de PostgreSQL, separar cache/cópias/jobs e retenção; alterar schema/migration somente após arquitetura aprovada e plano de compatibilidade.
+
+**Aceite:** contract suite comum passa para implementações; dados e assets íntegros em round-trip; contas isoladas; stale write vira conflito; revoke bloqueia acesso remoto; cópia local mantida segundo decisão; retry recuperável. Testes de banco usam `_test`; testes GitHub usam doubles/fixtures e sandbox autorizada, nunca credencial real em CI. **Dependências:** Fase 0/1 e auth ADR; Fase 5 bloqueada até autores decidirem modo local/Postgres. **Risco:** cópias em múltiplos stores; mostrar estado/origem e registrar versão. **Paralelo:** A UX offline/choose local, B document serialization, storage owner contract/adapter; shared interfaces frozen.
+
+## Fase 6 — Preparação para operação online
+
+**Objetivo:** remover riscos de exposição pública e comprovar operação em ambientes multiusuário/multiinstância. **Isso não é o deploy.** **Owner principal:** responsável de storage/online (nome pendente); segurança/engine recebem owners sugeridos.
+
+| ID / grupo | Entrega observável | Dependência e responsável sugerido | Critérios de aceite e testes |
 |---|---|---|---|
-| `classic-novel` — citação: recuo/cor/alinhamento | 2 em / `rgb(18,52,86)` / herdado | 1,25 em por lado / `rgb(18,52,86)` / right | só `blockquote`; valores do override |
-| `classic-novel` — diálogo: recuo/cor/alinhamento | 0 em / `rgb(18,52,86)` / herdado | 0,75 em por lado / `rgb(101,67,33)` / center | só `p.dialogue`; valores do override |
-| `classic-horror` — citação: recuo/cor/alinhamento | 1,8 em / `rgb(18,52,86)` / herdado | 1,25 em por lado / `rgb(18,52,86)` / right | só `blockquote`; valores do override |
-| `classic-horror` — diálogo: recuo/cor/alinhamento | 0 em / `rgb(18,52,86)` / herdado | 0,75 em por lado / `rgb(101,67,33)` / center | só `p.dialogue`; valores do override |
-| `modern-novel` — citação: recuo/cor/alinhamento | 0 em / `rgb(68,91,104)` / herdado | 1,25 em por lado / `rgb(18,52,86)` / right | só `blockquote`; valores do override |
-| `modern-novel` — diálogo: recuo/cor/alinhamento | 0 em / `rgb(18,52,86)` / herdado | 0,75 em por lado / `rgb(101,67,33)` / center | só `p.dialogue`; valores do override |
+| `SEC-010` identidade/tenant | Auth real, autorização por book/asset/snapshot/preview/export, visitante isolado; A + owner storage | testes cross-account e anonymous, IDOR em cada rota, callbacks e sessão; todos negam acesso indevido |
+| `SEC-011` browser/security | CSRF/origin, cookies Secure/HttpOnly/SameSite, TLS policy, secrets/rotation, CORS/CSP; owner storage + A | testes positivos/negativos de origin/CSRF/session, scanner/config review e logs sem segredo |
+| `SEC-012` quotas | limites de body/import/upload/document, rate limits, quota por identidade/visitante e download; A + owner | limites inclusive concorrentes, respostas previsíveis e sem consumo acima da reserva |
+| `DATA-010` lifecycle | backup, restore ensaiado, retention, exclusão, logs e observabilidade; owner storage | restore em ambiente isolado comparado por hashes; deletion/retention testada; alerta simulado e sem manuscrito em log |
+| `PROC-010` export | worker/queue com lease/recovery/idempotência e concorrência segura; B + owner | múltiplos workers e crash no claim/render/commit; nada fica falso RUNNING ou perde output; retry idempotente |
+| `PROC-011` preview | storage/registry compartilhado ou estratégia equivalente, lifecycle distribuído e tokens isolados; B + owner | criar em instância A, ler/revogar em B; restart/crash/cleanup sem remover sessões vivas |
+| `PROC-012` renderer | Chromium/Vivliostyle imagem/runtime fixos, isolamento, timeout/CPU/mem/disk quotas; B | smoke e load bounds por ambiente/OS suportado; runner falha limpo, limpa temp e registra métricas |
+| `INFRA-010` environments | dev/test/staging/prod, secrets/config, health/readiness, networking, Postgres/artifacts; owner | configuração validada por environment; DB/test separation; não expor Postgres público |
+| `DEPLOY-010` schema/release | migration forward/backward compatibility, rollout, rollback e recuperação; owner+B | ensaio de upgrade/rollback em cópia isolada, backups antes de migração e playbook acionável |
+| `OBS-010` CI/CD | proteção main, checks obrigatórios, artifact retention, logs/metrics/traces e alertas; A+B+owner | PR gate consistente; deploy pipeline testado em staging e rollback ensaiado antes de lançamento |
+| `LICENSE-010` licença | decisão licença Bookmaker e bundle notices/SBOM de runtime/build/browser | inventário reproducível; author decision; gates de publicação documentados; sem afirmação jurídica automática |
 
-O harness computed verificou os mesmos valores nos três templates e manteve sem alteração parágrafo comum, abertura, separador, capitular, nota, h1–h3 e lista com B1/B2.1 ativos; a rodada B2.2a já tem computed próprio de capitular, nota e separador. Zod rejeitou enums, hex, faixas e chaves inválidas. Manifestos legados sem a chave nova continuaram válidos. Snapshots dos três templates passaram com CSS sem override byte a byte estável: SHA-256 `classic-novel` `4281b94ace5391998e43578771db178f914c78816226d2d52996b0ce1a3b3108`, `modern-novel` `b65796c1cc9e00cbcba0f9c191beb2b8cca589ecd6815d57320258626a4070fd`, `classic-horror` `a327c1ee193d72300b4d30f14563f5575ffd11b237abe451608111d7cfc3b3a6`.
+**Fora:** selecionar hosting antes de critérios/custo/ameaças; deploy nesta etapa documental. **Riscos:** sessões em memória e filesystem atual não suportam réplicas, e startup recovery de fila tem escopo global; validar nova estratégia em testes multi-process. **Definition of Done:** todos os grupos críticos têm decisão, implementação futura e testes de aceite; restore, aislamiento, worker e preview passam em staging; incident/rollback playbooks foram exercitados.
 
-**Failure → correção → aprovação:** o registro da execução negativa anterior informa que schema/API aceitavam `quote` e `dialogue`, mas a normalização descartava essas chaves e o CSS não as aplicava; o computed falhava nos valores dos alvos. Essa execução veio do log da retomada anterior e não foi repetida nesta sessão. Nesta sessão, o teste computed passou nos três templates e o E2E confirmou Preview atualizado. `EDITOR-LIST-01` foi diagnosticado: faltavam regras de `ul/ol/li`; computed no editor retornou `disc`, padding de 27 px e `list-item`. O E2E confirma botão `*`, inserção e persistência do node `sceneBreak`, mas seu glifo no manuscrito permanece fixo `⁂`; por isso `EDITOR-SCENE-01` é parcial.
+## Fase 7 — Gate e lançamento MVP online
 
-**Gates locais:** Node `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou; `pnpm test:publication-spike` passou 12/12; `pnpm --filter @bookmaker/publication-engine test:fidelity` passou nos dois pares existentes: `classic-novel/A4` com citação/diálogo reais teve Viewer/PDF 5/5 páginas, geometria até 0,5 mm e conteúdo/ordem iguais; `classic-horror/A5` permaneceu 7/7. `pnpm test:flows` passou dez ciclos consecutivos, todos exit 0; a mensagem isolada “não conseguiu consultar o próximo job” não apareceu em nenhum log. `git diff --check` passou após revisão dos documentos. Integrações usaram bancos `_test`; nenhuma escrita no banco de desenvolvimento, migration ou seed. O teste computed precisou ser executado fora do sandbox depois de três falhas ambientais iguais (`uv_os_get_passwd returned ENOMEM`); passou na execução externa. CI não consultado: conferir a aba Actions antes de integração.
+**Objetivo proposto:** se a opção C for aprovada, preparar e disponibilizar essa versão somente após todos os gates. **Entregas condicionais:** onboarding/auth GitHub; modo local decidido; fluxo Import→PDF; suporte e política de privacidade; produção configurada, backup inicial, monitoração/alertas, rollback e runbook. **Dependências:** aprovação explícita do escopo, fases 0–6 e decisão de lançamento do autor. **Aceite proposto:** check verde; E2E completo de visitante e duas contas; armazenamento remoto e conflito/revogação; import dos formatos aprovados; PDF; restore testado; security review; licensing decision; operação observável. **Fora:** alegação de suporte a formatos/pares não testados e templates de usuário. **Owners:** A produto, B renderer, storage owner; nomes pendentes. **Paralelo:** smoke editorial e segurança podem ocorrer em paralelo após RC; integração e publicação são serializadas.
 
-**Arquivos alterados nesta retomada:** `packages/publication-engine/scripts/test-preview-fidelity.ts`, `docs/backlog.md`, `docs/decisions.md`, `docs/phase-b2-plan.md` e este arquivo; mudanças anteriores da rodada permanecem nos arquivos de UI, CSS, motor e E2E. Capturas `docs/evidence/phase-b1/publication-designer-1280x900.png` e `1366x768.png` também aparecem modificadas no estado recebido.
+## Fase 8 — Expansão editorial após MVP
 
-**Commit sugerido:** `Complete book quote and dialogue overrides`.
+**Objetivo:** ampliar perfis/objetos e formatos conforme demanda. **Candidatos:** relatório/manual técnico, conto/romance refinado, referências/bibliografia, tabelas/figuras/media local, ODT/PDF extraction, EPUB, templates criados pelo usuário. **Todos são futuros/pendentes**, sem inclusão automática. Cada um precisa de decisão P1–P7 aplicável, custo/licença, corpus, acessibilidade, capacidade de template e critérios Viewer/PDF antes do código.
 
-## Correções da prévia (antes da Fase B)
+## Trabalho paralelo e contratos
 
-**Estado: FEITO E VERIFICADO localmente e no CI; PR #8 integrado na `main` pelo merge `69fdcce`.** Base do PR: PR #7 mesclado na `main` pelo commit `31538d1`.
-
-**Verificação local em 2026-12-17:** Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou; `pnpm test:flows` da raiz passou em 10/10 ciclos consecutivos (cada ciclo executa `pnpm check`). O E2E confirmou a página completa dentro do viewport do Viewer em 1280×900 e 1366×768; a asserção antiga, baseada apenas na altura do iframe, foi substituída por medição dos contêineres da página e do viewport. A falha original reproduzida media a página em 746,7×1056 px e o viewport em 1206×840 px. O Viewer agora recebe zoom numérico calculado pelo formato físico e espaço disponível e o recalcula ao redimensionar; `@vivliostyle/viewer` permanece intacto. O download E2E usa mouse com `scrollIntoViewIfNeeded()` seguido de `click()` e passou.
-
-Capturas finais do E2E: [1280×900](docs/evidence/preview-fixes/preview-viewer-1280x900.png) e [1366×768](docs/evidence/preview-fixes/preview-viewer-1366x768.png). Testes de banco usaram somente bancos `_test`; nenhuma migration, seed ou escrita foi executada no banco de desenvolvimento. CI do commit `fe02fc0` passou em 17/12/2026, run [50079389383](https://github.com/OtavianoSilva/bookmaker/actions/runs/50079389383). Imagens HTTPS continuam sem suporte na prévia e aguardam decisão do autor conforme TD-02.
-
-## Fila priorizada
-
-1. **Fase B2:** revisar `docs/phase-b2-plan.md` e responder às perguntas abertas antes de iniciar B2.1; implementação em PRs B2.1/B2.2 separados.
-2. **Fase B3:** margens, em PR separado, depois do aceite da B2.
-3. **P1 — Bugs relatados pelo autor:** lista não fornecida; permanece pendente de registro.
-4. **P1 — TD-04:** determinar a causa raiz da instabilidade da fila de exportação; ver [backlog](docs/backlog.md#td-04-fila-de-exportação).
-
-## Fase B1 — texto no nível do livro
-
-**Estado: FEITO E VERIFICADO.** PR #9 (`de7aa0f`) entregou os controles; indentEm, paragraphSpacingEm, widows, orphans e color só passaram a atingir o HTML publicado com a correção B1.1 abaixo. A aba Actions de `de7aa0f` não foi consultada nesta revisão.
-
-- O resolvedor puro aplica template → livro. Os overrides tipográficos são estritos e limitados a famílias empacotadas, faixas numéricas e cores hexadecimais; trocar template/formato preserva escolhas. O storage mantém as outras camadas reservadas na Fase A.
-- A API lê e grava seleção e overrides na mesma transação; campo omitido preserva, `null` restaura uma propriedade e `overrides: {}` restaura todas as escolhas do livro. A UI mostra herança/override e restauração por propriedade e total.
-- A prévia de página reflete alterações não salvas. A aba Prévia paginada usa o design persistido. Preview e PDF empacotam a fonte selecionada.
-- Hifenização não entrou: o suporte do Vivliostyle e a política por idioma não foram confirmados; requer spike. Elementos editoriais (B2.2) e margens (B3) não foram iniciados.
-- Sem overrides, os hashes CSS dos três templates permaneceram idênticos. **Reconciliação do failure-first:** o relatório da entrega anterior declarou que os testes sem implementação não foram executados; a frase anterior deste roadmap dizendo que falharam contra `origin/main` não tinha evidência de execução e foi removida. Comparação de fonte confirmou que `69fdcce` não exportava `applyBookDesignOverrides`, importado pelo novo teste do motor, mas não foi executada uma rodada negativa isolada; logo a afirmação demonstrada é “não executada”, e não “falhou”.
-
-Na B1.1, o teste computed executado antes da correção falhou: `classic-novel` manteve indent 1.25em, espaçamento 0.45em, widows/orphans 2 e cor #28231e. Depois da correção, o mesmo teste passou nos três templates; os snapshots sem override permaneceram inalterados. O teste B1 anterior era fraco porque verificava a presença textual das declarações no CSS, sem provar que os seletores casavam com o `<main class="book-publication">`.
-
-### Registro B1.1 — correção TD-11 (2026-12-18)
-
-Overrides ancorados em `.book-publication`, sem `!important`, preservando classes excepcionais e propriedades tipográficas já aplicadas no design resolvido. `buildBookTypographyOverrideCss` aplica indentação somente ao parágrafo comum; espaçamento exclui `.scene-break`; widows/orphans alcançam todos os parágrafos; cor é herdada da raiz e temas mantêm cores próprias de títulos, separador, citação moderna e nota.
-
-**Execuções:** `pnpm --filter @bookmaker/publication-engine exec tsx scripts/test-book-typography-computed.ts` falhou antes da correção e passou depois; `pnpm --filter @bookmaker/publication-engine test:fidelity` passou com `classic-novel/A4` usando os cinco overrides (Viewer/PDF 6/6 páginas, geometria 0,5 mm, conteúdo/ordem aprovados); diferenças raster ficaram na faixa diagnóstica `antialiasing-e-rasterizacao`. O harness não mede indentação/espaçamento isoladamente no PDF. `pnpm test:publication-spike` passou 12/12 PDFs sem override, pois o script não oferece gancho para overrides. `pnpm check` falhou primeiro no typecheck, depois no E2E por asserções antigas de `!important`; após corrigir o filtro de valores `null` e fortalecer o E2E com computed styles, passou integralmente. `git diff --check` passou. Node `v24.24.0`, pnpm `9.15.9`; nenhuma escrita no banco de desenvolvimento.
-
-**Commits:** registros/plano `0d1033b`, `1f1a185`; correção `f977d97`. **CI:** não consultado; `gh` indisponível e a API pública encerrou a conexão.
-
-Capturas da interface: [1280×900](docs/evidence/phase-b1/publication-designer-1280x900.png) e [1366×768](docs/evidence/phase-b1/publication-designer-1366x768.png).
-
-## Correção B2.1-fix — validação dos campos numéricos
-
-**Estado: FEITO E VERIFICADO LOCALMENTE em 18/12/2026.** Branch `fix/book-design-numeric-input`, criada a partir de `origin/main` `3f1c1ce` (merge contém `cf7e040` e `b824b81`). `pnpm check` passou integralmente nesta rodada. CI remoto não consultado.
-
-- Diagnóstico: inputs numéricos em `PublicationDesigner.tsx` convertiam cada edição com `Number()` e gravavam overrides sem validar. O rerender calcula `resolvedDesign` por `applyBookDesignOverrides` (`packages/publication-engine/src/index.ts`), cujo `parseOrThrow` lança se um override viola os schemas; a exceção nasce durante render, fora do tratamento de erro do `fetch`. API `PUT /api/books/[id]/design` já usa `safeParse` e retorna HTTP 400 para entrada inválida.
-- Correção: `NumericInput` compartilhado mantém draft textual, aceita apenas valor finito na faixa, mantém último design válido no Preview e exibe erro inline com faixa. Nenhum schema/faixa mudou. Vazio/inválido preserva o último valor; restauração é explícita, conforme D-numeric-draft.
-- Campos cobertos: seis campos do corpo (size 9–16 pt; line-height 1.2–2.2; indent 0–3 em; espaçamento 0–2 em; viúvas/órfãs inteiros 1–3) e quatro por título h1–h3 (size 9–36 pt; tracking -0.1–0.2 em; antes/depois 0–4 em). Peso 400/600/700 é enum em seletor. O E2E percorreu entradas abaixo/acima, vazia, texto, negativo e vírgula; ponto decimal válido dentro da faixa. A execução chegou à asserção posterior do Viewer, evidenciando que os casos de campo passaram.
-- API: teste HTTP direto para `typography.sizePt: 8` recebeu 400 e mensagem coerente tanto na base antiga quanto na branch; a validação de servidor já existia antes da correção UI.
-- Regressão: unitários de publication-engine passaram, incluindo snapshots HTML/CSS dos três templates sem override byte a byte.
-- **Execuções locais:** `pnpm check` passou completo, incluindo E2E; `pnpm test:publication-spike` passou 12/12 PDFs reais; `pnpm --filter @bookmaker/publication-engine test:fidelity` passou nos pares configurados após permissão para contornar `EPERM` lendo tsx; `git diff --check` passou. Node `v24.24.0`, pnpm `9.15.9`. Nenhuma migration/seed ou escrita no banco de desenvolvimento; integrações usaram `_test`.
-- **Failure-first:** na worktree limpa `origin/main` `3f1c1cee`, o mesmo E2E com os testes novos falhou na UI após digitar `8`: capturou pageerror `Overrides do livro inválido: typography.sizePt: Too small: expected number to be >=9` e assertou ausência de erro inline (`0 !== 1`). A verificação HTTP da API passou (400), pois já era tratada antes da mudança. Na branch, os mesmos casos numéricos e a API passaram; `pnpm check` repetiu o E2E e passou integralmente. A primeira execução dos testes novos teve um valor incorreto no teste de tracking (`1.5` fora da faixa), corrigido para `0.15` antes desta rodada.
-- **Diagnóstico da falha de viewport anterior:** asserção em `apps/web/scripts/test-book-flows.ts:626–628`, que exige que a página inteira esteja dentro de `#vivliostyle-viewer-viewport` após `setViewportSize(1366, 768)` (linha 607). O viewport calculado mediu 708 px, conforme esperado (768 menos 60 px reservados); na execução que falhou, a página permaneceu sem zoom (793,7×1122,5 px, y=36), embora `PreviewWorkspace.tsx:69–76` calcule zoom para caber na altura disponível. Na worktree limpa, o E2E original passou nessa mesma asserção; na branch, houve falha intermitente anterior e duas execuções posteriores passaram (E2E atualizado e `pnpm check`). Evidência indica corrida na atualização do zoom/iframe após resize, não viewport físico menor nem regressão permanente causada pelos campos. Registrado como TD-14 no backlog; a asserção foi mantida.
-- Lista/editor: código chama `toggleBulletList`/`toggleOrderedList` do StarterKit; `.tiptap-surface` não tem regra explícita para `ul/ol/li`, possível causa visual a confirmar em diagnóstico interativo. Separador é `<hr.scene-break>` estilizado por `::after { content: "⁂" }`, hoje fixo, não acompanha símbolo do template; sem correção.
-- CI: não consultado; verificar a aba Actions antes de integração.
-
-## Fase B2.1 — tipografia de títulos h1–h3
-
-**Estado: FEITO E VERIFICADO LOCALMENTE em 18/12/2026. CI remoto não consultado.** Base `origin/main` `9d6c1ce`; branch `feat/book-design-b2-1`. O escopo inclui defaults medidos/normalizados, schema opcional `headings`, overrides no nível do livro, resolver, API e três grupos de controles, testes computed e validação PDF/fidelidade. B2.2 (elementos editoriais), B3 (margens), escopos locais, Tiptap e migrations permanecem fora.
-
-**Evidência de testes:** execução negativa de `pnpm --filter @bookmaker/publication-engine exec tsx scripts/test-book-headings-computed.ts` contra a base atual falhou: os três manifestos rejeitavam a chave opcional `headings` (`manifestos devem aceitar o schema opcional headings`). Após a implementação, `pnpm --filter @bookmaker/publication-engine test:unit` passou, incluindo medições computadas por nível, rejeições Zod, compatibilidade com manifesto antigo, regressões B1 e snapshots byte a byte. `test-book-typography-computed.ts` mede também a mídia `print` (classic-novel/A4): indent ~2em, espaçamento ~1.25em, widows/orphans 3 e cor #123456.
-
-**Implementação e preservação:** CSS de overrides de títulos ancora em `.book-publication`, sem `!important`; cada seletor h1/h2/h3 afeta somente seu nível. Família/fonte WOFF2 é empacotada para cada família escolhida. Os três templates mantêm os hashes de CSS sem override; campos omitidos/herdados conservam o comportamento anterior. Decisões aprovadas D-a/D-b/D-c estão em `docs/decisions.md`; P4 foi somente reconciliada com P19.
-
-**Verificação local (18/12/2026):** `pnpm check` passou integralmente após corrigir falhas iniciais em typecheck (predicate de família), lint (variável não usada) e E2E (o próprio teste restaurava os headings antes da asserção de persistência; fluxo corrigido e repetido com sucesso). `pnpm test:flows` passou 10/10 ciclos consecutivos, exit code 0. `pnpm test:publication-spike` passou 12/12 PDFs reais sem overrides; o script não oferece gancho para receber overrides. `pnpm --filter @bookmaker/publication-engine test:fidelity` passou: o par `classic-novel/A4` com headings mediu 5 páginas em ambos, geometria dentro de 0,5 mm, conteúdo/ordem, fontes, TOC e fólios equivalentes; o par existente `classic-horror/A5` também passou sem alterar a matriz. O E2E exportou PDF A4 real de 4 páginas com Lora incorporada. `git diff --check` passou. Node `v24.24.0`, pnpm `9.15.9`; os testes de banco usaram apenas `_test`. Nenhuma migration, seed ou escrita no banco de desenvolvimento foi executada. A sequência de dez ciclos é necessária porque overrides novos são persistidos em `customOptions` JSON, embora não haja migration.
-
-**Failure-first e compatibilidade:** antes da implementação, `pnpm --filter @bookmaker/publication-engine exec tsx scripts/test-book-headings-computed.ts` falhou nos três manifestos porque o schema estrito rejeitava a chave opcional `headings`. Depois, o teste computed passou nos três templates, rejeitando `justify`, hex inválido, faixas/enums desconhecidos e injeção, medindo independência dos níveis, alinhamentos e elementos de regressão. Manifesto legado sem `headings` preserva CSS gerado byte a byte; snapshots dos três templates sem override passaram. O teste B1.1 também mediu indent/espaçamento/widows/orphans/cor em mídia `print` no Chromium.
-
-**Commit de implementação:** `cf7e040` (`Add book heading typography overrides`), sobre a base `origin/main` `9d6c1ce`. **CI:** não consultado; conferir a aba Actions antes de integração. Não declarar execução remota aprovada.
-
-**Limites:** `test:publication-spike` não oferece parâmetro para overrides; o PDF com overrides é coberto pelo par existente de fidelidade. Isso não amplia a matriz nem representa fidelidade geral; TD-03/P12 seguem pendentes. Hifenização segue pendente de spike e política por idioma. TD-10 não foi alterado.
-
-### Registro B1.1 — reprodução da cascata (2026-12-18)
-
-Base `origin/main` `de7aa0f477da53baa8ae252f823e949d440c09f6`; branch `feat/book-design-b1-1`. Chromium mediu `getComputedStyle` sobre o HTML produzido pelo compilador, CSS do tema e CSS gerado, nos três templates. O HTML real envolve o conteúdo em `<main class="book-publication">`; a hipótese dizia que os seletores B1 `html body.book-publication p` atingiriam esses parágrafos. Eles não casam, porque `body` não tem a classe. Portanto a hipótese “indent/cor do livro anulam exceções de abertura/diálogo/separador” não foi reproduzida: indent de abertura, diálogo e separador ficou no valor calculado pela regra do tema (0); separador ficou centralizado; cores intencionais de separador e nota ficaram iguais ao baseline. Família, tamanho e entrelinha mudaram globalmente como esperado.
-
-A medição também encontrou um defeito diferente: o indent 2em e a cor `#123456` não chegaram ao parágrafo comum (indent permaneceu 1.25em/1.15em/0 no HTML real; cor permaneceu a do tema), e espaçamento/widows/orphans não chegaram pelo seletor de parágrafo com prefixo `body.book-publication`. Pela instrução da rodada, A2/A3 foram puladas; registrar o problema para correção separada em TD-11. Não há teste de código B1.1 nem mudança no motor neste registro.
-
-Comando: `pnpm --filter @bookmaker/web exec tsx scripts/test-publication-typography-precedence.ts`; Chromium retornou valores computados dos seis elementos nos três templates. Um segundo diagnóstico mediu `::first-letter` em classic-novel: 41.0667px com corpo 14.6667px (2.8em) e 48.5333px com corpo 17.3333px (2.8em); `float:left` permaneceu. Os scripts temporários foram removidos após as medições. A consulta pública da aba Actions/API não identificou uma execução ligada a `de7aa0f`; estado do CI permanece desconhecido e requer conferência do autor.
-
-## Etapa 6C — Preview funcional
-
-**Estado: FEITO E VERIFICADO.** A implementação e os critérios de aceite foram revisados no PR #6 e integrados na `main` pelo commit de merge `626ba73`.
-
-**Escopo e critérios de aceite:**
-
-- [x] Abrir explicitamente uma sessão para o livro, consultar o Viewer local, renderizar a publicação produzida pelo serviço de preview e navegar pelas páginas com os controles nativos do Viewer.
-- [x] Usar somente conteúdo e design persistidos; abrir a aba Prévia não dispara autosave nem incorpora alterações de design ainda não salvas.
-- [x] Exibir estados distintos para criação/falha, Viewer indisponível, sessão ativa, expiração, renovação e revogação; comunicar erros contratuais, incluindo `PREVIEW_LIMIT` e `ASSET_UNAVAILABLE`.
-- [x] Renovar somente por ação explícita, rotacionar o token e recarregar o iframe; a validade/autorização é decidida pelo servidor. Encerrar explicitamente e tentar revogar ao sair via `pagehide`/`keepalive`; falha de rede permanece limitada pelo TTL.
-- [x] Manter token de sessão em memória, sem expô-lo em logs/mensagens; não ler o DOM cross-origin nem inferir paginação pelo `onload`.
-- [x] Servir `@vivliostyle/viewer@2.47.0` sem modificações, fora do bundle Next, de origem loopback; restringir métodos a `GET`/`HEAD`, conter caminhos e iniciar com `dev`/`start`.
-- [x] Cobrir em E2E abertura/renderização, navegação, erros, expiração, renovação, revogação explícita e ao sair, ausência de requests externos e regressões do editor/snapshots. Testes de banco usam apenas `_test`.
-
-**Verificação:** Node.js `v24.24.0`, pnpm `9.15.9`; `pnpm check` passou e `pnpm test:flows` passou em dez ciclos sequenciais, todos com exit code 0. CI #29 passou no commit de código `f5ae712`; o merge integrado é `626ba73`. A evidência local dos dez ciclos está em `%TEMP%/bookmaker-6c-final-gate-20261215-152113`.
-
-**Limites preservados:** P11, P16, TD-04 e os dez pares restantes do P12 permanecem pendentes. Não há alegação de fidelidade geral da matriz Viewer/PDF.
-
-## Backlog adiado
-
-Etapas 8A–8E, importação (Etapa 9) e templates do usuário (Etapa 10) ficam adiados até haver **demanda real por livros técnicos/acadêmicos e aprovação explícita das propostas P1–P7**. P1–P7 continuam pendentes; não são aprovação implícita. A Etapa 7D também fica adiada conforme seu gatilho específico abaixo. Outros candidatos futuros permanecem no histórico, sem prioridade comprometida.
-
-## Etapa 7D: acabamento visual e microinterações
-
-**Estado: adiada.** Voltar quando o gatilho abaixo for atendido.
-
-**Gatilho:** 7B concluída (ou fases descartadas pelo autor), prévia funcionando inclusive com imagens, bugs impeditivos resolvidos e confirmação do autor.
-
-**Gatilho para retomar (todos):** Fases A a E da 7B concluídas ou explicitamente descartadas pelo autor; prévia paginada funcionando para os livros do autor, inclusive com imagens; bugs relatados pelo autor registrados e os que impedem escrever ou exportar resolvidos. Retomar somente com confirmação do autor.
-
-Até lá, os controles novos que a 7B criar (chaves, botões, abas) devem ser componentes compartilhados simples, sem animação, para a 7D aprimorá-los sem retrabalho.
-
-**Objetivo:** deixar o sistema mais bonito e agradável de usar, sem atrapalhar a escrita.
-
-**Onde cada efeito se aplica:**
-
-| Efeito | Onde | Observação |
+| Área compartilhada | Responsável único sugerido | Alterações que exigem coordenação/revisão de arquitetura |
 |---|---|---|
-| Toggle squash | chaves liga/desliga da diagramação | a chave "amassa" ao alternar |
-| Hold to confirm | excluir livro, remover seção, excluir nota | substitui `window.confirm`; deve funcionar por teclado e permitir cancelar ao soltar |
-| Magnetic buttons | somente tela inicial: criar livro e chamada principal | não usar no editor nem em listas |
-| Tap pill glide | abas Projeto/Prévia e seletores de poucas opções (formato, template) | indicador desliza até a opção ativa |
-| Skeleton handoff | carregamento da biblioteca, histórico e sessão de prévia | o esqueleto tem o formato do conteúdo e faz transição sem salto |
-| Button to progress | gerar PDF, criar sessão de prévia | mostrar apenas estados reais (na fila, gerando, pronto, falhou); sem porcentagem inventada |
-| Origin-aware menu | menus de ações e popovers que substituem `window.prompt` (link, imagem, nota, nome de capítulo) | abrem a partir do ponto que os acionou |
-| Search expand | busca por título e autor na biblioteca | funcionalidade nova, filtro local |
-| Velocity tilt | cartões de livros na biblioteca | leve; desligado em toque |
-| Indicador de salvamento | editor | transição discreta entre salvando, salvo e erro |
-| Resposta ao pressionar | botões em geral | pequena redução de escala |
-| Transições de painéis | navegação do manuscrito, notas, diálogos e blocos expansíveis | curtas e interrompíveis |
-| Estados vazios | biblioteca sem livros, histórico vazio, sem exportações | convite claro à próxima ação |
+| Schema do documento, normalizer e fixtures | Programador B | versão/IDs, conversores, semântica de unknowns, snapshots e formato import |
+| Template manifest/catalog/registry | Programador B | novos IDs/capabilities, compatibilidade, assets, fontes, schema e engine interface |
+| Prisma/migrations | Responsável storage | tabelas/JSON, índices, version/concurrency, queue ownership; um PR de migration ativo |
+| Storage contract/adapters/auth | Responsável storage | operações, token/session, conflict, sync state e retenção |
+| Publication Engine/Viewer/PDF | Programador B | renderer input, resolved design, package identity, preview contract, queue/worker |
+| UI/import/review/design | Programador A | chamadas de contrato, estados UX, accessibility/testids; pode trabalhar em fixtures isoladas |
+| CI/test infra | ambos, coordenação storage | DB URL, browser/runtime, permissions, migrations e environment |
 
-**Fatias (um PR cada):**
+Cada pessoa/agent recebe worktree+branch exclusivo. Antes de abrir tarefa compartilhada, escreva ID/contrato congelado, módulos exatos, fixture version, dependência e reviewer. Merge é via PR com review cruzada; ninguém integra diretamente na main. Paralelismo não significa concorrência no mesmo arquivo ou migration.
 
-1. 7D.1 Base: tokens de cor, espaçamento, duração e curva em `globals.css`; componentes de botão, chave, abas e popover.
-2. 7D.2 Ações: hold to confirm, origin-aware menu, button to progress, indicador de salvamento.
-3. 7D.3 Carregamento e navegação: skeleton handoff, tap pill glide, transições, estados vazios.
-4. 7D.4 Tela inicial: magnetic buttons, search expand, velocity tilt.
+## Definition of Done comum
 
-**Regras:**
+1. Critério de aceite observável e associado a ID do SPEC.
+2. Diferença restrita ao escopo; mudanças de contrato listam consumidores e compatibilidade.
+3. Testes adequados executados em ambiente isolado (`_test` para DB); status diferencia existentes de executados.
+4. `pnpm check` executado uma vez por PR; dez ciclos de `test:flows` apenas para áreas sensíveis segundo AGENTS.
+5. CI consultado para PR; falhas investigadas e reportadas sem enfraquecer asserções.
+6. Links/docs/backlog/ADRs atualizados, sem declarar o planejado como implementado.
+7. `git diff --check` limpo, revisão cruzada e árvore limpa antes de push.
 
-- CSS e Web Animations; nova dependência só com justificativa e aprovação.
-- Respeitar `prefers-reduced-motion` (sem movimento, mesma função).
-- Tudo operável por teclado, com foco visível e rótulos acessíveis.
-- Nenhuma animação na área de digitação do manuscrito.
-- Não alterar CSS de templates, HTML publicado, prévia paginada nem PDF.
-- Preservar `data-testid`. Testes E2E que hoje aceitam `window.confirm`/`window.prompt` serão adaptados à nova interação, mantendo as mesmas asserções de resultado.
-- Fora do escopo: tema escuro, redesenho da navegação (7A) e novas funcionalidades além da busca na biblioteca.
+## Registro de estado do planejamento
 
-**Critério de aceite:** cada fatia com E2E das interações que mudam comportamento, teste com movimento reduzido e capturas de tela para aprovação visual do autor antes do merge.
-
-## Critério de avanço
-
-Seguir somente a fila acima, sem uma ordem paralela. Iniciar cada item quando seus pré-requisitos e decisões estiverem registrados; aceitar apenas com os critérios específicos da etapa e evidências verificáveis. Não declarar CI verde sem consultar a execução correspondente. Aplicar o ritual de verificação de `AGENTS.md`; nenhuma mudança de escopo aprova decisões pendentes automaticamente.
-
-## Mapeamento da numeração
-
-| Numeração antiga | Numeração vigente | Correspondência |
+| Item | Estado em 28/12/2026 | Evidência |
 |---|---|---|
-| 6 — Preview e refinamento | 6 — Preview paginado | 6A POC, 6B serviço/fidelidade e 6C interface são subetapas distintas. |
-| 7 — Diagramação por capítulo | 7 — Diagramação e experiência do projeto | 7B começa antes; 7A só se 7B exigir; 7C fica posterior. |
-| 8 — Importação de conteúdo | 9 — Importação orientada pelo perfil | Adiada; depende das etapas 8A/8B e do gatilho de demanda/aprovação. |
-| 9 — Templates do usuário | 10 — Templates personalizados e distribuição | Adiada; depende de contratos estáveis e do mesmo gatilho. |
-| Sem equivalente | 8 — Perfis de publicação e objetos semânticos | Nova etapa inserida antes da importação; 8A–8E estão adiadas. |
+| Margens por livro (B3) | Implementado na main; teste correspondente identificado | `PublicationDesigner.tsx`, design API/resolver e `test-book-flows.ts`; PR #15 |
+| Separador do editor | Implementado na main; teste computed identificado | `ManuscriptEditor.tsx`, `globals.css`, E2E; PR #16 |
+| Export queue claim/pump | Implementado na main; teste concorrente identificado | `export-service.ts`, `test-export-service.ts`; PR #17 |
+| Confirmação após refresh | Implementado na main; teste normal de fluxo identificado | `PublicationDesigner.tsx`, `test-book-flows.ts`; PR #18 |
+| Importação/auth/storage GitHub/online | Planejados e não implementados | Auditoria estática em `docs/audit.md` |
+| Testes/CI desta reestruturação | Não executados/confirmados neste registro | Só atualizar após rodar nesta branch/PR |

@@ -2,7 +2,7 @@
 
 Registro de problemas confirmados para priorização futura. Os critérios abaixo descrevem aceitação; não autorizam correções nesta tarefa.
 
-**Atualização B2.2b (2026-12-19):** `EDITOR-SCENE-01` PARCIAL: toolbar mostra o símbolo efetivo do design e a inserção mantém `sceneBreak` no documento; porém, a representação visível do node no manuscrito continua fixa em `⁂` no CSS, sem refletir o símbolo do botão. **Atualização 2026-12-26 (`fix/editor-scene-01`):** `EDITOR-SCENE-01` FEITO E VERIFICADO localmente (`pnpm.cmd check` e `git diff --check` verdes): `ManuscriptEditor` aplica `data-scene-symbol` e `globals.css` renderiza o glifo efetivo no node `.scene-break`, validado por `getComputedStyle` no E2E. `EDITOR-LIST-01` FEITO E VERIFICADO: a causa era ausência de CSS explícito de `ul/ol/li`; corrigidos marcadores e recuo do editor, com computed style (`disc`, 27 px, `list-item`) e E2E. `EDITOR-ALIGN-01` segue pendente e fora do escopo. TD-10, TD-12 e TD-14 continuam abertos.
+**Estado da `main` auditada (`c3be955`, 2026-12-28):** `EDITOR-SCENE-01` foi integrado pelo PR #16: toolbar, node visível e glifo seguem o design efetivo, com E2E computed; `EDITOR-LIST-01` também está integrado. TD-04 foi corrigido pelo PR #17. Os logs das sessões que executaram `pnpm check` são históricos; não foram reexecutados nesta reestruturação. `EDITOR-ALIGN-01` continua pendente. TD-10, TD-12 e TD-14 permanecem candidatos abertos, sujeitos a confirmar evidência atual antes de iniciar.
 
 ## TD-13 — Campos numéricos de diagramação derrubavam a tela
 
@@ -70,11 +70,11 @@ IDs únicos, estimativas e dependências para priorização; estados de `EDITOR-
 
 ## TD-04 — Causa raiz da instabilidade da fila de exportação
 
-- **Estado:** corrigido localmente em 2026-12-26 (`fix/td-04-export-queue`); `pnpm.cmd check` (1x) e `test-export-service.ts` passaram; pendente gate de 10 ciclos consecutivos de `pnpm test:flows` conforme `AGENTS.md`.
+- **Estado:** correção integrada na `main` pelo PR #17. O teste concorrente de `test-export-service.ts` existe; execuções descritas abaixo são evidência histórica da branch e não foram repetidas na auditoria/replanejamento. O gate de dez ciclos é uma exigência para PR sensível, não autorização para afirmar que a configuração online distribuída está resolvida.
 - **Descrição:** havia três pontos de corrida na fila em `export-service.ts`: `claimNextExportJob` lia o próximo job antes de travar `ExportQueueGate` (sob `READ COMMITTED`), `schedulePump` descartava novos *wakeups* quando `pump` estava em andamento (`if (pumping) return`), e falhas em `fail()`/`exportQueueGate` no `finally` de `execute` não eram isoladas.
 - **Correção:** lock transacional `pg_advisory_xact_lock(874563211)` e criação garantida da linha `ExportQueueGate` em `claimNextExportJob`, flag `pumpRequested` para reprocessar *wakeups* pendentes em `pump()`, e proteção `.catch(() => undefined)` em `fail()` e liberação do gate no `finally` de `execute()`.
 - **Evidência:** `apps/web/scripts/test-export-service.ts` (3 reivindicações concorrentes e geração/recuperação real de PDF) e `pnpm.cmd check` completos passaram em 2026-12-26.
-- **Prioridade:** P1.
+- **Prioridade:** risco operacional futuro; a corrida local descrita foi corrigida. Fila/workers para operação multi-instância estão planejados separadamente na fase online do ROADMAP.
 
 ## TD-05 — Lifecycle e inicialização de storage do preview
 
@@ -94,11 +94,13 @@ IDs únicos, estimativas e dependências para priorização; estados de `EDITOR-
 
 ## TD-07 — Ausência de autenticação
 
+**Estado atual:** não implementada na `main`; seria bloqueadora caso a proposta de MVP online opção C seja aprovada. P11 permanece pendente, inclusive quanto ao escopo de autenticação/uso online.
+
 - **Descrição:** o aplicativo seleciona uma conta local por e-mail configurável e não autentica pessoas; a limitação é consciente e já documentada como bloqueio a uso público.
 - **Evidência:** `README.md:103-105`; proposta P11 em `docs/decisions.md:151-159`.
 - **Risco:** sem autenticação e isolamento entre identidades reais, expor a aplicação fora do uso local pode permitir acesso indevido.
-- **Critério de aceite:** manter o limite local até P11 ser deliberadamente revisada; antes de uso público, implementar autenticação e isolamento por usuário em todas as consultas, proteção CSRF, limites, backup e HTTPS, com testes entre identidades distintas.
-- **Prioridade:** P2 para o escopo local atual; bloqueador absoluto para uso público/multiusuário.
+- **Critério de aceite:** decisão de integração GitHub e tokens; autenticação, isolamento por usuário em todas as consultas, proteção CSRF, limites, backup e HTTPS; testes cross-account e para visitantes sem login.
+- **Prioridade:** bloqueador condicional da proposta de MVP online (opção C), ainda pendente de aprovação.
 
 ## TD-08 — POC `poc-preview-6a` ainda entra no build
 
