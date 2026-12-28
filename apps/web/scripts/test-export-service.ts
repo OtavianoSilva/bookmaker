@@ -92,7 +92,8 @@ try {
   await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
   const claimA = await makeJob("export-claim-a-" + crypto.randomUUID(), "QUEUED");
   const claimB = await makeJob("export-claim-b-" + crypto.randomUUID(), "QUEUED");
-  const claims = await Promise.all([claimNextExportJob(), claimNextExportJob()]);
+  const claimC = await makeJob("export-claim-c-" + crypto.randomUUID(), "QUEUED");
+  const claims = await Promise.all([claimNextExportJob(), claimNextExportJob(), claimNextExportJob()]);
   const claimDiagnostics = {
     results: claims.map((claim) => claim?.id ?? null),
     runningJobs: await prisma.exportJob.findMany({ where: { status: "RUNNING" }, select: { id: true } }),
@@ -104,11 +105,11 @@ try {
   const claimed = claims.find(Boolean)!;
   await transitionExportJob(claimed.id, "RUNNING", "FAILED", { finishedAt: new Date(), errorCode: "INTERRUPTED", errorMessage: "Interrompida." });
   await prisma.exportQueueGate.update({ where: { id: 1 }, data: { runningJobId: null } });
-  for (const id of [claimA.id, claimB.id]) {
+  for (const id of [claimA.id, claimB.id, claimC.id]) {
     const job = await prisma.exportJob.findUniqueOrThrow({ where: { id } });
     if (job.status === "QUEUED") await transitionExportJob(id, "QUEUED", "FAILED", { finishedAt: new Date(), errorCode: "PACKAGE_MISSING", errorMessage: "Pacote ausente." });
   }
-  process.stdout.write(`✓ duas reivindicações concorrentes produzem um único job RUNNING (${JSON.stringify(claimDiagnostics.results)})\n`);
+  process.stdout.write(`✓ reivindicações concorrentes produzem um único job RUNNING (${JSON.stringify(claimDiagnostics.results)})\n`);
 
   const v2CatalogDesign = await createResolvedBookDesign({ templateId: "classic-novel", formatId: "A5" });
   const v2ThemeCss = `${v2CatalogDesign.themeCss}\n.book-publication[data-v2-queued-job=\"preserved\"] { --queued-v2-marker: preserved; }`;

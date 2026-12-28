@@ -34,6 +34,17 @@ assert.equal(restoredTextDesign.typography.family, "Lora, serif", "objeto vazio 
 assert.equal(restoredTextDesign.typography.indentEm, 1.25, "restaurar deve recuperar o valor do template");
 assert.throws(() => applyBookDesignOverrides(inheritedTextDesign, { typography: { family: "Georgia" } }), /inválido/);
 assert.throws(() => applyBookDesignOverrides(inheritedTextDesign, { unknown: true }), /inválido/);
+const bookMarginsDesign = applyBookDesignOverrides(inheritedTextDesign, { marginsMm: { top: 28, right: 24, bottom: 26, left: 30 } });
+assert.deepEqual(bookMarginsDesign.marginsMm, { top: 28, right: 24, bottom: 26, left: 30 }, "overrides de margens devem atualizar marginsMm");
+const marginsCss = generatePublicationCss(bookMarginsDesign);
+assert.equal(marginsCss.success, true);
+if (marginsCss.success) assert.match(marginsCss.css, /@page\s*\{[^}]*margin:\s*28mm\s+24mm\s+26mm\s+30mm;/, "CSS publicado deve refletir margens personalizadas");
+const partialMarginRestored = applyBookDesignOverrides(bookMarginsDesign, { marginsMm: { top: null, right: 24, bottom: 26, left: 30 } });
+assert.equal(partialMarginRestored.marginsMm.top, inheritedTextDesign.marginsMm.top, "null deve restaurar margem padrão do template");
+assert.equal(partialMarginRestored.marginsMm.left, 30);
+assert.deepEqual(applyBookDesignOverrides(bookMarginsDesign, {}).marginsMm, inheritedTextDesign.marginsMm, "objeto vazio deve restaurar todas as margens");
+assert.throws(() => applyBookDesignOverrides(inheritedTextDesign, { marginsMm: { top: 5 } }), /inválido/);
+assert.throws(() => applyBookDesignOverrides(inheritedTextDesign, { marginsMm: { left: 45 } }), /inválido/);
 const design = resolveDesign(template, { formatId: "A4", marginsMm: { top: 25, right: 25, bottom: 25, left: 25 }, typography: { sizePt: 12 } }, { formatId: "14x21cm", marginsMm: { left: 20 }, typography: { lineHeight: 1.8 } });
 assert.equal(design.schemaVersion, 3);
 assert.equal(design.formatId, "14x21cm", "ajuste da seção deve prevalecer sobre o do livro");

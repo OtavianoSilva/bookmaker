@@ -2,7 +2,7 @@
 
 Registro de problemas confirmados para priorização futura. Os critérios abaixo descrevem aceitação; não autorizam correções nesta tarefa.
 
-**Atualização B2.2b (2026-12-19):** `EDITOR-SCENE-01` PARCIAL: toolbar mostra o símbolo efetivo do design e a inserção mantém `sceneBreak` no documento; porém, a representação visível do node no manuscrito continua fixa em `⁂` no CSS, sem refletir o símbolo do botão. Registrar como débito até sincronizar essa representação; não alegar conclusão visual do item. `EDITOR-LIST-01` FEITO E VERIFICADO: a causa era ausência de CSS explícito de `ul/ol/li`; corrigidos marcadores e recuo do editor, com computed style (`disc`, 27 px, `list-item`) e E2E. `EDITOR-ALIGN-01` segue pendente e fora do escopo. TD-10, TD-12 e TD-14 continuam abertos.
+**Atualização B2.2b (2026-12-19):** `EDITOR-SCENE-01` PARCIAL: toolbar mostra o símbolo efetivo do design e a inserção mantém `sceneBreak` no documento; porém, a representação visível do node no manuscrito continua fixa em `⁂` no CSS, sem refletir o símbolo do botão. **Atualização 2026-12-26 (`fix/editor-scene-01`):** `EDITOR-SCENE-01` FEITO E VERIFICADO localmente (`pnpm.cmd check` e `git diff --check` verdes): `ManuscriptEditor` aplica `data-scene-symbol` e `globals.css` renderiza o glifo efetivo no node `.scene-break`, validado por `getComputedStyle` no E2E. `EDITOR-LIST-01` FEITO E VERIFICADO: a causa era ausência de CSS explícito de `ul/ol/li`; corrigidos marcadores e recuo do editor, com computed style (`disc`, 27 px, `list-item`) e E2E. `EDITOR-ALIGN-01` segue pendente e fora do escopo. TD-10, TD-12 e TD-14 continuam abertos.
 
 ## TD-13 — Campos numéricos de diagramação derrubavam a tela
 
@@ -22,7 +22,7 @@ IDs únicos, estimativas e dependências para priorização; estados de `EDITOR-
 | UX-BOOK-01 | Redesign do seletor de template/diagramação em cartões com miniaturas e comparação clara | G | Revisar inventário de templates e critérios de acessibilidade | Não; recomendação: prototipar cartões responsivos antes de codificar |
 | EDITOR-FOOTNOTE-01 | Edição integrada de notas de rodapé na página, com inserção no cursor e marcador visível | G | Modelo Tiptap e UI de nota atual | Sim, pendente: escolher edição em linha ou painel; recomendação: painel lateral inicialmente para evitar interferir no fluxo do texto |
 | EDITOR-LIST-01 | Diagnosticar botões de lista ordenada/não ordenada sem mudança visual | P | Resolvido com CSS pequeno e medição computed no Chromium | Feito localmente nesta rodada |
-| EDITOR-SCENE-01 | Inserir separador efetivo do template/livro | M | Node `sceneBreak` e toolbar usam o design efetivo; representação do node na página de escrita ainda usa símbolo fixo `⁂` | Parcial localmente: símbolo correto aparece no botão e node persiste; falta atualizar a representação visível do node |
+| EDITOR-SCENE-01 | Inserir separador efetivo do template/livro | M | Node `sceneBreak` e toolbar usam o design efetivo; representação do node no editor sincronizada via `data-scene-symbol` | Feito e verificado localmente em 2026-12-26 (`fix/editor-scene-01`) |
 | EDITOR-ALIGN-01 | Alinhamento por parágrafo/bloco com template herdado | G | Modelo do documento Tiptap, compilador, Preview e PDF | Sim, **DECISÃO PENDENTE** de modelo (atributo em cada parágrafo ou bloco). Recomendação: atributo por parágrafo; compilador mapeia atributo a classe/estilo fechado, Preview e PDF consomem o mesmo CSS resolvido. Exige migração/normalização retrocompatível, schema Zod e testes de ida/volta, HTML computed e fidelidade PDF. |
 
 **Ordem recomendada:** B2.2 definiu o contrato do separador; retomar `EDITOR-SCENE-01` apenas para sincronizar o glifo visível do node com o design efetivo. `EDITOR-LIST-01` está resolvido. Depois: `EDITOR-FOOTNOTE-01` após decisão de interação/modelo; `EDITOR-ALIGN-01` após decisão de dados e antes de ampliar o compilador; `UX-BOOK-01` após estabilizar controles B2.2/B3. B3 segue sua sequência própria para margens. B2.2 mantém-se limitada a elementos editoriais; B3 a margens; nenhum item amplia esses escopos.
@@ -70,10 +70,10 @@ IDs únicos, estimativas e dependências para priorização; estados de `EDITOR-
 
 ## TD-04 — Causa raiz da instabilidade da fila de exportação
 
-- **Descrição:** houve falha intermitente na asserção de claims concorrentes e uma execução do teste permaneceu mais de 40 minutos sem sinal de PDF pronto. A investigação anterior moveu a asserção do teste para antes da primeira exportação real, mantendo-a, mas não determinou a causa do hang.
-- **Evidência:** `apps/web/scripts/test-export-service.ts:91-105`; `docs/history/ROADMAP-HISTORICO.md:402,435,462`.
-- **Risco:** corrida entre persistir `SUCCEEDED`, limpar `ExportQueueGate` e terminar o pump; processo Vivliostyle órfão; espera sem timeout efetivo ou observabilidade insuficiente.
-- **Critério de aceite:** reproduzir e instrumentar separadamente a fila/gate e o runner; identificar a causa com teste determinístico; validar recuperação, concorrência exclusiva e encerramento/timeout de subprocesso sem deslocar ou enfraquecer asserções.
+- **Estado:** corrigido localmente em 2026-12-26 (`fix/td-04-export-queue`); `pnpm.cmd check` (1x) e `test-export-service.ts` passaram; pendente gate de 10 ciclos consecutivos de `pnpm test:flows` conforme `AGENTS.md`.
+- **Descrição:** havia três pontos de corrida na fila em `export-service.ts`: `claimNextExportJob` lia o próximo job antes de travar `ExportQueueGate` (sob `READ COMMITTED`), `schedulePump` descartava novos *wakeups* quando `pump` estava em andamento (`if (pumping) return`), e falhas em `fail()`/`exportQueueGate` no `finally` de `execute` não eram isoladas.
+- **Correção:** lock transacional `pg_advisory_xact_lock(874563211)` e criação garantida da linha `ExportQueueGate` em `claimNextExportJob`, flag `pumpRequested` para reprocessar *wakeups* pendentes em `pump()`, e proteção `.catch(() => undefined)` em `fail()` e liberação do gate no `finally` de `execute()`.
+- **Evidência:** `apps/web/scripts/test-export-service.ts` (3 reivindicações concorrentes e geração/recuperação real de PDF) e `pnpm.cmd check` completos passaram em 2026-12-26.
 - **Prioridade:** P1.
 
 ## TD-05 — Lifecycle e inicialização de storage do preview

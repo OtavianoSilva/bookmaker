@@ -4,7 +4,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 
 ## Próximo passo
 
-**B1.1 corrigiu TD-11; B2.1, B2.2a e B2.2b estão FEITAS E VERIFICADAS LOCALMENTE nesta branch (2026-12-19).** B2.2b: `pnpm check`, spike 12/12, fidelity com overrides no par existente e `pnpm test:flows` 10/10 passaram; `git diff --check` passou. A primeira tentativa do teste computed encontrou `uv_os_get_passwd returned ENOMEM` três vezes no sandbox; executada fora do sandbox com sucesso. CI remoto não consultado; sem commit ou push. `EDITOR-SCENE-01` permanece parcial: o botão exibe o símbolo efetivo, mas o node no manuscrito ainda mostra glifo fixo; ver backlog. B3 não iniciada.
+**B1.1, B2.1, B2.2a, B2.2b e B3 estão FEITAS E VERIFICADAS LOCALMENTE (B3 em 2026-12-26).** B3: `pnpm.cmd check` (typecheck, lint, `test:unit`, build, `test:integration` e `test:e2e`) e `git diff --check` passaram na branch `feat/book-design-b3` usando apenas bancos `_test`. CI remoto não consultado. Próximos itens da fila: `EDITOR-SCENE-01` (sincronizar o glifo visível do node `sceneBreak` no manuscrito), bugs relatados pelo autor (P1), `TD-04` (fila de exportação) e Etapa 7B.
 
 ## Fase A — inventário e compatibilidade
 
@@ -28,7 +28,7 @@ Este arquivo contém a única ordem de trabalho vigente. O conteúdo integral do
 | Fase B2.1 — títulos h1–h3 | Implementada e verificada localmente em 18/12/2026; CI não consultado | Registro abaixo; B2.2 segue separada |
 | Fase B2.2a — separador, capitular e nota | FEITO E VERIFICADO localmente em 19/12/2026; CI não consultado | Matriz 12/12 e gates locais verdes; sem commit/push |
 | Fase B2.2b — citação e diálogo | FEITO E VERIFICADO localmente em 19/12/2026; CI não consultado | Registro B2.2b abaixo; B2.2 completa localmente |
-| Fase B3 — margens | Planejada; PR separado | Após B2 |
+| Fase B3 — margens | FEITO E VERIFICADO localmente em 26/12/2026; CI não consultado | Branch `feat/book-design-b3`; `pnpm.cmd check` e `git diff --check` verdes |
 | 7 | Planejada após Correções da prévia: 7B; fazer 7A apenas se necessário | [Histórico](docs/history/ROADMAP-HISTORICO.md) |
 | 7D | Adiada; aguarda gatilho e confirmação do autor | [Etapa 7D](#etapa-7d-acabamento-visual-e-microinterações) |
 | 8 | Adiada conforme gatilho abaixo | [Histórico](docs/history/ROADMAP-HISTORICO.md) |

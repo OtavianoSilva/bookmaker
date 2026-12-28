@@ -41,10 +41,16 @@ function mergeOverrides(current: BookDesignOverrides, patch: BookDesignOverrides
     if (Object.keys(currentElement).length) elements[name] = currentElement;
     else delete elements[name];
   }
+  const marginsMm = { ...(current.marginsMm ?? {}) } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(patch.marginsMm ?? {})) {
+    if (value === null) delete marginsMm[key];
+    else if (value !== undefined) marginsMm[key] = value;
+  }
   return {
     ...(Object.keys(typography).length ? { typography } : {}),
     ...(normalizedHeadings ? { headings: normalizedHeadings } : {}),
     ...(Object.keys(elements).length ? { elements } : {}),
+    ...(Object.keys(marginsMm).length ? { marginsMm } : {}),
   } as BookDesignOverrides;
 }
 
