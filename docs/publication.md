@@ -16,11 +16,11 @@ O workflow instala Chromium com `pnpm --filter @bookmaker/web playwright:install
 
 ## Quebras de página e sumário
 
-A folha de rosto, o sumário, capítulos e partes já usam as quebras previstas no CSS. COPYRIGHT, DEDICATION, EPIGRAPH, EPILOGUE, ACKNOWLEDGMENTS, ABOUT_AUTHOR e APPENDIX também começam em página nova. SECTION permanece no fluxo do capítulo. Não há início em página ímpar nesta fase. O sumário lista somente capítulos; a inclusão de partes, epílogo e apêndices aguarda decisão editorial.
+A folha de rosto, o sumário, capítulos e partes já usam as quebras previstas no CSS. COPYRIGHT, DEDICATION, EPIGRAPH, EPILOGUE, ACKNOWLEDGMENTS, ABOUT_AUTHOR e APPENDIX também começam em página nova. SECTION permanece no fluxo do capítulo. Não há início em página ímpar nesta fase. Hoje o sumário lista somente capítulos; está decidido que passará a seguir o template (D15).
 
 ## Política de imagens remotas
 
-O compilador aceita imagens somente por URL HTTPS válida, sem usuário ou senha embutidos. A imagem é carregada pelo navegador de composição durante a exportação; o Bookmaker não baixa nem guarda uma cópia. Portanto a saída depende de a origem estar disponível e servir o mesmo conteúdo no momento da composição. O HTML envia `referrerpolicy="no-referrer"`. Para uma edição estável, use uma URL pública versionada. Armazenamento local, allowlist de domínios e captura de imagem no snapshot ficam para uma decisão futura.
+O compilador aceita imagens somente por URL HTTPS válida, sem usuário ou senha embutidos. A imagem é carregada pelo navegador de composição durante a exportação; o Bookmaker não baixa nem guarda uma cópia. Portanto a saída depende de a origem estar disponível e servir o mesmo conteúdo no momento da composição. O HTML envia `referrerpolicy="no-referrer"`. Para uma edição estável, use uma URL pública versionada. Está decidido substituir por upload local com aviso de resolução (D11), ainda não implementado.
 
 ## Validação de PDFs (Etapa 5D)
 

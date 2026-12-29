@@ -1,6 +1,6 @@
 ﻿# Bookmaker
 
-Bookmaker é um diagramador de livros para pessoas sem experiência em editoração eletrônica. A proposta de fluxo é **Importar → Revisar → Escolher template → Personalizar → Visualizar paginado → Exportar**. A opção C de MVP — núcleo de diagramação, GitHub para contas autenticadas e disponibilização online com modo local para visitantes — continua pendente de aprovação explícita do autor. Os detalhes e alternativas estão em [SPEC.md](SPEC.md), [docs/architecture/storage.md](docs/architecture/storage.md) e [ROADMAP.md](ROADMAP.md).
+Bookmaker é um diagramador de livros para pessoas sem experiência em editoração eletrônica. O fluxo é **Importar ou colar → Revisar → Escolher template → Personalizar → Visualizar paginado → Exportar**. O MVP decidido é um sistema online de ficção, que salva no GitHub ou no navegador e tem loja de templates. Detalhes em [SPEC.md](SPEC.md), [docs/decisions.md](docs/decisions.md) e [ROADMAP.md](ROADMAP.md).
 
 O código atual é uma aplicação Next.js local com PostgreSQL, templates empacotados, editor Tiptap, Publication Engine, Viewer e exportação PDF via Vivliostyle. Importação, autenticação GitHub e os dois modos de storage de produto ainda não estão implementados. O planejamento descreve entregas futuras; não as trate como funcionalidades existentes.
 
@@ -104,4 +104,8 @@ Na referência `main` auditada (`c3be955`, 28/12/2026), biblioteca/editor, três
 
 ## Acesso local e segurança antes de uso público
 
-O modelo atual usa um usuário local sintético, identificado por `BOOKMAKER_LOCAL_USER_EMAIL` (padrão `autora@bookmaker.local`), sem autenticar pessoas. A aplicação não está pronta para internet. Se a opção C de MVP for aprovada, será necessário decidir e implementar autenticação/autorização, modo local para visitantes, proteção CSRF/sessões, quotas, storage e export distribuíveis, backup/restore, observabilidade, TLS e política de retenção. Veja os requisitos e propostas `STORAGE-*`, `GITHUB-*`, `ONLINE-*` e `SECURITY-*` em [SPEC.md](SPEC.md); não use esta instância local como serviço público.
+O modelo atual usa um usuário local sintético, identificado por `BOOKMAKER_LOCAL_USER_EMAIL` (padrão `autora@bookmaker.local`), sem autenticar pessoas. A aplicação não está pronta para internet. Para o MVP online será necessário decidir e implementar autenticação/autorização, modo local para visitantes, proteção CSRF/sessões, quotas, storage e export distribuíveis, backup/restore, observabilidade, TLS e política de retenção. Veja os requisitos e propostas `STORAGE-*`, `GITHUB-*`, `ONLINE-*` e `SECURITY-*` em [SPEC.md](SPEC.md); não use esta instância local como serviço público.
+
+## Licença
+
+[AGPL-3.0](LICENSE). As fontes empacotadas mantêm suas próprias licenças, em `templates/fonts/`.

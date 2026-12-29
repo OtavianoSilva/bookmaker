@@ -1,12 +1,12 @@
 # Bookmaker — visão e requisitos do produto
 
-Este é o documento principal dos requisitos e propostas do produto. A referência de código `c3be955` está resumida no README e no ROADMAP. Nenhuma aprovação da opção C de MVP foi identificada; essa proposta e suas decisões técnicas permanecem pendentes em [docs/decisions.md](docs/decisions.md).
+Este é o documento principal dos requisitos do produto. O escopo do MVP e as escolhas técnicas foram decididos em 29/12/2026 e registrados em [docs/decisions.md](docs/decisions.md). Os requisitos abaixo descrevem o alvo; não significam que estejam implementados.
 
 ## 1. Visão, usuários e estados
 
 O Bookmaker é um diagramador de livros para pessoas sem conhecimento de editoração eletrônica. O sistema conduz o usuário por:
 
-**Importar → Revisar → Escolher template → Personalizar → Visualizar paginado → Exportar.**
+**Importar ou colar → Revisar → Escolher template → Personalizar → Visualizar paginado → Exportar.**
 
 O objetivo é entregar PDF inicialmente, mantendo extensão para outros contextos editoriais. A interface oferece escolhas simples por padrão, controles avançados progressivos, contexto, histórico/restauração e alertas acionáveis.
 
@@ -19,11 +19,9 @@ Estados neste documento:
 - **Pendente:** depende de resposta, ADR ou evidência antes de implementação.
 - **Futuro:** candidato fora do MVP, não compromisso de implementação.
 
-### Proposta de MVP — opção C (pendente de aprovação)
+### MVP (decidido em 29/12/2026)
 
-Uma opção em avaliação é a **opção C**: núcleo do diagramador, armazenamento GitHub para pessoas autenticadas e publicação online com modo local para visitantes. O fluxo proposto é Importar → Revisar → Escolher template → Personalizar → Visualizar paginado → Exportar. Não foi identificada aprovação explícita do autor para a opção C; ela não é uma decisão vigente nem autoriza implementação.
-
-Mesmo se a opção C for aprovada, formatos exatos de importação, significado técnico do armazenamento local online, papel de PostgreSQL, integração GitHub (App/OAuth), resolução de conflitos e provedor de hospedagem exigem decisões próprias. P1–P7 seguem pendentes; criação/edição/compartilhamento de templates por usuários também não está aprovada. Deployment/hosting permanece condicionado à decisão de produto e aos gates do roadmap.
+Sistema online focado em ficção. Sem login, os livros ficam no navegador; com GitHub, no repositório escolhido pelo usuário. Inclui importação (DOCX, TXT, Markdown e texto colado), templates em CSS com objetos próprios, loja gratuita de templates e PDF. ODT, matemática e extração de PDF ficam para depois.
 
 ## 2. Requisitos funcionais
 
@@ -32,13 +30,13 @@ Mesmo se a opção C for aprovada, formatos exatos de importação, significado 
 | ID | Requisito | Estado atual / aceite de produto |
 |---|---|---|
 | `BOOK-001` | Criar/abrir um projeto e apresentar seus dados bibliográficos e estrutura. | Biblioteca e editor existem; caminho principal de revisão do import ainda será entregue. |
-| `IMPORT-001` | Importar um documento para um projeto sem alterar a origem; apresentar resultado e problemas antes de persistir. | Planejado; formatos/limites entram em decisão própria. |
+| `IMPORT-001` | Importar um documento para um projeto sem alterar a origem; apresentar resultado e problemas antes de persistir. | Planejado: DOCX, depois TXT e Markdown, e texto colado. |
 | `IMPORT-002` | Identificar títulos, hierarquia, parágrafos e elementos reconhecidos com conversão versionada e relatório de conteúdo não reconhecido. | Planejado; destino semântico precisa de contrato antes do parser. |
 | `REVIEW-001` | Permitir corrigir/reordenar estrutura, editar metadados e revisar conversões antes de confirmar. | Estrutura/editor existem; fluxo de revisão de import não existe. |
 | `TMPL-001` | Mostrar galeria visual de templates compatíveis com o perfil e formato do livro. | Existem três templates em lista e seletor; galeria/capacidades declaradas não existem. |
 | `TMPL-002` | Declarar, validar e versionar identidade, versão, formatos, objetos/capacidades, opções e recursos de cada pacote de template. | Manifestos existem, mas a lista de IDs é fechada e o contrato é incompleto. |
 | `TMPL-003` | Acrescentar template confiável compatível sem alterar o motor central de publicação. | Planejado e bloqueado pela allowlist de `packages/book-schema/src/templates.ts`. |
-| `TMPL-004` | Manter template fornecido/instalado separado de template criado, editado, exportado ou compartilhado por usuário. | Template de usuário segue pendente conforme P1–P7/P15. |
+| `TMPL-004` | Permitir que usuários importem templates e os publiquem numa loja gratuita, sob AGPL-3.0, após avaliação de segurança e funcionamento. | Decidido (D8); planejado. |
 | `DESIGN-001` | Oferecer ajustes básicos com indicação de valor herdado/personalizado e restauração por opção. | Existem overrides do livro para tipografia, títulos, elementos e margens; UX e capacidade contextual são parciais. |
 | `DESIGN-002` | Apresentar opções avançadas progressivamente, sem expor CSS/HTML/JS arbitrário. | Planejado; valores devem permanecer schema/allowlist. |
 | `DESIGN-003` | Visualizar rapidamente mudanças e mostrar o design paginado que será publicado. | Preview de página e Viewer integrado existem; Preview paginado usa dados persistidos e não é idêntico à exportação não paginada. |
@@ -46,13 +44,13 @@ Mesmo se a opção C for aprovada, formatos exatos de importação, significado 
 | `PUBLISH-001` | Validar e apresentar problemas de publicação antes de exportar, indicando o local e ação possível. | Validação atual existe em partes; preflight editorial integrado não existe. |
 | `PUBLISH-002` | Exportar PDF pela mesma entrada/composição usada para o Viewer. | PDF Vivliostyle e Preview reutilizam pacote/engine; fila e runtime atuais têm limitações multi-instância. |
 | `PUBLISH-003` | Mostrar estado e progresso da exportação, permitir recuperar resultado autorizado e explicar falhas sem expor manuscrito/paths. | ExportJob e UI existem; observabilidade e worker de produção são futuros. |
-| `STORAGE-001` | Pessoas sem login usam armazenamento local definido por ADR; aplicação/serviços usam contrato comum de livros. | Proposto na opção C, ainda pendente de aprovação; mecanismos não existem como storage de produto. |
-| `GITHUB-001` | Pessoas autenticadas pelo GitHub têm seus livros armazenados no GitHub, com acesso autorizado ao escopo escolhido. | Proposto na opção C, ainda pendente de aprovação; login e storage GitHub não implementados. |
-| `GITHUB-002` | Distinguir identificação de usuário de operações de persistência/sincronização. | Proposta técnica associada à opção C; não há OAuth/GitHub App ou sincronizador atual. |
+| `STORAGE-001` | Pessoas sem login usam armazenamento local definido por ADR; aplicação/serviços usam contrato comum de livros. | Decidido (D1, D16); planejado. |
+| `GITHUB-001` | Pessoas autenticadas pelo GitHub têm seus livros armazenados no GitHub, com acesso autorizado ao escopo escolhido. | Decidido (D1, D20, D21); planejado. |
+| `GITHUB-002` | Distinguir identificação de usuário de operações de persistência/sincronização. | Decidido: GitHub App (D20); planejado. |
 | `GITHUB-003` | Expor estado remoto, versão, falha e conflito sem declarar gravação concluída antes da confirmação autoritativa. | Planejado; sem contrato de revisão/conflito atual. |
 | `STORAGE-002` | Criar/listar/ler/atualizar/excluir livros, tratar assets, versões, restauração e estado de sync por contrato comum. | Contrato a aprovar; não implementado. |
-| `STORAGE-003` | Migrar um livro iniciado localmente para GitHub de forma validada, recuperável e confirmada pelo usuário. | ADR/fluxo pendente. |
-| `STORAGE-004` | Definir efeito de logout, revogação, falha de rede, quota e conflito sem perda silenciosa de única cópia. | ADR pendente. |
+| `STORAGE-003` | Migrar um livro iniciado localmente para GitHub de forma validada, recuperável e confirmada pelo usuário. | Decidido (D22); planejado. |
+| `STORAGE-004` | Definir efeito de logout, revogação, falha de rede, quota e conflito sem perda silenciosa de única cópia. | Decidido (D22); quota a especificar. |
 
 ### 2.2 Conteúdo e semântica
 
@@ -62,15 +60,21 @@ Mesmo se a opção C for aprovada, formatos exatos de importação, significado 
 
 `DOC-003` Páginas, quebras físicas, fólio visível e posição final são resultados de composição. Não são blocos normais do manuscrito. O modelo distingue semântica de conteúdo, convenção editorial, aparência e resultado paginado.
 
-`PROFILE-001` Proposta de separar perfil de publicação e template: perfil estabelece regras editoriais/semânticas; template estabelece apresentação/capacidades. P1/P3 permanecem pendentes; identidade, schema, versionamento e execução não são implementação autorizada por este SPEC.
+`DOC-004` O livro é salvo como HTML com tags simples, validado por allowlist. Objetos específicos usam `data-object`. Os 12 `SectionType` fixos serão removidos somente após conversão sem perda dos livros e snapshots.
 
-`REGISTRY-001` O sistema precisa reconhecer objetos semânticos independentemente da apresentação. Um registry extensível é direção a avaliar conforme P2/P7; enquanto pendente, allowlists atuais continuam sendo a autoridade do código. Não introduzir código fornecido por usuário no processo de publicação.
+`DOC-005` Há notas de rodapé e notas de fim (de capítulo ou do livro); o template define o padrão e o livro pode mudar. Notas são editadas na coluna lateral.
+
+`DOC-006` Imagens são enviadas pelo usuário. O sistema avisa, sem bloquear, quando ficam abaixo de 300 pontos por polegada no tamanho impresso.
+
+`PROFILE-001` Perfil de publicação separado de template está adiado (D7). O foco é ficção.
+
+`REGISTRY-001` Os objetos disponíveis são declarados como dados no catálogo do template e do livro, sem código de usuário. Objeto não definido pelo template usa o estilo de parágrafo padrão, sem perder conteúdo nem marcação.
 
 ### 2.3 Importação e formatos
 
 `IMPORT-003` Parser não grava diretamente. Deve produzir documento candidato, diagnóstico por localização e conversão explícita que o usuário pode revisar.
 
-`IMPORT-004` DOCX, TXT e Markdown são candidatos ao primeiro recorte; escolher e justificar formato(s) do MVP com corpus representativo antes da implementação. DOCX requer mapear estilos e hierarquia; TXT tem estrutura ambígua; Markdown preserva marcações estruturais compatíveis, mas não todo o layout de editor externo.
+`IMPORT-004` O MVP importa DOCX, TXT e Markdown, nessa ordem, e aceita texto colado. DOCX requer mapear estilos e hierarquia; TXT tem estrutura ambígua; Markdown preserva marcações estruturais compatíveis.
 
 `IMPORT-005` ODT depende de avaliação de bibliotecas, conteúdo e assets; é uma extensão separada. PDF pode permitir extração de texto/ordem, mas não promete recuperar estrutura ou reproduzir perfeitamente a diagramação original. OCR e fidelidade visual integral não fazem parte da promessa do MVP.
 
@@ -78,13 +82,19 @@ Mesmo se a opção C for aprovada, formatos exatos de importação, significado 
 
 ### 2.4 Templates e personalização
 
-`TMPL-005` Pacotes são declarativos, identificados e validados; manifestos não executam JS/HTML/CSS arbitrário. Uma versão deve declarar schema, compatibilidade, objetos, capacidades, Page Masters quando existentes, opções permitidas e recursos/licenças.
+`TMPL-005` Um template é um pacote com CSS e um catálogo de objetos (nome, natureza, classe, presença no menu e no sumário). O CSS é validado: sem `@import`, endereços externos ou caminhos fora do pacote; nenhum JavaScript é executado.
 
 `TMPL-006` Atualização de template não modifica livro existente silenciosamente. O livro/design guarda identidade e revisão necessárias; migração/atualização explícita mostra diferenças e permite restaurar estado anterior.
 
 `DESIGN-005` Design resolvido combina versão/template, formato e overrides aplicáveis; ausência significa herdar e valor explícito (incluindo zero/false quando permitido) permanece distinto. Resolver e validadores são compartilhados com publicação.
 
-`DESIGN-006` Controles respeitam suporte de template, oferecem reset/restauração e explicam incompatibilidade. User-authored templates/CSS livre ficam fora até decisão específica.
+`DESIGN-006` Controles respeitam o template, oferecem restauração e explicam incompatibilidades. Ajustes do usuário prevalecem sobre o CSS do template.
+
+`DESIGN-007` O parágrafo segue o alinhamento do template e pode ser alterado localmente.
+
+`DESIGN-008` A hifenização vem ligada no texto justificado em português e o template pode desligá-la.
+
+`DESIGN-009` O sumário inclui os níveis e objetos que o template definir.
 
 ### 2.5 Publicação e preview
 
@@ -148,7 +158,7 @@ Na `main` auditada, Next.js é monólito modular, Prisma/PostgreSQL armazena liv
 
 ## 4. Armazenamento local e GitHub
 
-A proposta de opção C considera: não autenticado → modo local; autenticado com GitHub → armazenamento GitHub. A opção C não tem aprovação explícita identificada. O significado de local online, o papel de PostgreSQL, modelo GitHub App/OAuth, criação/seleção de repositório, migração, logout, revogação, offline, conflito e retenção seguem pendentes em [docs/architecture/storage.md](docs/architecture/storage.md) e ADRs em [docs/decisions.md](docs/decisions.md).
+Sem login, o livro fica em IndexedDB, com opção de baixar e reabrir uma cópia. Com GitHub (GitHub App), fica num repositório escolhido pelo usuário, com uma pasta por livro; se a sincronização falhar, permanece no navegador como não sincronizado. O PostgreSQL guarda contas, fila de PDFs, temporários com prazo e templates da loja. Os cenários de login, logout e conflito seguem D22. Alternativas avaliadas estão em [docs/architecture/storage.md](docs/architecture/storage.md).
 
 `STORAGE-005` definir contrato comum para CRUD de livro, assets, versões/restauração e estado de sync, com versão esperada e erros explícitos. `STORAGE-006` não afirmar atomicidade GitHub que não exista; validar hashes e permitir recuperar falha parcial. `STORAGE-007` promover um livro local a GitHub só após confirmação/validação e preservar origem até o destino estar íntegro. `STORAGE-008` logout/revogação deixam claro o estado das cópias e não apagam a única cópia sem consentimento. `STORAGE-009` visitante e seus temporários são isolados e têm limite, expiração/exclusão e resultado seguro de export.
 
@@ -182,11 +192,11 @@ Controles usam rótulos acessíveis, teclado e `data-testid` estável nos E2E. I
 
 O documento semântico não contém página física como estrutura ordinária. Templates declaram capacidades; combinações não testadas aparecem “não verificadas”, nunca como compatíveis por nome. O usuário revisa conversão antes de persistir. Imagens/assets devem ter representação portátil e política própria antes de serem anunciados como suportados.
 
-Critérios propostos para o MVP, condicionais à aprovação da opção C: fluxo principal concluível por usuário não especialista; importação de formato(s) aprovados sem perda silenciosa; revisão editável; template compatível selecionável; restauração e customização entendíveis; Viewer paginado e PDF gerado da mesma composição; exportação apresenta estado/falha; modalidade local para visitante; armazenamento GitHub para usuário autenticado; autorização isola usuários; concorrência e falhas online recuperam sem anunciar gravação não confirmada; backup/restore, retenção, segurança e operação têm evidência. Formatos, modos de storage e seus critérios dependem de ADRs. Matriz de fidelidade declara apenas os pares executados.
+Critérios do MVP: fluxo principal concluível por usuário não especialista; importação de formato(s) aprovados sem perda silenciosa; revisão editável; template compatível selecionável; restauração e customização entendíveis; Viewer paginado e PDF gerado da mesma composição; exportação apresenta estado/falha; modalidade local para visitante; armazenamento GitHub para usuário autenticado; autorização isola usuários; concorrência e falhas online recuperam sem anunciar gravação não confirmada; backup/restore, retenção, segurança e operação têm evidência. Formatos, modos de storage e seus critérios dependem de ADRs. Matriz de fidelidade declara apenas os pares executados.
 
 ## 8. Relação com as decisões e o roadmap
 
-P1–P7 permanecem pendentes e sem aprovação nova. Separação conceitual documento/apresentação e extensibilidade de pacote são propostas; decisões internas de perfil/registry/migração/versionamento ainda precisam dos ADRs previstos, sem expandir o escopo de template criado por usuário. P15 é preservada como histórico; a alegação de que sua substituição decorria da aprovação da opção C foi corrigida em `docs/decisions.md` e não tem efeito.
+O estado de cada proposta P1–P20 está na tabela de [docs/decisions.md](docs/decisions.md). A seção 12 é um contrato histórico do preview; onde ela citar propostas como pendentes, vale o registro de 29/12/2026.
 
 ROADMAP é a fonte da sequência, tarefas, responsáveis sugeridos, dependências, testes e Definition of Done. ADRs registram escolha/alternativas/estado. [Contrato de storage](docs/architecture/storage.md) detalha alternativas; a seção 12 abaixo mantém o contrato técnico completo do serviço de preview. Não duplicar critérios extensos em mais de uma dessas fontes.
 
