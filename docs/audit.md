@@ -1,5 +1,7 @@
 # Auditoria técnica e documental do Bookmaker
 
+> **Nota de 29/12/2026:** registro histórico da auditoria. As perguntas e pendências abaixo foram tratadas em [decisions.md](decisions.md#registro-de-decisões-de-29122026).
+
 **Etapa 1 — auditoria.** Este documento registra o estado observado na `main` e recomenda decisões e próximos passos. Não altera a arquitetura nem aprova propostas pendentes. README, SPEC, ROADMAP, AGENTS e demais documentos continuam como estavam durante a auditoria.
 
 ### Resultado executivo

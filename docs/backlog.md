@@ -2,6 +2,8 @@
 
 Registro de problemas confirmados para priorização futura. Os critérios abaixo descrevem aceitação; não autorizam correções nesta tarefa.
 
+> **29/12/2026:** onde um item abaixo pede decisão do autor, vale o [registro de decisões](decisions.md#registro-de-decisões-de-29122026). TD-02: upload local com aviso de resolução. TD-06: D24. TD-07: GitHub App e uso sem login. TD-08: manter o código, sem uso. TD-12: hifenização decidida, falta o teste no renderizador. EDITOR-FOOTNOTE-01: coluna lateral. EDITOR-ALIGN-01: segue o template, com mudança local.
+
 **Estado da `main` auditada (`c3be955`, 2026-12-28):** `EDITOR-SCENE-01` foi integrado pelo PR #16: toolbar, node visível e glifo seguem o design efetivo, com E2E computed; `EDITOR-LIST-01` também está integrado. TD-04 foi corrigido pelo PR #17. Os logs das sessões que executaram `pnpm check` são históricos; não foram reexecutados nesta reestruturação. `EDITOR-ALIGN-01` continua pendente. TD-10, TD-12 e TD-14 permanecem candidatos abertos, sujeitos a confirmar evidência atual antes de iniciar.
 
 ## TD-13 — Campos numéricos de diagramação derrubavam a tela
@@ -104,11 +106,11 @@ IDs únicos, estimativas e dependências para priorização; estados de `EDITOR-
 
 ## TD-08 — POC `poc-preview-6a` ainda entra no build
 
-- **Estado:** registro pendente de correção nesta tarefa.
+- **Estado:** decidido em 29/12/2026 (D25): manter o código, sem uso. Permanece desativado enquanto `BOOKMAKER_PREVIEW_POC_6A` não for `true`.
 - **Descrição:** a implementação da POC `poc-preview-6a` continua empacotada por rotas/build, embora a Etapa 6C use o preview persistido integrado.
 - **Evidência:** `apps/web/src/server/preview-poc-6a.ts`, `apps/web/src/app/poc-preview-6a/`, `apps/web/src/app/api/poc-preview-6a/`.
 - **Risco:** superfície operacional duplicada, assets/contratos antigos e confusão sobre qual preview é suportado.
-- **Critério de aceite:** decidir remoção explícita, feature flag de build ou preservação documentada; não remover nesta fase sem aprovação. O registro não autoriza correção nesta entrega.
+- **Critério de aceite:** não ativar a flag em nenhum ambiente publicado.
 - **Prioridade:** P2.
 
 ## TD-09 — Falha intermitente de fetch no ciclo E2E

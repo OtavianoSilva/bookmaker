@@ -49,4 +49,4 @@ Não altere uma migration já integrada. Não crie migrations concorrentes para 
 
 Use um PostgreSQL/test database por worktree quando houver execuções paralelas. `DATABASE_URL` e `BOOKMAKER_UPGRADE_TEST_DATABASE_URL` devem apontar somente a bancos terminados em `_test`. Nunca compartilhe um banco de teste mutável entre duas suítes simultâneas. Não use `migrate`, `seed` ou `audit:documents` no banco de desenvolvimento.
 
-O fluxo acima organiza o desenvolvimento atual. O modo de armazenamento de produto para visitante e conta GitHub ainda depende dos ADRs pendentes; não trate o setup local do README como decisão desse produto.
+O fluxo acima organiza o desenvolvimento atual. O armazenamento de produto está decidido em [docs/decisions.md](docs/decisions.md), mas não implementado; o setup local do README não o representa.

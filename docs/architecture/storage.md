@@ -1,6 +1,6 @@
 # Contrato e alternativas de armazenamento
 
-**Estado: proposta arquitetural; decisões marcadas como pendentes não autorizam implementação específica.** A opção C, ainda pendente de aprovação, propõe armazenamento local para visitantes sem autenticação e GitHub para livros de pessoas autenticadas. Login e persistência são capacidades separadas.
+**Estado em 29/12/2026:** decidido: IndexedDB sem login; GitHub App com um repositório escolhido e uma pasta por livro; PostgreSQL para contas, fila, temporários e loja; respostas de D22 para login, logout e conflito ([registro](../decisions.md#registro-de-decisões-de-29122026)). O texto abaixo preserva a análise de alternativas; trechos que dizem “pendente” são anteriores à decisão. Nada disso está implementado.
 
 ## Estado atual
 

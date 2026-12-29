@@ -1,5 +1,7 @@
 # Decisões de arquitetura
 
+> **Autoridade vigente:** o [registro de 29/12/2026](#registro-de-decisões-de-29122026) prevalece sobre textos anteriores deste arquivo que o contradigam. Os textos antigos foram preservados como histórico.
+
 ## 1. Templates como dados estruturados
 
 **Contexto:** CSS bruto fornecido pelo usuário permite riscos de segurança, como `@import` e `url()` remotos, e impede oferecer um painel de configuração seguro.
@@ -67,6 +69,59 @@ Os estados válidos são QUEUED → RUNNING → SUCCEEDED e QUEUED/RUNNING → F
 **Decisão:** snapshots `schemaVersion` 1 são re-resolvidos do catálogo atual durante a leitura, sem migration e sem escrita no banco. A exportação e a prévia usam o mesmo design resolvido.
 
 **Motivo:** atualizar a forma do design sem alterar dados de desenvolvimento nem manter CSS antigo concorrendo com o tema atual. Nenhum PDF de usuário foi gerado com `schemaVersion` 1.
+
+## Registro de decisões de 29/12/2026
+
+Decididas por Otaviano Silva. Os números D1–D25 são os desta rodada e não se confundem com D-1 a D-10 da B2.2. “Decidido” não significa implementado.
+
+### Produto, licença e equipe
+
+| ID | Decisão | Estado |
+|---|---|---|
+| D1 | O sistema roda online. Quem entra com GitHub salva no GitHub; sem login, ou se o GitHub falhar, o trabalho fica no navegador (no segundo caso, marcado como não sincronizado). Os dois modos fazem parte do MVP; o armazenamento no navegador é construído primeiro. | Decidido |
+| D2 | Licença AGPL-3.0. Arquivo `LICENSE` criado; o inventário de dependências ainda está pendente. | Decidido |
+| D3 | Programador A: Otaviano Silva. Programador B: Lucas Nogueira. Armazenamento e banco: Otaviano Silva. | Decidido |
+| D4 | Importar DOCX, depois TXT e Markdown, e permitir colar texto. ODT depois; PDF fora do MVP. | Decidido |
+| D7 | Foco em ficção, com vários templates de estilo. Perfil separado de template (P1) e compatibilidade formal (P3) ficam adiados. | Decidido |
+
+### Documento, templates e editor
+
+- **D5 — formato do livro:** salvar o texto como HTML com tags simples (parágrafo, títulos, citação, lista etc.). Os templates definem o restante. Os 12 `SectionType` fixos serão removidos. Condições de implementação: converter os livros e snapshots existentes, sem perda, antes de remover os tipos; validar o HTML por allowlist.
+- **D6 — tipos de objeto:** os objetos disponíveis dependem do template e do livro, declarados como dados, sem código. Substitui a lista fixa (direção de P2 e P7).
+- **D8 — templates:** são escritos em CSS, com um catálogo que descreve os objetos (nome, natureza, classe, presença no menu e no sumário). Usuários podem importar templates. Todo template passa por avaliação de segurança e de possibilidade de uso por outras pessoas e pode ser disponibilizado numa “loja de templates”. Substitui parcialmente a decisão 1 (CSS do usuário deixa de ser apenas futuro) e define a direção de P6.
+- **D9 — herança:** ajustes em template e livro (confirma P4 nesse alcance). Páginas mestras (P5) somente após teste técnico no Vivliostyle.
+- **D10 — notas:** além das notas de rodapé, implementar notas no fim do capítulo ou em seção especial no fim do livro (responde P16). Matemática fica fora por enquanto, mas no horizonte (P13).
+- **D11 — imagens:** upload local e verificação de qualidade para impressão. Calcular os pontos por polegada no tamanho impresso e avisar abaixo de 300, sem bloquear.
+- **D12 — edição de notas:** na coluna lateral de notas, por um botão na própria nota, editando o conteúdo na mesma caixa.
+- **D13 — alinhamento:** o parágrafo segue o template; o usuário pode alterar localmente. Exceção por parágrafo aos limites de D9.
+- **D14 — hifenização:** ligada por padrão no texto justificado em português; o template pode desligar. Validar antes no renderizador.
+- **D15 — sumário:** inclui os níveis e objetos que o template definir (parte, capítulo, subcapítulo etc.). Altera a decisão 3, que listava só capítulos.
+
+### Armazenamento, operação e manutenção
+
+| ID | Decisão |
+|---|---|
+| D16 | Armazenamento no navegador em IndexedDB, com baixar e reabrir uma cópia do livro. |
+| D17 | O PostgreSQL guarda contas, fila de PDFs e cópias temporárias com prazo de exclusão. A loja de templates (D8) exigirá também persistir os templates compartilhados. |
+| D18 | PDF e prévia são gerados no servidor, com limites de tamanho e uso e exclusão automática. |
+| D19 | Lançar com uma única instância de servidor. |
+| D20 | Login por GitHub App. Validar o fluxo num protótipo. |
+| D21 | Um repositório escolhido pelo usuário, com uma pasta por livro. |
+| D22 | Login depois de escrever: copiar para o GitHub com confirmação, mantendo o original. Logout: manter a cópia do navegador e avisar; em computador compartilhado, oferecer apagar. Edição em dois dispositivos: guardar as duas versões e deixar a pessoa escolher. |
+| D23 | O teste de fidelidade reprova se mudar tamanho da página, número de páginas ou texto de cada página. Diferenças visuais geram só aviso. |
+| D24 | Nunca apagar versões manuais sem consentimento; manter as últimas 30 versões automáticas protegidas por livro. |
+
+### Complementos decididos (29/12/2026)
+
+- **D5/D6 — marcação:** o tipo do objeto é indicado no HTML por `data-object` (por exemplo, `<div data-object="carta">`). A aparência fica no template.
+- **D6/D8 — troca de template:** objeto não definido no novo template usa o estilo de parágrafo padrão. Conteúdo e marcação são preservados.
+- **D8 — loja:** faz parte do primeiro lançamento, como forma de encontrar templates; inicialmente gratuita; templates compartilhados sob a licença do projeto (AGPL-3.0). Não há curadoria de conteúdo. A avaliação de segurança e funcionamento continua obrigatória.
+- **D10 — notas de fim:** o template define o padrão e o livro pode mudar.
+- **D25 — protótipo `poc-preview-6a`:** manter o código, sem uso (desativado por padrão).
+
+### A especificar
+
+Login para publicar na loja, fontes próprias em templates importados, retirada de templates publicados, limites e prazos. Ver o [ROADMAP](../ROADMAP.md).
 
 ## Propostas arquiteturais pendentes de aprovação do autor
 
@@ -280,28 +335,30 @@ P8–P10 abaixo foram aprovadas em 11/12/2026 e autorizam somente a implementaç
 
 ## Estado das decisões
 
-**Autoridade vigente:** as propostas P1–P7 estão pendentes. A tabela e entradas abaixo preservam aprovações antigas como histórico, mas as linhas P4/P5 não autorizam implementação nova sem confirmação explícita do autor. Separação semântica/apresentação, extensibilidade de templates confiáveis, local/GitHub e preparação online constam como propostas de produto; seu planejamento de implementação depende das aprovações aplicáveis e mantém as decisões internas detalhadas pendentes.
+**Atualizado em 29/12/2026.** A tabela e entradas abaixo preservam aprovações antigas como histórico, mas as linhas P4/P5 não autorizam implementação nova sem confirmação explícita do autor. Separação semântica/apresentação, extensibilidade de templates confiáveis, local/GitHub e preparação online constam como propostas de produto; seu planejamento de implementação depende das aprovações aplicáveis e mantém as decisões internas detalhadas pendentes.
 
 | ID | Status | Bloqueia o quê | Recomendação |
 |---|---|---|---|
-| P1 | PENDENTE — resposta do autor não fornecida | Separação e versionamento perfil/template em 8A | Não implementar; responder à pergunta 1 em “Perguntas para aprovação”. |
-| P2 | PENDENTE — resposta do autor não fornecida | Registry de objetos e extensão semântica em 8B | Manter allowlists atuais; responder à pergunta 2. |
-| P3 | PENDENTE — resposta do autor não fornecida | Matriz verificável de compatibilidade perfil/template | Não declarar capacidades não testadas; deliberar junto com P1. |
-| P4 | PENDENTE — registro histórico de aprovação P19 em conflito com orientação atual P1–P7 pendentes | Herança e overrides em escopos além do implementado | Manter overrides já implementados; não ampliar escopo por inferência; pedir confirmação para manter P4 aprovada. |
-| P5 | PENDENTE — registro histórico de aprovação condicional P19 em conflito com orientação atual P1–P7 pendentes | Page Masters e semântica de fólio | Preservar condição/spike histórica; não implementar até confirmar autorização e critério do spike. |
-| P6 | PENDENTE — resposta do autor não fornecida | Templates imutáveis/versionados e cópias do usuário | Não criar contrato de pacote; responder à pergunta 4. |
-| P7 | PENDENTE — resposta do autor não fornecida | Migração dos tipos editoriais para registry/perfil | Preservar leitura tolerante e não alterar escrita; responder à pergunta 5. |
-| P11 | PENDENTE — autenticação e uso online fazem parte da proposta C, ainda sem aprovação explícita | Autenticação, autorização, isolamento multiusuário e eventual uso público | Se a opção C for aprovada, fechar modelo, permissões e testes de isolamento antes da implementação. |
-| P12 | PENDENTE | Aceite geral de fidelidade Viewer/PDF e condições de distribuição | O CI já executa `test:fidelity` em `classic-novel/A4` e `classic-horror/A5`; métricas visuais são diagnósticas, não gate. Recomenda-se bloquear dimensões físicas (tolerância proposta de 0,5 mm), páginas, conteúdo/ordem, recursos esperados e ausência de tráfego externo em cada par executado; manter diffs visuais informativos até estabilidade multiplataforma. Adicionar progressivamente os dez pares restantes; eles não bloqueiam a interface 6C, mas a matriz completa é necessária para alegar fidelidade geral. A política aguarda aprovação. |
-| P13 | PENDENTE | Suporte a conteúdo matemático | Não incluir matemática até avaliar renderer local, dependências, licenças e testes sem rede. |
+| P1 | ADIADA (D7) | Separação e versionamento perfil/template | Retomar se surgir outro perfil além de ficção. |
+| P2 | DECIDIDA (D6) | Objetos por template e livro | Objetos marcados com `data-object`. |
+| P3 | ADIADA (D7) | Matriz de compatibilidade perfil/template | Não declarar capacidades não testadas. |
+| P4 | APROVADA para template/livro (D9) e alinhamento por parágrafo (D13) | Outros ajustes por seção ou objeto | Não ampliar sem nova decisão. |
+| P5 | CONDICIONADA a teste técnico (D9) | Page Masters e fólio | Fazer o teste no Vivliostyle antes de implementar. |
+| P6 | DECIDIDA (D8) | Templates de usuário e loja | Implementar conforme o ROADMAP. |
+| P7 | DIREÇÃO DECIDIDA (D5, D6) | Remoção dos tipos fixos | Converter dados existentes antes de remover. |
+| P11 | PARCIAL (D1, D20) | Autorização e isolamento entre contas | Especificar permissões e testes de isolamento. |
+| P12 | CRITÉRIO DECIDIDO (D23) | Aceite de fidelidade Viewer/PDF | Implementar o gate e ampliar os pares testados. |
+| P13 | ADIADA (D10) | Conteúdo matemático | Fora por enquanto, no horizonte. |
 
-**Estado vigente das propostas P1–P7:** todas permanecem pendentes conforme a instrução explícita de 28/12/2026. Os registros P4/P5/P19 acima foram preservados como histórico, mas o status operacional atual é pendente até esclarecimento explícito. D-a/D-b tratam somente de controles da B2.1 e não aprovam propostas pendentes.
+**Estado vigente:** ver a tabela acima e o registro de 29/12/2026.
 
 ## ADRs de armazenamento e operação online
 
 Os ADRs abaixo registram contexto e opções para orientar tarefas. “Proposta” não significa decisão aprovada. Uma alternativa só muda para **Decisão aprovada** após resposta/autoridade explícita registrada. Referências técnicas do modo storage estão em [docs/architecture/storage.md](architecture/storage.md).
 
 ### ADR-STORAGE-01 — Significado de armazenamento local online
+
+**Atualização de 29/12/2026:** Decidido em D1 e D16.
 
 - **Contexto:** a proposta de opção C contempla storage local para visitante não autenticado; a opção não foi aprovada. O app atual é local, com Postgres/FS, e isso não define a experiência quando servido pela internet.
 - **Alternativas:** IndexedDB/browser; arquivo de projeto controlado pelo usuário; servidor associado a visitante; modelo híbrido browser + processamento/artefato temporário server-side.
@@ -310,12 +367,16 @@ Os ADRs abaixo registram contexto e opções para orientar tarefas. “Proposta�
 
 ### ADR-STORAGE-02 — Papel do PostgreSQL para livros GitHub
 
+**Atualização de 29/12/2026:** Decidido em D17.
+
 - **Contexto:** Prisma/PostgreSQL é storage atual de livro/versões/jobs; a proposta de opção C considera GitHub como storage de livros autenticados, mas essa direção ainda não foi aprovada.
 - **Alternativas:** cópia de trabalho; cache/índice; metadados e jobs sem manuscrito durável; nenhum conteúdo de livro persistido; combinação explicitamente limitada.
 - **Decisão:** **PENDENTE do autor**, coordenada a ADR-STORAGE-01 e ao contrato.
 - **Consequências:** definir consistência/retention, backup, isolamento, comportamento de falha, dados copiados e limites antes de schema/migrations.
 
 ### ADR-GITHUB-01 — GitHub App ou OAuth App
+
+**Atualização de 29/12/2026:** Decidido em D20 e D21; validar em protótipo.
 
 - **Contexto:** login GitHub e armazenamento em GitHub fazem parte da proposta de opção C, ainda sem aprovação explícita, e não há integração atual. Se aprovada, será preciso distinguir login de token e autorização de repositório.
 - **Alternativas:** OAuth App; GitHub App com user access token; GitHub App com permissões/installations restritas e eventual token de instalação; combinações cuja necessidade seja demonstrada.
@@ -325,12 +386,16 @@ Os ADRs abaixo registram contexto e opções para orientar tarefas. “Proposta�
 
 ### ADR-STORAGE-03 — Promoção local, logout e revogação
 
+**Atualização de 29/12/2026:** Decidido em D22.
+
 - **Contexto:** livro pode começar sem login e, depois, usuário autenticar. Logout/revogação não pode apagar nem deixar falsa impressão sobre a única cópia.
 - **Alternativas:** migração explícita com origem preservada; cópia local contínua; repo selecionado/criado; logout remove credencial e mantém bundle local ou exportação escolhida.
 - **Decisão:** **PENDENTE.**
 - **Consequências:** operação de migração precisa ser idempotente, validada por hash/schema, confirmada pelo usuário e recuperável após falha parcial; definir o que fica no cliente/servidor e como sessão/token são invalidados.
 
 ### ADR-STORAGE-04 — Versões, sincronização, conflito e integridade
+
+**Atualização de 29/12/2026:** Conflito entre dispositivos decidido em D22; integridade e versionamento remoto a especificar.
 
 - **Contexto:** Git commits podem servir como histórico remoto, mas não tornam documentos/múltiplos arquivos uma transação. ETag/SHA e versão local precisam proteger writes concorrentes.
 - **Alternativas:** compare-and-swap com versão remota e conflito manual; outbox/retry idempotente; merge semântico futuro depois do contrato de objetos; manter ambas as versões para resolução.
@@ -339,6 +404,8 @@ Os ADRs abaixo registram contexto e opções para orientar tarefas. “Proposta�
 
 ### ADR-ONLINE-01 — Exportação/preview de visitante anônimo
 
+**Atualização de 29/12/2026:** Decidido em D18; limites e prazos a especificar.
+
 - **Contexto:** a proposta de opção C considera publicação online, ainda pendente de aprovação; Preview atual guarda sessão em memória e pacotes em filesystem. PDF usa processo externo em app process.
 - **Alternativas:** enviar documento validado para renderer isolado; storage temporário em serviço/volume com TTL; exportação no browser se spike provar fidelidade/capacidade; arquitetura híbrida.
 - **Decisão:** **PENDENTE.**
@@ -346,12 +413,16 @@ Os ADRs abaixo registram contexto e opções para orientar tarefas. “Proposta�
 
 ### ADR-ONLINE-02 — Preview e fila em múltiplas instâncias
 
+**Atualização de 29/12/2026:** Decidido em D19 para o lançamento.
+
 - **Contexto:** sessions são Map por processo; package/PDF são filesystem local; queue usa Postgres gate mas pump e timer são por processo. Startup recovery atual pode marcar RUNNING global como falho.
 - **Alternativas:** serviço worker durável com DB/lease e artifact store compartilhado; storage/session compartilhados; aplicação single-instance com limite operacional explícito (não suficiente para disponibilidade horizontal). Avaliar separar API e worker.
 - **Decisão:** **PROPOSTA: não expor horizontalmente com arquitetura atual; comparar worker/lease e session store/artifact store compartilhados. PENDENTE de design review.**
 - **Consequências:** demonstrar crash recovery e sessões criadas numa instância lidas/revogadas em outra; não permitir que startup de um nó invalide trabalho vivo de outro.
 
 ### ADR-LICENSE-01 — Licença própria e inventário de dependências
+
+**Atualização de 29/12/2026:** Licença decidida em D2; inventário pendente.
 
 - **Contexto:** auditoria não encontrou arquivo `LICENSE`; Vivliostyle CLI e Viewer upstream declaram AGPL-3.0, e fontes empacotadas têm OFL. Isso não determina sozinho a licença do Bookmaker.
 - **Alternativas:** licenças open-source compatíveis avaliadas pelo autor e consultoria competente quando necessário; inventário/notices por distribuição; rever dependências se a combinação não atender os requisitos.
